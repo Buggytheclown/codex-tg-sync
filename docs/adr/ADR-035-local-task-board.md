@@ -438,7 +438,8 @@ its review chat. Cron children are Schedule. Sources remain source records.
 Review is a Task-only manual column. No child aggregation moves the parent.
 
 A PR may reference one parent Task, while a Task may have many PRs. This single
-parent ID is independent of source_task_id. Links are manual. The full PR card
+parent ID is independent of source_task_id. Links are manual except for the
+new feedback-card creation rule below. The full PR card
 and its one-line row beneath the Task footer project the same compact record;
 there are no duplicate subtasks, chats or counters. Full PR footers show the Arc
 link and official status. Details provide parent navigation without duplicate
@@ -519,3 +520,23 @@ is persisted. Reconciliation waits for a linked parent Task and ticket. An
 existing name is preserved and the inspector offers Apply template. Continuations
 and legacy chats do not create another naming operation. Local configuration
 controls development/fix templates, development directory and default model.
+
+
+## Feedback PR parent inference at creation
+
+Only a newly inserted canonical PR card from an own-PR feedback source can infer
+its parent. The first complete ticket key at the start of the original PR summary
+is compared with normalized Tracker keys of ordinary Tasks in all columns,
+including Done. Exactly one match sets parent_task_id before INSERT in the source
+outcome transaction; History records the reason. Missing or ambiguous matches
+leave the PR unlinked without blocking its ordinary launch policy.
+
+This local lookup adds no Arcanum/Tracker reads. Sources, Schedule, review/manual
+PR creation, legacy imports and reused canonical PRs are excluded. There is no
+backfill or later matching when a Task appears or changes its ticket. Manual
+unlink and reassignment survive rediscovery and restart. The source_task_id,
+parent Task version/column/chat, and launch policy stay unchanged.
+
+The existing naming path sees this parent before the new feedback chat's first
+turn. Naming errors retain the relationship and permit naming retry without
+another chat or turn. Existing names keep their existing protection.

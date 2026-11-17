@@ -642,3 +642,19 @@ Board chat tests cover zero turns, one start on retry, unknown creation results,
 name rendering and rejection of a returned unexpected workspace on every retry.
 Browser acceptance additionally checks the new Task title, preserved manual edits,
 Desktop prefill and model choice. These last checks require an interactive host.
+
+
+### Feedback PR parent at creation
+
+- `store_task_parent_match_test.go` covers original-title matching, complete-key
+  boundaries, normalized Tracker URLs, unique/all-column matching, excluded
+  Source/Schedule/review cards, no-launch policy, restart/unlink and atomic
+  history/card/request/cursor rollback with retry.
+- `store_task_parent_shared_test.go` drives an actual shared search through the
+  checker/Runner into a linked PR using one search and zero optional Arc reads.
+- `board_feedback_parent_test.go` drives source creation through normal dispatch,
+  verifies naming before the first turn, distinct development/fix chats,
+  preserved existing names and naming recovery without relaunch.
+- Live acceptance requires a new controlled feedback card. Existing PRs are
+  intentionally not repaired; isolated fixture validation must be distinguished
+  from a real new PR/chat observed in Desktop and Telegram.

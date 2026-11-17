@@ -178,8 +178,19 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 				if p.Action.Column != "" {
 					child.Column = p.Action.Column
 				}
+				if p.Type == "pr_changes_source" && child.CardType == model.CardPR && child.ParentTaskID == "" {
+					child.ParentTaskID, err = feedbackParentTx(ctx, tx, event.Title)
+					if err != nil {
+						return false, err
+					}
+				}
 				if err := insertTaskTx(ctx, tx, child); err != nil {
 					return false, err
+				}
+				if child.ParentTaskID != "" {
+					if err := addTaskEventTx(ctx, tx, child.ID, "parent_task_changed", map[string]string{"from": "", "to": child.ParentTaskID, "reason": "pr_title_ticket"}); err != nil {
+						return false, err
+					}
 				}
 				if child.Polling != nil {
 					if err := freezeMergeChoice(child.Polling, child.SourceKey, p.Type); err != nil {
