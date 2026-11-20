@@ -187,11 +187,11 @@ export function PersonalPRStatus({ board, filters }: { board: PersonalBoard; fil
     ...(includeUnlinked || filters.includes("assigned") ? [{ name: "Assigned", feed: board.assigned }] : []),
   ];
   return <>{feeds.map(({ name, feed }) => {
-    if (feed.status === "current") return null;
-    const label = feed.status === "stale" ? "Showing saved PRs" : feed.status === "loading" ? "Loading PRs…"
+    if (feed.status === "current" || feed.status === "stale") return null;
+    const label = feed.status === "loading" ? "Loading PRs…"
       : feed.status === "disabled" ? "Arcanum login unavailable" : "PR list unavailable";
     return <p className="pr-list-notice" role="status" key={name}>
-      {name} · {label}{feed.last_success_at && <> · {new Date(feed.last_success_at).toLocaleString()}</>}
+      {name} · {label}
     </p>;
   })}</>;
 }

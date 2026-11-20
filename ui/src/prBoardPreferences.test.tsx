@@ -89,8 +89,15 @@ it("cleans up IDs only after both full lists are current, including hidden or ca
   fireEvent.click(chip("Assigned"));
   expect(screen.queryByRole("link", { name: "Open Arcanum PR #52" })).toBeNull();
   expect(window.localStorage.getItem(collapseKey("52"))).toBe("true");
-  update({ outgoing: { status: "current", items: [pr("43")] }, assigned: { status: "stale", items: [] } });
-  await screen.findByText("Assigned · Showing saved PRs");
+  update({
+    outgoing: { status: "current", items: [pr("43")] },
+    assigned: { status: "stale", items: [pr("52")], last_success_at: "2026-01-01T12:00:00Z" },
+  });
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull());
+  fireEvent.click(chip("Assigned"));
+  expect((await lane("52")).open).toBe(false);
+  expect(screen.queryByText(/Showing saved PRs/)).toBeNull();
+  fireEvent.click(chip("Assigned"));
   expect(window.localStorage.getItem(collapseKey("42"))).toBe("true");
   expect(window.localStorage.getItem(collapseKey("81"))).toBe("true");
   update({ outgoing: { status: "current", items: [pr("43")] }, assigned: { status: "current", items: [pr("52"), pr("81")] } });
