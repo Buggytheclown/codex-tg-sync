@@ -3,20 +3,33 @@ package arcanumreview
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 	"time"
 )
 
-const SearchFields = "review_requests(id,url,summary,author(uid,name),status,full_status,common_status,active_diff_set(id,arc_branch_heads(from_id)),diff_sets(id,status,published_at)),total_count"
+const searchItemFields = "id,url,summary,author(uid,name),status,full_status,common_status,active_diff_set(id,arc_branch_heads(from_id)),diff_sets(id,status,published_at)"
+const SearchFields = "review_requests(" + searchItemFields + "),total_count"
+const personalSearchFields = "review_requests(" + searchItemFields + ",updated_at,issues,reviewers(user(name),review_system(display_name),action)),total_count"
 
 type SearchItem struct {
-	ID           int64      `json:"id"`
-	Summary      string     `json:"summary"`
-	Author       PRIdentity `json:"author"`
-	Status       string     `json:"status"`
-	Lifecycle    string     `json:"full_status"`
-	CommonStatus string     `json:"common_status"`
+	ID        int64      `json:"id"`
+	URL       string     `json:"url"`
+	Summary   string     `json:"summary"`
+	Author    PRIdentity `json:"author"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Issues    []string   `json:"issues"`
+	Reviewers []struct {
+		User struct {
+			Name string `json:"name"`
+		} `json:"user"`
+		System struct {
+			Name string `json:"display_name"`
+		} `json:"review_system"`
+		Action string `json:"action"`
+	} `json:"reviewers"`
+	Status       string `json:"status"`
+	Lifecycle    string `json:"full_status"`
+	CommonStatus string `json:"common_status"`
 	Active       struct {
 		ID    int64 `json:"id"`
 		Heads struct {
@@ -33,6 +46,7 @@ type SearchItem struct {
 type SearchResult struct {
 	Items    []SearchItem
 	Complete bool
+	Pages    int
 }
 
 func (p SearchItem) snapshot() PRSnapshot {
@@ -75,12 +89,19 @@ func (p SearchItem) snapshot() PRSnapshot {
 // for discovery; absence is never a lifecycle observation. wanted permits
 // author lookups to stop as soon as all currently needed IDs have been found.
 func (c *CLIClient) Search(ctx context.Context, query string, limit int, wanted map[int64]bool) (SearchResult, error) {
+	return c.searchWithFields(ctx, query, limit, wanted, SearchFields)
+}
+
+func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit int, wanted map[int64]bool, fields string) (SearchResult, error) {
 	result := SearchResult{}
 	if limit <= 0 {
 		limit = 100
 	}
-	ctx, cancel := context.WithTimeout(ctx, cliTimeout)
-	defer cancel()
+	if fields != personalSearchFields {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cliTimeout)
+		defer cancel()
+	}
 	seen := map[int64]bool{}
 	found := map[int64]bool{}
 	total := -1
@@ -90,11 +111,18 @@ func (c *CLIClient) Search(ctx context.Context, query string, limit int, wanted 
 			Total *int         `json:"total_count"`
 			Next  *bool        `json:"has_next"`
 		}
-		if err := c.readJSON(ctx, &page, "pr", "search", "--query", query, "--limit", strconv.Itoa(limit), "--offset", strconv.Itoa(offset), "--order=-updated_at", "--fields", SearchFields); err != nil {
+		pageCtx, cancel := context.WithTimeout(ctx, cliTimeout)
+		err := c.readJSON(pageCtx, &page, "pr", "search", "--query", query, "--limit", strconv.Itoa(limit), "--offset", strconv.Itoa(offset), "--order=-updated_at", "--fields", fields)
+		cancel()
+		if err != nil {
 			return result, err
 		}
+		result.Pages++
 		if page.Items == nil {
 			return result, errors.New("PR search page unavailable")
+		}
+		if len(page.Items) > limit {
+			return result, errors.New("PR search page exceeds limit")
 		}
 		if page.Total != nil {
 			if *page.Total < 0 || (total >= 0 && total != *page.Total) {
@@ -128,23 +156,20 @@ func (c *CLIClient) Search(ctx context.Context, query string, limit int, wanted 
 				result.Complete = true
 				return result, nil
 			}
-			if len(page.Items) == 0 {
-				return result, errors.New("PR search empty intermediate page")
+			if len(page.Items) != limit {
+				return result, errors.New("PR search short intermediate page")
 			}
 		} else if page.Next != nil {
 			if !*page.Next && len(page.Items) < limit {
 				result.Complete = true
 				return result, nil
 			}
-			if len(page.Items) == 0 {
-				return result, errors.New("PR search empty intermediate page")
+			if len(page.Items) != limit {
+				return result, errors.New("PR search short intermediate page")
 			}
 		} else if len(page.Items) < limit {
 			result.Complete = true
 			return result, nil
-		}
-		if len(page.Items) > limit {
-			return result, fmt.Errorf("PR search page exceeds limit")
 		}
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mideco-tech/codex-tg/internal/arcanumreview"
 	"github.com/mideco-tech/codex-tg/internal/model"
 	"github.com/mideco-tech/codex-tg/internal/tasks"
 )
@@ -43,6 +44,7 @@ type BoardBackend interface {
 
 type Options struct {
 	Board         BoardBackend
+	PersonalPRs   func(context.Context) (arcanumreview.PersonalBoard, error)
 	ListenAddress string
 	StaticDir     string
 	DevOrigin     string
@@ -53,6 +55,12 @@ type Options struct {
 func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 	if b != nil {
 		registerBoardChat(mux, b)
+		if opts.PersonalPRs != nil {
+			mux.HandleFunc("GET /v1/personal-prs", func(w http.ResponseWriter, r *http.Request) {
+				value, err := opts.PersonalPRs(r.Context())
+				boardResult(w, 200, value, err)
+			})
+		}
 		mux.HandleFunc("/v1/task-links", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet {
 				writeError(w, 405, "method not allowed")
@@ -277,6 +285,7 @@ func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 			}
 		})
 		hub := newBoardHub(b, opts.EventInterval)
+		hub.personalPRs = opts.PersonalPRs
 		mux.HandleFunc("/v1/task-events", hub.serve)
 	}
 	// Unknown API routes must never return the SPA document.
@@ -425,11 +434,12 @@ func boardStatic(directory string) http.Handler {
 // One reconciler is shared by SSE clients. It hashes the existing read model;
 // no notification cursor or duplicate database projection is introduced.
 type boardHub struct {
-	backend  BoardBackend
-	interval time.Duration
-	mu       sync.Mutex
-	clients  map[chan string]struct{}
-	cancel   context.CancelFunc
+	backend     BoardBackend
+	personalPRs func(context.Context) (arcanumreview.PersonalBoard, error)
+	interval    time.Duration
+	mu          sync.Mutex
+	clients     map[chan string]struct{}
+	cancel      context.CancelFunc
 }
 
 func newBoardHub(b BoardBackend, interval time.Duration) *boardHub {
@@ -467,9 +477,16 @@ func (h *boardHub) reconcile(ctx context.Context) {
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		ts, err := h.backend.ListTaskCards(callCtx)
+		var prs arcanumreview.PersonalBoard
+		if h.personalPRs != nil {
+			prs, _ = h.personalPRs(callCtx)
+		}
 		cancel()
 		if err == nil {
-			data, _ := json.Marshal(ts)
+			data, _ := json.Marshal(struct {
+				Cards []model.TaskCardDTO
+				PRs   arcanumreview.PersonalBoard
+			}{ts, prs})
 			hash := sha256.Sum256(data)
 			revision := hex.EncodeToString(hash[:])
 			if revision != last {

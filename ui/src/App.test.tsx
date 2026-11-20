@@ -1422,7 +1422,7 @@ it("loads full details only on selection and retries failed details without blan
   });
   render(<App />);
   const card = await screen.findByRole("button", { name: /TASK Review the next revision/ });
-  expect(calls.every(c=>c.path==="/v1/task-cards"||c.path==="/v1/task-cards?column=done")).toBe(true);
+  expect(calls.every(c=>["/v1/task-cards", "/v1/task-cards?column=done", "/v1/personal-prs"].includes(c.path))).toBe(true);
   fireEvent.click(card);
   await screen.findByText("Details unavailable");
   expect(screen.queryByRole("button", { name: "Save this task" })).toBeNull();

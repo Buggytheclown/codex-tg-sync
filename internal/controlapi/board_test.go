@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mideco-tech/codex-tg/internal/arcanumreview"
 	"github.com/mideco-tech/codex-tg/internal/model"
 	"github.com/mideco-tech/codex-tg/internal/tasks"
 )
@@ -276,6 +277,44 @@ func TestBoardCompactInvalidationIncludesRuntimeAndSettings(t *testing.T) {
 	defer b.mu.Unlock()
 	if b.fullLists != 0 {
 		t.Fatalf("SSE loaded %d full task lists", b.fullLists)
+	}
+}
+
+func TestPersonalPRsEndpointAndPassiveInvalidation(t *testing.T) {
+	var mu sync.Mutex
+	prs := arcanumreview.PersonalBoard{Outgoing: arcanumreview.PersonalPRList{Status: "current", Items: []arcanumreview.PersonalPR{}}}
+	read := func(context.Context) (arcanumreview.PersonalBoard, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return prs, nil
+	}
+	b := &fakeBoard{}
+	h := NewHandler("test", &fakeBackend{}, Options{Board: b, ListenAddress: "127.0.0.1:8765", PersonalPRs: read})
+	hub := newBoardHub(b, time.Millisecond)
+	hub.personalPRs = read
+	ch := hub.subscribe()
+	defer hub.unsubscribe(ch)
+	next := func() string {
+		t.Helper()
+		select {
+		case revision := <-ch:
+			return revision
+		case <-time.After(time.Second):
+			t.Fatal("missing personal PR invalidation")
+			return ""
+		}
+	}
+	next()
+	first := next()
+	mu.Lock()
+	prs.Outgoing.Items = []arcanumreview.PersonalPR{{ID: "42", Summary: "No local card"}}
+	mu.Unlock()
+	if next() == first {
+		t.Fatal("passive PR did not change board revision")
+	}
+	response := boardRequest(h, http.MethodGet, "/v1/personal-prs", "", "127.0.0.1:8765", "", "")
+	if response.Code != 200 || !strings.Contains(response.Body.String(), "No local card") {
+		t.Fatalf("snapshot: %d %s", response.Code, response.Body)
 	}
 }
 

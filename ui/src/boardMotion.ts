@@ -1,6 +1,6 @@
 import type { Column } from "./model";
 
-export type DropPosition = { column: Column; beforeID: string };
+export type DropPosition = { column: Column; beforeID: string; lane?: string };
 type Callbacks = {
   start: (id: string, height: number) => boolean;
   over: (element: HTMLElement, y: number, column: Column) => DropPosition | null;

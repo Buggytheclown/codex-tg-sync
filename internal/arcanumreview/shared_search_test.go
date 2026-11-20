@@ -55,3 +55,11 @@ func TestFullPageFalseHasNextDoesNotTruncateDiscoveryWithoutTotal(t *testing.T) 
 		t.Fatalf("truncated discovery: %+v %v", result, err)
 	}
 }
+
+func TestSearchCannotCompleteAfterShortIntermediatePage(t *testing.T) {
+	r := &pageRunner{pages: []string{`{"review_requests":[{"id":1}],"total_count":3}`, `{"review_requests":[{"id":3}],"total_count":3}`}}
+	result, err := NewCLIClient("ya", r).Search(context.Background(), "author(alice)", 2, nil)
+	if err == nil || result.Complete || len(result.Items) != 1 || len(r.calls) != 1 {
+		t.Fatalf("gap in discovery pages: %+v %v", result, err)
+	}
+}

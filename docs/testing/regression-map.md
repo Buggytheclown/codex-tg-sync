@@ -627,13 +627,14 @@ For live Telegram QA, verify:
   separately before asserting HTTP counts or production latency. Installation
   is a separate requested action.
 
-### Card type filter
+### Personal PR board
 
-`ui/src/taskTypes.test.tsx` covers Task/PR/Schedule/All types, legacy Task fallback,
-search intersection, Done, preserved linked PR navigation, open details/drafts,
-source navigation, drag-time disabling and no task writes. Pointer presses use a
-MouseEvent with button=0 in jsdom; removing the filter's outside-dismiss exemption
-must fail the selection assertion. Existing ChipSelect tests cover keyboard use.
+`ui/src/taskTypes.test.tsx` covers PR filters, overlap and sorting, passive PR
+rows, linked cards and archive, focus catch-up without events, initial failure,
+preserved details drafts and rejected cross-lane writes. Go tests cover the
+persistent list and cooldown after restart, partial page retention, independent
+query failure, confirmation of absence, local diagnostic filtering and passive
+PR SSE invalidation. Existing tests cover ordinary card moves and explicit Done.
 
 ## Tracker task and empty chat
 

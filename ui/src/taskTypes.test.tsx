@@ -110,7 +110,7 @@ it("preserves a relationship draft on conflict and requires explicit reload of i
   expect(save.mock.calls[1][1]).toBe(parent.id);
 });
 
-it("filters all columns by card type together with search while keeping linked PR navigation and drafts", async () => {
+it("groups open PRs across filters and catches up on focus without losing card drafts", async () => {
   const rows = [
     task("development", { title: "Development", column: "review" }),
     task("review-fixes", { title: "Review fixes", card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", parent_task_id: "development", column: "inbox" }),
@@ -122,58 +122,82 @@ it("filters all columns by card type together with search while keeping linked P
   ];
   window.history.replaceState(null, "", "/"); window.localStorage.clear();
   vi.stubGlobal("EventSource", class { onopen = null; onerror = null; addEventListener() {} close() {} });
+  const pr = (id: string, summary: string, updated_at: string) => ({ id, summary, updated_at, label: "Waiting for review", common_status: "waiting_for_review" });
+  const outbound = pr("42", "Implementation PR", "2026-01-01T10:00:00Z");
+  const shared = pr("42", "Updated implementation PR", "2026-01-01T11:00:00Z");
+  const onlyAssigned = pr("44", "Review without a card", "2026-01-02T10:00:00Z");
+  let lists = {
+    outgoing: { status: "current", items: [outbound] },
+    assigned: { status: "current", items: [shared, onlyAssigned] },
+  };
+  let listUnavailable = true;
   const fetchMock = vi.fn(async (input: string, _init?: RequestInit) => {
     const path = String(input);
-    const result = path === "/v1/task-cards?column=done" ? rows.filter(row=>row.column==="done").map(row=>compactTask(row)) : path === "/v1/task-cards" ? rows.filter(row=>row.column!=="done").map(row => compactTask(row)) : path.endsWith("/events") ? [] : rows.find(row => path === `/v1/tasks/${row.id}`);
+    if (path === "/v1/personal-prs" && listUnavailable) {
+      return { ok: false, status: 503, json: async () => ({ error: "unavailable" }) };
+    }
+    const result = path === "/v1/personal-prs" ? lists : path === "/v1/task-cards?column=done" ? rows.filter(row=>row.column==="done").map(row=>compactTask(row)) : path === "/v1/task-cards" ? rows.filter(row=>row.column!=="done").map(row => compactTask(row)) : path.endsWith("/events") ? [] : rows.find(row => path === `/v1/tasks/${row.id}`);
     return { ok: true, status: path === "/v1/board-presence" ? 204 : 200, json: async () => result };
   });
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
   await screen.findByRole("button", { name: /TASK Development/ });
+  await screen.findByText("Outgoing · PR list unavailable");
+  listUnavailable = false;
+  fireEvent.focus(window);
+  await screen.findByRole("link", { name: "Open Arcanum PR #44" });
   const choose = (label: string) => {
-    const trigger = screen.getByRole("combobox", { name: "Card type filter" });
+    const trigger = screen.getByRole("combobox", { name: "PR filter" });
     fireEvent(trigger, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     fireEvent.click(trigger);
     const option = screen.getByRole("option", { name: label });
     fireEvent(option, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     fireEvent.click(option);
   };
+  const headers = () => screen.getAllByRole("link", { name: /Open Arcanum PR/ }).map(link => link.textContent);
+  expect(headers()).toEqual(["#44", "#42"]);
+  expect(screen.getByText("Updated implementation PR")).toBeTruthy();
+  const lane42 = screen.getByRole("link", { name: "Open Arcanum PR #42" }).closest<HTMLElement>(".pr-lane")!;
+  expect(within(lane42).getByRole("button", { name: /TASK Development/ })).toBeTruthy();
+  expect(within(lane42).getByRole("button", { name: /PR Review fixes/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
-  await screen.findByRole("button",{name:/TASK Finished development/});
-  choose("Task");
-  expect(screen.getByRole("button", { name: /TASK Development/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /TASK Finished development/ })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /PR Review fixes/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: /PR Finished review/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: /SCHEDULE Morning reading/ })).toBeNull();
+  await screen.findByRole("button", { name: /TASK Finished development/ });
+  choose("Outgoing");
+  expect(headers()).toEqual(["#42"]);
+  expect(screen.queryByRole("button", { name: /TASK Legacy task/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Open PR #42 · Inbox" }));
   const title = await screen.findByLabelText("Title");
   expect((title as HTMLInputElement).value).toBe("Review fixes");
   fireEvent.change(title, { target: { value: "Unsaved review notes" } });
-  choose("PR");
+  choose("w/o PRs");
   expect(new URLSearchParams(window.location.search).get("task")).toBe("review-fixes");
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Unsaved review notes");
-  expect(screen.getByRole("button", { name: /PR Finished review/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /TASK Finished development/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /PR Finished review/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /TASK Development/ })).toBeNull();
-  fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "43" } });
-  expect(screen.queryByRole("button", { name: /PR Review fixes/ })).toBeNull();
-  expect(screen.getByRole("button", { name: /PR Finished review/ })).toBeTruthy();
-  choose("Task");
-  expect(screen.queryByRole("button", { name: /TASK Finished development/ })).toBeNull();
-  fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "" } });
-  choose("Schedule");
   expect(screen.getByRole("button", { name: /SCHEDULE Morning reading/ })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /TASK Development/ })).toBeNull();
-  choose("All types");
-  expect(screen.getByRole("button", { name: /TASK Development/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /PR Review fixes/ })).toBeTruthy();
+  choose("Assigned");
+  expect(headers()).toEqual(["#44", "#42"]);
+  fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Development" } });
+  expect(headers()).toEqual(["#42"]);
+  fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "" } });
+  choose("All");
+  expect(screen.getByRole("button", { name: /PR Finished review/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Review source/ })).toBeTruthy();
-  const card = screen.getByRole("button", { name: /TASK Development/ });
-  fireEvent.dragStart(card, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
-  expect((screen.getByRole("combobox", { name: "Card type filter" }) as HTMLButtonElement).disabled).toBe(true);
+  lists = { ...lists, outgoing: { status: "current", items: [outbound, pr("45", "Opened during absence", "2026-01-03T10:00:00Z")] } };
+  fireEvent.focus(window);
+  await screen.findByRole("link", { name: "Open Arcanum PR #45" });
+  expect(headers()).toEqual(["#45", "#44", "#42"]);
+  const card = screen.getByRole("button", { name: /PR Review fixes/ });
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  fireEvent.dragStart(card, { dataTransfer });
+  expect((screen.getByRole("combobox", { name: "PR filter" }) as HTMLButtonElement).disabled).toBe(true);
+  const otherTodo = screen.getAllByRole("region", { name: "TODO column" }).find(column => !column.closest(".pr-lane"))!;
+  fireEvent.dragOver(otherTodo, { dataTransfer });
+  fireEvent.drop(otherTodo, { dataTransfer });
   fireEvent.dragEnd(card);
-  expect((screen.getByRole("combobox", { name: "Card type filter" }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole("combobox", { name: "PR filter" }) as HTMLButtonElement).disabled).toBe(false);
   const taskWrites = fetchMock.mock.calls.filter(([path, ...rest]) => String(path).startsWith("/v1/tasks") && (rest[0] as RequestInit | undefined)?.method && (rest[0] as RequestInit).method !== "GET");
   expect(taskWrites).toHaveLength(0);
 });

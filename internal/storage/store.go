@@ -896,7 +896,8 @@ func (s *Store) DeleteState(ctx context.Context, key string) error {
 }
 
 func (s *Store) ListState(ctx context.Context) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM daemon_state ORDER BY key`)
+	// Private PR list payloads are read only by the local board.
+	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM daemon_state WHERE key NOT GLOB 'arc.personal-board.*' ORDER BY key`)
 	if err != nil {
 		return nil, err
 	}

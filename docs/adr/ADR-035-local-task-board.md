@@ -540,3 +540,22 @@ parent Task version/column/chat, and launch policy stay unchanged.
 The existing naming path sees this parent before the new feedback chat's first
 turn. Naming errors retain the relationship and permit naming retry without
 another chat or turn. Existing names keep their existing protection.
+
+## Personal PR lists on the board
+
+The PR filter replaces the card type filter. All combines the personal Outgoing
+and Assigned lists by PR ID, sorted by the Arcanum update time, with remaining
+local cards below. Outgoing includes draft PRs where the configured login is
+author or coauthor. Assigned includes published open PRs awaiting that login.
+Either list may display PRs without any local card. w/o PRs uses the absence of a
+direct PR or a saved parent relationship. Grouping reuses the existing cards,
+including their column and commands, and does not create tasks or launches.
+
+The loopback board reads `GET /v1/personal-prs` alongside compact cards. Existing
+SSE invalidation, focus and reconnect reconciliation read the local snapshot.
+Configured personal searches run in the shared reader independently of windows
+and Sources, using existing per-query budgets. The two last successful lists
+survive restart, and one failed search cannot replace another list. Absence on
+multiple offset pages requires confirmation in a subsequent complete read. The
+cache is scoped to the configured login and excluded from diagnostic listings.
+The existing explicit Done read and search-only budgets remain in effect.

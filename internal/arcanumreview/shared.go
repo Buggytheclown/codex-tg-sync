@@ -83,6 +83,9 @@ type SharedReader struct {
 	facts            map[int64]PRObservation
 	slow             map[int64]slowObservation
 	searches         map[string]searchObservation
+	personalOutgoing string
+	personalAssigned string
+	personalFailures map[string]bool
 	authors          map[int64]string
 	terminal         map[int64]bool
 	pending          map[int64]PRObservation
@@ -99,7 +102,7 @@ type SharedReader struct {
 }
 
 func NewSharedReader(cli *CLIClient, store SharedStore) *SharedReader {
-	return &SharedReader{cli: cli, store: store, now: time.Now, demand: Demand{PRs: map[int64]PRNeed{}}, facts: map[int64]PRObservation{}, slow: map[int64]slowObservation{}, searches: map[string]searchObservation{}, authors: map[int64]string{}, terminal: map[int64]bool{}, pending: map[int64]PRObservation{}, pendingGood: map[int64]PRObservation{}, changed: make(chan struct{}, 1), publishReady: make(chan struct{}, 1), revisions: map[int64]uint64{}, statusAttempts: map[int64]PRObservation{}}
+	return &SharedReader{cli: cli, store: store, now: time.Now, demand: Demand{PRs: map[int64]PRNeed{}}, facts: map[int64]PRObservation{}, slow: map[int64]slowObservation{}, searches: map[string]searchObservation{}, personalFailures: map[string]bool{}, authors: map[int64]string{}, terminal: map[int64]bool{}, pending: map[int64]PRObservation{}, pendingGood: map[int64]PRObservation{}, changed: make(chan struct{}, 1), publishReady: make(chan struct{}, 1), revisions: map[int64]uint64{}, statusAttempts: map[int64]PRObservation{}}
 }
 func (r *SharedReader) Changed() <-chan struct{} { return r.changed }
 func (r *SharedReader) signal() {
@@ -115,6 +118,15 @@ func (r *SharedReader) signal() {
 func (r *SharedReader) SetDemand(ctx context.Context, d Demand) error {
 	if d.PRs == nil {
 		d.PRs = map[int64]PRNeed{}
+	}
+	if r.personalOutgoing != "" {
+		d.Queries = slices.Clone(d.Queries)
+		for _, query := range []string{r.personalOutgoing, r.personalAssigned} {
+			if !slices.Contains(d.Queries, query) {
+				d.Queries = append(d.Queries, query)
+			}
+		}
+		slices.Sort(d.Queries)
 	}
 	// Load only facts relevant to this active scope; never scan the terminal ledger.
 	for id, n := range d.PRs {
@@ -333,12 +345,30 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 			return
 		}
 		started := r.now().UTC()
-		result, err := r.cli.Search(ctx, q, 100, wanted)
+		personal := wanted == nil && r.isPersonalSearch(q)
+		fields := SearchFields
+		if personal {
+			fields = personalSearchFields
+		}
+		result, err := r.cli.searchWithFields(ctx, q, 100, wanted, fields)
 		finished := r.now().UTC()
 		if waitErr := r.backoff(ctx, queryKey(q), err); waitErr != nil {
 			failures = append(failures, waitErr)
 		}
+		var personalErr error
+		if personal {
+			personalErr = err
+			if personalErr == nil {
+				personalErr = r.savePersonalSearch(ctx, q, result, finished)
+				if personalErr != nil {
+					failures = append(failures, personalErr)
+				}
+			}
+		}
 		r.mu.Lock()
+		if personal {
+			r.personalFailures[q] = personalErr != nil
+		}
 		if wanted == nil {
 			r.searches[q] = searchObservation{result: result, at: started, finished: finished, err: err}
 		}

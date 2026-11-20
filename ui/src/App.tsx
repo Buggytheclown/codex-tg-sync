@@ -6,7 +6,7 @@ import { compareBoardTasks, placeTask } from "./taskOrder";
 import { doneDay, doneDayLabel } from "./doneChronology";
 import { BoardMotion } from "./boardMotion";
 import type { DropPosition } from "./boardMotion";
-import type { CardType, Column, Polling, Priority, Task, TaskCard as Card, TaskEvent, SourceKind } from "./model";
+import type { Column, Polling, Priority, Task, TaskCard as Card, TaskEvent, SourceKind } from "./model";
 import {
   compactTask,
  referenceCard,
@@ -39,12 +39,8 @@ import { ChipSelect } from "./ChipSelect";
 import { CardPollers } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { TaskRelations } from "./TaskRelations";
-const cardTypeOptions = [
-  { value: "all", label: "All types" },
-  { value: "task", label: "Task" },
-  { value: "pr", label: "PR" },
-  { value: "schedule", label: "Schedule" },
-] as const;
+import { loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, prBoardOptions, PRLaneHeader } from "./PersonalPRBoard";
+import type { PersonalBoard, PRBoardMode } from "./PersonalPRBoard";
 const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", review: "◇", polling: "◷", done: "✓" };
 const columnOptions = columns.map(value => ({ value, label: labels[value], icon: columnIcons[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
@@ -341,7 +337,8 @@ export function App() {
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [info, setInfo] = useState("");
-  const [cardTypeFilter, setCardTypeFilter] = useState<"all" | CardType>("all");
+  const [prBoardMode, setPRBoardMode] = useState<PRBoardMode>("all");
+  const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [showDone, setShowDone] = useState(() => {
     try {
       return window.localStorage.getItem("codex-tg.show-done") === "true";
@@ -354,7 +351,7 @@ export function App() {
     [loaded, setLoaded] = useState(false),
     [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState<{ id: string; height: number } | null>(null);
-  const [insertion, setInsertion] = useState<{ column: Column; beforeID: string } | null>(null);
+  const [insertion, setInsertion] = useState<DropPosition | null>(null);
   const [savingID, setSavingID] = useState("");
   const dragRef = useRef<string | null>(null),
     pendingMove = useRef(false),
@@ -370,6 +367,17 @@ export function App() {
     }
     queuedRefresh.current = false;
     const id = ++refreshID.current;
+    void api<PersonalBoard>("/v1/personal-prs").then(snapshot => {
+      if (mounted.current && id === refreshID.current && snapshot?.outgoing && snapshot?.assigned) {
+        setPersonalPRs(snapshot);
+      }
+    }).catch(() => {
+      if (!mounted.current || id !== refreshID.current) return;
+      setPersonalPRs(previous => ({
+        outgoing: { ...previous.outgoing, status: previous.outgoing.last_success_at ? "stale" : "error" },
+        assigned: { ...previous.assigned, status: previous.assigned.last_success_at ? "stale" : "error" },
+      }));
+    });
     try {
       const next = await api<Card[]>("/v1/task-cards");
       if (mounted.current && id === refreshID.current) {
@@ -415,13 +423,16 @@ export function App() {
     };
     stream.onerror = () => { setConnection("Reconnecting"); };
     const focus = () => { void refresh(); setDetailRevision((n) => n + 1); };
+    const onVisible = () => { if (document.visibilityState === "visible") focus(); };
     window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange", onVisible);
     const reconcile = window.setInterval(() => { void refresh(); setDetailRevision((n) => n + 1); }, 30000);
     return () => {
       mounted.current = false;
       stream.close();
       window.clearInterval(reconcile);
       window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh]);
   const clearDrag = (reconcile = true) => {
@@ -776,20 +787,22 @@ export function App() {
   };
   const insertionAt = (element: HTMLElement, y: number, column: Column): DropPosition | null => {
     const moving = tasks.find(task => task.id === dragRef.current);
+    const lane = element.dataset.lane;
+    if (moving && layout.laneByCard.get(moving.id) !== lane) return null;
     if (column === "review" && moving?.card_type && moving.card_type !== "task") return null;
-    if (column === "done") return { column, beforeID: "" };
+    if (column === "done") return { column, beforeID: "", lane };
     const candidates = Array.from(element.querySelectorAll<HTMLElement>("[data-task-id]"))
       .filter((card) => card.dataset.taskId !== dragRef.current);
     const before = candidates.find((card) => {
       const rect = motion.current!.layoutRect(card.closest<HTMLElement>(".card-with-link") || card);
       return y < rect.top + rect.height / 2;
     });
-    return { column, beforeID: before?.dataset.taskId || "" };
+    return { column, beforeID: before?.dataset.taskId || "", lane };
   };
   const finishDrag = (target: DropPosition | null) => {
     const task = tasks.find(t => t.id === dragRef.current);
     clearDrag(false);
-    const original = cards.filter(t => t.column === task?.column).sort(compareBoardTasks);
+    const original = cardsInLane(task?.id).filter(t => t.column === task?.column).sort(compareBoardTasks);
     const next = original[original.findIndex(t => t.id === task?.id) + 1]?.id || "";
     if (task && target && !(task.column === target.column && (target.column === "done" || next === target.beforeID))) {
       void move(task, target.column, target.beforeID);
@@ -798,7 +811,11 @@ export function App() {
   const drop = (e: React.DragEvent<HTMLElement>, column: Column) => {
     e.preventDefault();
     if (cancelledDrag.current || pendingMove.current || !dragRef.current) return;
-    finishDrag(insertion?.column === column ? insertion : insertionAt(e.currentTarget, e.clientY, column));
+    const lane = e.currentTarget.dataset.lane;
+    const target = !showDone && column === "done" ? { column, beforeID: "" }
+      : insertion?.column === column && insertion.lane === lane
+        ? insertion : insertionAt(e.currentTarget, e.clientY, column);
+    finishDrag(target);
   };
   const created = (task: Task) => {
     setDetailDismissed(false);
@@ -819,43 +836,130 @@ export function App() {
   const searchText = query.trim().toLowerCase();
   const searchPR = arcanumReviewLink(query.trim());
   const searchNeedle = searchPR?.id || (/^#[1-9]\d*$/.test(searchText) ? searchText.slice(1) : searchText);
-  const sources = tasks.filter(isSource),
-    cards = tasks.filter(
-      (t) =>
-        !isSource(t) &&
-        (cardTypeFilter === "all" || (t.card_type || "task") === cardTypeFilter) &&
-        `${t.title} ${t.description} ${t.source_url} ${t.arcanum_pr_id || ""} ${t.ticket_url || ""}`
-          .toLowerCase()
-          .includes(searchNeedle),
-    );
+  const sources = tasks.filter(isSource);
+  const relationCards=new Map(tasks.map(card=>[card.id,card]));
+  for(const card of tasks)for(const ref of card.related_cards||[])if(!relationCards.has(ref.id))relationCards.set(ref.id,referenceCard(ref));
+  const layout = personalBoardLayout(personalPRs, prBoardMode, tasks.filter(t => !isSource(t)), relationCards.values(), searchNeedle);
+  const cardsInLane = (cardID?: string) => {
+    const lane = cardID && layout.laneByCard.get(cardID);
+    return lane ? layout.lanes.find(group => group.pr.id === lane)!.cards : layout.loose;
+  };
   const beginDrag = (id: string, height: number) => {
-    const task = cards.find(t => t.id === id);
+    const laneCards = cardsInLane(id);
+    const task = laneCards.find(t => t.id === id);
     if (!task || busy) return false;
     cancelledDrag.current = false;
     dragRef.current = id;
     queuedRefresh.current = true;
     ++refreshID.current;
-    const list = cards.filter(t => t.column === task.column).sort(compareBoardTasks);
+    const list = laneCards.filter(t => t.column === task.column).sort(compareBoardTasks);
     const beforeID = list[list.findIndex(t => t.id === id) + 1]?.id || "";
     setDrag({ id, height });
-    setInsertion({ column: task.column, beforeID });
+    setInsertion({ column: task.column, beforeID, lane: layout.laneByCard.get(id) });
     return true;
   };
   motion.current.callbacks = {
     start: beginDrag,
     over: insertionAt,
-    target: target => setInsertion(old => old?.column === target?.column && old?.beforeID === target?.beforeID ? old : target),
+    target: target => setInsertion(old => old?.column === target?.column && old?.beforeID === target?.beforeID && old?.lane === target?.lane ? old : target),
     drop: finishDrag,
   };
   const childrenByParent = new Map<string, Card[]>();
-  const relationCards=new Map(tasks.map(card=>[card.id,card]));
-  for(const card of tasks)for(const ref of card.related_cards||[])if(!relationCards.has(ref.id))relationCards.set(ref.id,referenceCard(ref));
   for (const child of relationCards.values()) if (child.card_type === "pr" && child.parent_task_id) {
     const siblings = childrenByParent.get(child.parent_task_id) || [];
     siblings.push(child); childrenByParent.set(child.parent_task_id, siblings);
   }
   const saveParent = (pr: Card, parentID: string) => mutate<Card>(`/v1/tasks/${pr.id}/parent`, "POST", { expected_version: pr.version, parent_task_id: parentID });
   const selectedSourceKind = selected ? taskSourceKind(selected, sources.find(source => source.id === selected.source_task_id)) : undefined;
+  const renderColumns = (cards: Card[], lane?: string) => (
+    <div className={`board-columns${lane ? " pr-lane-columns" : ""}${showDone ? "" : " done-hidden"}`}>
+      {visibleColumns.map((column) => {
+        const list = cards
+          .filter((t) => t.column === column)
+          .sort(compareBoardTasks);
+        const placeholder = column !== "done" && drag && insertion?.column === column && insertion.lane === lane ? (
+          <div
+            className="drop-placeholder"
+            role="status"
+            aria-label="Drop task here"
+            style={{ minHeight: drag.height || 100 }}
+          />
+        ) : null;
+        return (
+          <section
+            key={column}
+            className={`column ${column}${column === "done" && drag && insertion?.column === "done" && insertion.lane === lane && cards.some(t => t.id === drag.id && t.column !== "done") ? " done-drop-active" : ""}`}
+            data-column={column}
+            data-lane={lane}
+            aria-label={`${labels[column]} column`}
+            onDragOver={(e) => {
+              if (!dragRef.current || pendingMove.current) return;
+              const target = insertionAt(e.currentTarget, e.clientY, column);
+              if (!target) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              setInsertion(target);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInsertion(null);
+            }}
+            onDrop={(e) => drop(e, column)}
+          >
+            <div className="column-heading">
+              <h2>
+                <span className="column-dot" />
+                {labels[column]}{" "}
+                <span className="count">{list.length}</span>
+              </h2>
+              {column === "todo" && !lane && (
+                <button className="column-add" type="button" aria-label="Add a task" title="Add a task" onClick={() => open("new-task")}>
+                  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+                </button>
+              )}
+            </div>
+            <div className="column-cards">
+              {list.map((task, index) => (
+                <Fragment key={task.id}>
+                  {column === "done" && (index === 0 || doneDay(task.done_at) !== doneDay(list[index - 1].done_at)) && (
+                    <h3 className="done-day">{doneDayLabel(doneDay(task.done_at))}</h3>
+                  )}
+                  <div className={`card-slot${drag?.id === task.id ? " drag-origin" : ""}`}>
+                    {insertion?.beforeID === task.id && placeholder}
+                    <TaskCard
+                      task={task}
+                      linkedPRs={childrenByParent.get(task.id)}
+                      onSelectPR={select}
+                      sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
+                      selected={visibleSelection === task.id}
+                      grabbed={drag?.id === task.id}
+                      saving={savingID === task.id}
+                      disabled={busy}
+                      onSelect={() => select(task)}
+                      controlsDisabled={busy || !!drag}
+                      onPriority={(priority) => saveCardPriority(task, priority)}
+                      onTicket={(url, version) => saveTicket(task, url, version)}
+                      onPR={(url, version) => savePR(task, url, version)}
+                      onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${task.id}/chat`, "POST", { expected_version, thread_id })}
+                      onPointerDown={e => motion.current!.pointerDown(e.nativeEvent, task.id, e.currentTarget, busy)}
+                      onDragStart={e => {
+                        if (busy) { e.preventDefault(); return; }
+                        beginDrag(task.id, (e.currentTarget.closest(".card-with-link") || e.currentTarget).getBoundingClientRect().height);
+                      }}
+                      onDragEnd={() => clearDrag()}
+                    />
+                  </div>
+                </Fragment>
+              ))}
+              {insertion?.beforeID === "" && placeholder}
+              {!list.length && !placeholder && !lane && (
+                <div className="empty-column" role="img" aria-label={loaded ? `${labels[column]} is empty` : `Loading ${labels[column]}`} aria-busy={!loaded} />
+              )}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
   return (
     <div className={`app ${collapsed ? "sources-collapsed" : ""}`}>
       <header className="app-header">
@@ -931,8 +1035,8 @@ export function App() {
             </h1>
           </div>
           <div className="board-tools">
-            <ChipSelect className="card-type-filter" label="Card type filter" value={cardTypeFilter} options={cardTypeOptions}
-              onChange={setCardTypeFilter} disabled={!!drag} />
+            <ChipSelect className="card-type-filter" label="PR filter" value={prBoardMode} options={prBoardOptions}
+              onChange={setPRBoardMode} disabled={!!drag} />
             <label className="search">
               <span aria-hidden="true">⌕</span>
               <input
@@ -940,6 +1044,7 @@ export function App() {
                 placeholder="Find a task…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                disabled={!!drag}
               />
               <kbd>⌕</kbd>
             </label>
@@ -985,90 +1090,23 @@ export function App() {
             <button onClick={() => void refresh()}>Refresh</button>
           </div>
         )}
-        <div className={`board-columns${showDone ? "" : " done-hidden"}`}>
-          {visibleColumns.map((column) => {
-            const list = cards
-              .filter((t) => t.column === column)
-              .sort(compareBoardTasks);
-            const placeholder = column !== "done" && drag && insertion?.column === column ? (
-              <div
-                className="drop-placeholder"
-                role="status"
-                aria-label="Drop task here"
-                style={{ minHeight: drag.height || 100 }}
-              />
-            ) : null;
-            return (
-              <section
-                key={column}
-                className={`column ${column}${column === "done" && drag && insertion?.column === "done" && cards.find(t => t.id === drag.id)?.column !== "done" ? " done-drop-active" : ""}`}
-                data-column={column}
-                aria-label={`${labels[column]} column`}
-                onDragOver={(e) => {
-                  if (!dragRef.current || pendingMove.current) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  setInsertion(insertionAt(e.currentTarget, e.clientY, column));
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInsertion(null);
-                }}
-                onDrop={(e) => drop(e, column)}
-              >
-                <div className="column-heading">
-                  <h2>
-                    <span className="column-dot" />
-                    {labels[column]}{" "}
-                    <span className="count">{list.length}</span>
-                  </h2>
-                  {column === "todo" && (
-                    <button className="column-add" type="button" aria-label="Add a task" title="Add a task" onClick={() => open("new-task")}>
-                      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-                    </button>
-                  )}
-                </div>
-                <div className="column-cards">
-                  {list.map((task, index) => (
-                    <Fragment key={task.id}>
-                      {column === "done" && (index === 0 || doneDay(task.done_at) !== doneDay(list[index - 1].done_at)) && (
-                        <h3 className="done-day">{doneDayLabel(doneDay(task.done_at))}</h3>
-                      )}
-                      <div className={`card-slot${drag?.id === task.id ? " drag-origin" : ""}`}>
-                        {insertion?.beforeID === task.id && placeholder}
-                        <TaskCard
-                          task={task}
-                          linkedPRs={childrenByParent.get(task.id)}
-                          onSelectPR={select}
-                          sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
-                          selected={visibleSelection === task.id}
-                          grabbed={drag?.id === task.id}
-                          saving={savingID === task.id}
-                          disabled={busy}
-                          onSelect={() => select(task)}
-                          controlsDisabled={busy || !!drag}
-                          onPriority={(priority) => saveCardPriority(task, priority)}
-                          onTicket={(url, version) => saveTicket(task, url, version)}
-                          onPR={(url, version) => savePR(task, url, version)}
-                          onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${task.id}/chat`, "POST", { expected_version, thread_id })}
-                          onPointerDown={e => motion.current!.pointerDown(e.nativeEvent, task.id, e.currentTarget, busy)}
-                          onDragStart={e => {
-                            if (busy) { e.preventDefault(); return; }
-                            beginDrag(task.id, (e.currentTarget.closest(".card-with-link") || e.currentTarget).getBoundingClientRect().height);
-                          }}
-                          onDragEnd={() => clearDrag()}
-                        />
-                      </div>
-                    </Fragment>
-                  ))}
-                  {insertion?.beforeID === "" && placeholder}
-                  {!list.length && !placeholder && (
-                    <div className="empty-column" role="img" aria-label={loaded ? `${labels[column]} is empty` : `Loading ${labels[column]}`} aria-busy={!loaded} />
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+        <PersonalPRStatus board={personalPRs} mode={prBoardMode} />
+        {layout.lanes.map(({ pr, cards, references }) => {
+          const hasCards = cards.length > 0 || references.length > 0;
+          return hasCards ? <details className="pr-lane" key={pr.id} open>
+            <PRLaneHeader pr={pr} />
+            {references.length > 0 && <div className="pr-lane-references">
+              {references.map(card => <button type="button" className="text-button" key={card.id} onClick={() => select(card)}>{card.title}</button>)}
+            </div>}
+            {cards.length > 0 && renderColumns(cards, pr.id)}
+          </details> : <div className="pr-lane" key={pr.id}><PRLaneHeader pr={pr} collapsedOnly /></div>;
+        })}
+        {(prBoardMode === "all" || prBoardMode === "unlinked") && <>
+          {layout.lanes.length > 0 && <h2 className="pr-local-heading">Other cards</h2>}
+          {renderColumns(layout.loose)}
+        </>}
+        {!layout.lanes.length && (prBoardMode === "outgoing" || prBoardMode === "assigned")
+          && personalPRs[prBoardMode].status === "current" && <p className="pr-list-notice">No matching open PRs</p>}
       </main>
       <aside ref={detailPanel} className={`detail-panel${panel === "details" && (detailDismissed || !selectedCard) ? " detail-panel-empty" : ""}`} aria-label="Task details and settings" onKeyDown={(e) => {
         if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.repeat || e.nativeEvent.isComposing) return;

@@ -357,6 +357,26 @@ func TestDeliveryQueueDeadCount(t *testing.T) {
 	}
 }
 
+func TestListStateOmitsPrivatePersonalPRPayload(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	key := "arc.personal-board.sample"
+	if err := s.SetState(ctx, key, "private PR projection"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetState(ctx, "arc.cooldown.sample", "deadline"); err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.ListState(ctx)
+	if err != nil || state["arc.cooldown.sample"] != "deadline" || state[key] != "" {
+		t.Fatalf("diagnostic state: %+v, %v", state, err)
+	}
+	value, err := s.GetState(ctx, key)
+	if err != nil || value != "private PR projection" {
+		t.Fatalf("board cache: %q, %v", value, err)
+	}
+}
+
 func openTestStore(t *testing.T) *Store {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.sqlite")
