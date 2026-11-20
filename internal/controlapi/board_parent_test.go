@@ -20,7 +20,7 @@ func TestParentCommandIsVersionedTypedAndCompact(t *testing.T) {
 	defer store.Close()
 	service := tasks.New(store)
 	ctx := context.Background()
-	parent, err := service.CreateTask(ctx, model.CreateTaskInput{Title: "Development", CardType: model.CardTask, Column: model.TaskReview})
+	parent, err := service.CreateTask(ctx, model.CreateTaskInput{Title: "Development", CardType: model.CardTask, Column: model.TaskTODO})
 	if err != nil {
 		t.Fatal(err)
 	}

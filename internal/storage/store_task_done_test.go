@@ -130,6 +130,7 @@ func TestTaskDoneMigrationUsesOnlyLatestUnambiguousEntry(t *testing.T) {
 		{"created", []string{`created|{"column":"done"}|2026-11-01T00:00:00Z`}, "2026-10-31T23:59:59.999999Z"},
 		{"returned", []string{`moved|{"from":"todo","to":"done"}|2026-11-01T12:00:00Z`, `moved|{"from":"done","to":"polling"}|2026-11-02T12:00:00Z`, `moved|{"from":"polling","to":"done"}|2026-11-03T12:00:00Z`, `edited|{}|2026-11-04T12:00:00Z`}, "2026-11-03T12:00:00Z"},
 		{"ambiguous", []string{`moved|{"from":"todo","to":"done"}|2026-11-01T12:00:00Z`, `moved|{"from":"done","to":"polling"}|2026-11-02T12:00:00Z`, `polling_event|{}|2026-11-03T12:00:00Z`}, ""},
+		{"from retired review", []string{`moved|{"from":"review","to":"done"}|2026-11-03T12:00:00Z`}, "2026-11-03T12:00:00Z"},
 		{"merged", []string{`pr_merged|{}|2026-11-03T12:00:00Z`, `reordered|{"from":"done","to":"done"}|2026-11-04T12:00:00Z`}, "2026-11-03T12:00:00Z"},
 		{"invalid latest", []string{`created|{"column":"done"}|2026-11-01T12:00:00Z`, `polling_event|{}|invalid`}, ""},
 		{"same instant ambiguous", []string{`moved|{"from":"polling","to":"done"}|2026-11-03T12:00:00Z`, `polling_event|{}|2026-11-03T12:00:00Z`}, ""},

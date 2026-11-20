@@ -12,7 +12,6 @@ const (
 	CardTask     = "task"
 	CardPR       = "pr"
 	CardSchedule = "schedule"
-	TaskReview   = "review"
 )
 
 type SetTaskParentInput struct {

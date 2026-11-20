@@ -435,7 +435,7 @@ Done grouping and column ordering apply after the same filter.
 Ordinary cards persist an explicit type independent of chat linkage. Task owns
 Tracker and its development chat; PR owns a unique canonical Arcanum PR ID and
 its review chat. Cron children are Schedule. Sources remain source records.
-Review is a Task-only manual column. No child aggregation moves the parent.
+Completing a PR leaves its parent Task in its current column.
 
 A PR may reference one parent Task, while a Task may have many PRs. This single
 parent ID is independent of source_task_id. Links are manual except for the
@@ -457,6 +457,16 @@ parent links are not inferred. Existing IDs, event rowids, chats, requests,
 Done evidence and source provenance survive. Earlier source/Done backfills run
 inside the same migration transaction. Source keys and frozen policies retain
 their existing meaning. A rollback uses the old binary and its offline backup.
+
+## Review column removal
+
+The board and task commands use Inbox / TODO / Polling / Done. On startup,
+legacy Review cards move to the end of TODO in their previous order. The move
+advances the card version and records history in the same SQLite transaction as
+the position update. It preserves chat links, PR relationships, waiting settings
+and launch requests. Historical moves through Review remain valid for Done-date
+backfill. Fresh databases accept only the four current columns. The existing
+database is updated in place.
 
 ## Shared Arcanum reads and Done archive amendment
 

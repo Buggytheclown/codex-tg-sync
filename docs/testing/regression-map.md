@@ -573,13 +573,15 @@ For live Telegram QA, verify:
   recovery card and authenticated Telegram history readback. It never consumes
   getUpdates or restarts the working daemon; it deletes only its probe artifacts.
 
-## Task / PR / Schedule cards and Review
+## Task / PR / Schedule cards
 
 - `store_task_types_test.go` covers canonical PR reuse across sources without a
-  launch, typed parent cardinality, optimistic versions, unlink and Review guards.
+  launch, typed parent cardinality, optimistic versions, unlink and rejection of Review writes.
 - `store_task_type_migration_test.go` covers stale report rejection, failed-history
   rollback, event rowid/FK preservation, legacy direct-link archival, old Done and
   source upgrades, empty schema/repeat apply, and referenced template fencing.
+  The Review migration covers stable TODO ordering, preserved links and polling,
+  rollback on history failure, repeated startup, and a four-column fresh schema.
 - `store_task_import_test.go` rejects adoption of a development Task chat by a
   legacy PR import without assigning provenance or requests partially.
 - `store_pr_metadata_test.go` and `arcanumreview/metadata_test.go` cover passive
@@ -592,9 +594,9 @@ For live Telegram QA, verify:
   authority, frozen pending requests, same-ID formatting and source-owned identity.
 - `ui/src/taskTypes.test.tsx` covers typed footers, shared PR rows, search by both
   Arc URL formats, filtered parent navigation, separate development/review chats,
-  PR state propagation, Review exclusion and draft preservation after conflicts.
+  PR state propagation, four-column layout and move options, and draft preservation after conflicts.
 - Retain existing drag/motion, Done chronology, source/settings, approval and
-  poller-owned TODO → Inbox suites. Browser acceptance checks five-column overflow,
+  poller-owned TODO → Inbox suites. Browser acceptance checks four-column overflow,
   narrow footer groups, row focus/drag separation and direct parent navigation.
   If browser access is unavailable, report that visual acceptance remains unverified.
 

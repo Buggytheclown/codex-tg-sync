@@ -43,7 +43,7 @@ func TestFeedbackParentNamesNewChatBeforeFirstTurn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := activeSyncService(t)
 			ctx := context.Background()
-			parent, err := s.store.CreateTask(ctx, model.CreateTaskInput{Title: "Manually edited Project title", TicketURL: "TEAM-42", ThreadID: "development-chat", Column: model.TaskReview})
+			parent, err := s.store.CreateTask(ctx, model.CreateTaskInput{Title: "Manually edited Project title", TicketURL: "TEAM-42", ThreadID: "development-chat", Column: model.TaskTODO})
 			if err != nil {
 				t.Fatal(err)
 			}

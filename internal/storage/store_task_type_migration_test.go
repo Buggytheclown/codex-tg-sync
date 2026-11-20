@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mideco-tech/codex-tg/internal/model"
@@ -114,7 +115,7 @@ func TestCardTypeMigrationPreviewFenceRollbackAndHistory(t *testing.T) {
 	if err = s.db.QueryRow(`PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {
 		t.Fatalf("FK disabled: %d %v", fk, err)
 	}
-	if _, err = s.MoveTask(ctx, "dev", model.MoveTaskInput{ExpectedVersion: dev.Version, Column: model.TaskReview}); err != nil {
+	if _, err = s.MoveTask(ctx, "dev", model.MoveTaskInput{ExpectedVersion: dev.Version, Column: model.TaskTODO}); err != nil {
 		t.Fatal("new CHECK", err)
 	}
 }
@@ -241,5 +242,97 @@ func TestCardTypePreviewKeepsExistingExplicitManualPRType(t *testing.T) {
 	}
 	if !report.AlreadyMigrated || len(report.Cards) != 1 || report.Cards[0].ID != pr.ID || report.Cards[0].CardType != model.CardPR || report.Cards[0].ArchivePR {
 		t.Fatalf("typed preview reclassifies card: %#v", report)
+	}
+}
+
+func TestRetiredReviewColumnMigratesOnOpen(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state.db")
+	fresh, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.db.Exec(`INSERT INTO tasks(id,title,column,task_config_json,version,created_at,updated_at)
+ VALUES('fresh','Fresh','review','{}',1,'','')`); err == nil {
+		t.Error("fresh schema accepted the Review column")
+	}
+	if err := fresh.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	oldSchema := strings.Replace(taskSchemaSQL, "'inbox','todo','polling','done'", "'inbox','todo','review','polling','done'", 1)
+	_, err = db.Exec(`DROP TABLE tasks;` + oldSchema + `
+ INSERT INTO tasks(id,title,column,position,thread_id,task_config_json,version,created_at,updated_at)
+ VALUES('todo-first','Existing first TODO','todo',1e20,NULL,'{}',7,'',''),
+ ('todo-last','Existing last TODO','todo',1e20,NULL,'{}',8,'',''),
+ ('a','Second Review','review',2,'development-chat','{}',3,'',''),
+ ('b','Third Review','review',2,NULL,'{}',4,'',''),
+ ('c','First Review','review',1,NULL,'{}',2,'','');
+ INSERT INTO tasks(id,title,column,task_config_json,version,created_at,updated_at,card_type,arcanum_pr_id,parent_task_id)
+ VALUES('pr','Linked PR','inbox','{}',1,'','','pr','42','a');
+ INSERT INTO task_polling(task_id,type,mode,config_json,action_json,cursor_json,generation)
+ VALUES('a','pr_wait','once','{"pr_id":"42"}','{"type":"return_task"}','{"baseline":"keep"}',9);
+ INSERT INTO task_events(id,task_id,kind,payload_json,created_at)
+ VALUES('old-move','a','moved','{"from":"todo","to":"review"}','2026-10-03T10:00:00Z');
+ CREATE TRIGGER reject_migration_move BEFORE INSERT ON task_events
+ WHEN NEW.task_id='b' BEGIN SELECT RAISE(ABORT,'migration history failed'); END;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed, err := Open(path); err == nil {
+		failed.Close()
+		t.Fatal("expected history write to fail")
+	}
+	var reviewCount int
+	if err := db.QueryRow(`SELECT count(*) FROM tasks WHERE column='review'`).Scan(&reviewCount); err != nil || reviewCount != 3 {
+		t.Fatalf("partial migration: %d Review rows, %v", reviewCount, err)
+	}
+	if _, err = db.Exec(`DROP TRIGGER reject_migration_move`); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 2; i++ {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		first, err := s.GetTask(ctx, "todo-first")
+		if err != nil || first.Column != model.TaskTODO || first.Version != 7 || first.UpdatedAt != "" {
+			t.Fatalf("first TODO changed: %+v %v", first, err)
+		}
+		last, err := s.GetTask(ctx, "todo-last")
+		if err != nil || last.Column != model.TaskTODO || last.Position <= first.Position || last.Version != 8 || last.UpdatedAt != "" {
+			t.Fatalf("last TODO changed: %+v %v", last, err)
+		}
+		c, err := s.GetTask(ctx, "c")
+		if err != nil || c.Column != model.TaskTODO || c.Position <= last.Position || c.Version != 3 {
+			t.Fatalf("first Review task: %+v %v", c, err)
+		}
+		a, err := s.GetTask(ctx, "a")
+		if err != nil || a.Column != model.TaskTODO || a.Position <= c.Position || a.Version != 4 ||
+			a.ThreadID != "development-chat" || a.Polling == nil || a.Polling.Generation != 9 || string(a.Polling.Cursor) != `{"baseline":"keep"}` {
+			t.Fatalf("second Review task: %+v %v", a, err)
+		}
+		b, err := s.GetTask(ctx, "b")
+		if err != nil || b.Column != model.TaskTODO || b.Position <= a.Position || b.Version != 5 {
+			t.Fatalf("third Review task: %+v %v", b, err)
+		}
+		pr, err := s.GetTask(ctx, "pr")
+		if err != nil || pr.ParentTaskID != "a" || pr.Version != 1 {
+			t.Fatalf("PR link changed: %+v %v", pr, err)
+		}
+		history, err := s.ListTaskEvents(ctx, "a")
+		if err != nil || len(history) != 2 || history[0].ID != "old-move" || history[1].Kind != "moved" ||
+			!strings.Contains(string(history[1].Payload), `"reason":"review_column_removed"`) {
+			t.Fatalf("migration history: %+v %v", history, err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -58,7 +58,7 @@ it("renders conflicts as a red status in both PR headers and card footers", () =
 });
 
 it("keeps PR rows visible under a searched Task and navigates between the two chats", async () => {
-  const parent = task("development", { title: "Development", column: "review", thread_id: "development-chat", ticket_url: "https://st.yandex-team.ru/TEAM-42" });
+  const parent = task("development", { title: "Development", column: "todo", thread_id: "development-chat", ticket_url: "https://st.yandex-team.ru/TEAM-42" });
   const pr = task("fix-review", { title: "Fix review", card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", thread_id: "review-chat", parent_task_id: parent.id, column: "inbox" });
   let rows = [parent, pr];
   window.history.replaceState(null, "", "/"); window.localStorage.clear();
@@ -75,6 +75,7 @@ it("keeps PR rows visible under a searched Task and navigates between the two ch
   }));
   render(<App />);
   await screen.findByRole("button", { name: "Open PR #42 · Inbox" });
+  expect(screen.queryByRole("region", { name: "Review column" })).toBeNull();
   for (const query of ["42", "https://a.yandex-team.ru/review/42", "https://arcanum.yandex-team.ru/review/42/details"]) {
     fireEvent.change(screen.getByPlaceholderText(/Find a task/), { target: { value: query } });
     expect(screen.getByRole("button", { name: /PR Fix review/ })).toBeTruthy();
@@ -88,10 +89,12 @@ it("keeps PR rows visible under a searched Task and navigates between the two ch
   expect(screen.queryByRole("option", { name: "Review" })).toBeNull();
   fireEvent.click(screen.getByRole("option", { name: "TODO" }));
   await screen.findByRole("button", { name: "Open PR #42 · TODO" });
-  expect(rows[0].column).toBe("review");
+  expect(rows[0].column).toBe("todo");
   expect(rows[1].thread_id).toBe("review-chat");
   fireEvent.click(screen.getByRole("button", { name: "Development" }));
   await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Development"));
+  fireEvent.click(screen.getByRole("combobox", { name: "Move task" }));
+  expect(screen.queryByRole("option", { name: "Review" })).toBeNull();
   expect(rows[0].thread_id).toBe("development-chat");
 });
 
@@ -129,7 +132,7 @@ it("preserves a relationship draft on conflict and requires explicit reload of i
 
 it("groups open PRs across filters and catches up on focus without losing card drafts", async () => {
   const rows = [
-    task("development", { title: "Development", column: "review" }),
+    task("development", { title: "Development", column: "todo" }),
     task("review-fixes", { title: "Review fixes", card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", parent_task_id: "development", column: "inbox" }),
     task("reading", { title: "Morning reading", card_type: "schedule", column: "polling" }),
     task("done-task", { title: "Finished development", column: "done", done_at: "2026-01-02T12:00:00Z" }),

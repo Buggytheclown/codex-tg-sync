@@ -42,7 +42,7 @@ import { TaskRelations } from "./TaskRelations";
 import { loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, PRBoardFilters, PRLaneHeader } from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
 import { usePRBoardPreferences } from "./usePRBoardPreferences";
-const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", review: "◇", polling: "◷", done: "✓" };
+const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", polling: "◷", done: "✓" };
 const columnOptions = columns.map(value => ({ value, label: labels[value], icon: columnIcons[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
 type Tab = "overview" | "polling" | "history";
@@ -714,7 +714,7 @@ export function App() {
     } finally { if (mounted.current) setBusy(false); }
   };
   const move = async (task: Card, column: Column, beforeID = "") => {
-    if (pendingMove.current || busy || (column === "done" && task.column === "done") || (column === "review" && task.card_type !== "task" && task.card_type !== undefined)) return;
+    if (pendingMove.current || busy || (column === "done" && task.column === "done")) return;
     if (column === "done") beforeID = "";
     if (column === "polling" && task.column !== column) {
       const problem = task.polling ? task.polling.problem : pollingProblem();
@@ -810,7 +810,6 @@ export function App() {
     const moving = tasks.find(task => task.id === dragRef.current);
     const lane = element.dataset.lane;
     if (moving && layout.laneByCard.get(moving.id) !== lane) return null;
-    if (column === "review" && moving?.card_type && moving.card_type !== "task") return null;
     if (column === "done") return { column, beforeID: "", lane };
     const candidates = Array.from(element.querySelectorAll<HTMLElement>("[data-task-id]"))
       .filter((card) => card.dataset.taskId !== dragRef.current);
@@ -1235,7 +1234,7 @@ export function App() {
                 {tab === "overview" ? title : <span className="detail-title-text">{titleText}</span>}
               </h2>
               <div className="detail-badges">
-                <ChipSelect className="column-select" label="Move task" value={selected.column} options={columnOptions.filter(option => option.value !== "review" || !selected.card_type || selected.card_type === "task")} disabled={busy}
+                <ChipSelect className="column-select" label="Move task" value={selected.column} options={columnOptions} disabled={busy}
                   onChange={column => void move(compactTask(selected, tasks.find(task => task.id === selected.id)?.polling?.rules), column)} />
                 {executionLabel(selected) && (
                   <span className={`pill execution ${executionLabel(selected).toLowerCase()}`}>{executionLabel(selected)}</span>

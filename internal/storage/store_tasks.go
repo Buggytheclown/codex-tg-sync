@@ -54,12 +54,17 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if err := s.migrateTaskDoneDates(ctx); err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, taskTypeIndexesSQL)
-	return err
+	if _, err = s.db.ExecContext(ctx, taskTypeIndexesSQL); err != nil {
+		return err
+	}
+	if err = s.removeReviewColumn(ctx); err != nil {
+		return fmt.Errorf("retire Review column: %w", err)
+	}
+	return nil
 }
 
 func validTaskColumn(c string) bool {
-	return c == model.TaskInbox || c == model.TaskTODO || c == model.TaskReview || c == model.TaskPollingColumn || c == model.TaskDone
+	return c == model.TaskInbox || c == model.TaskTODO || c == model.TaskPollingColumn || c == model.TaskDone
 }
 func jsonObject(raw json.RawMessage) bool {
 	var value map[string]json.RawMessage
@@ -588,9 +593,6 @@ func (s *Store) moveTask(ctx context.Context, id string, in model.MoveTaskInput,
 	}
 	if err := checkTaskVersion(t, in.ExpectedVersion); err != nil {
 		return err
-	}
-	if in.Column == model.TaskReview && t.CardType != model.CardTask {
-		return ErrTaskInvalid
 	}
 	if reorderOnly && t.Column != in.Column {
 		return ErrTaskConflict

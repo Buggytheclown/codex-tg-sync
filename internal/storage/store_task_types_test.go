@@ -9,14 +9,14 @@ import (
 	"github.com/mideco-tech/codex-tg/internal/model"
 )
 
-func TestCardTypesParentAndReview(t *testing.T) {
+func TestCardTypesAndParent(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "cards.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 	ctx := context.Background()
-	task, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Development", CardType: model.CardTask, Column: model.TaskReview, ThreadID: "development-chat", TicketURL: "TEAM-42"})
+	task, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Development", CardType: model.CardTask, Column: model.TaskTODO, ThreadID: "development-chat", TicketURL: "TEAM-42"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,8 +38,11 @@ func TestCardTypesParentAndReview(t *testing.T) {
 	if err = s.SetTaskParent(ctx, pr.ID, model.SetTaskParentInput{ExpectedVersion: pr.Version, ParentTaskID: task.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.MoveTask(ctx, pr.ID, model.MoveTaskInput{ExpectedVersion: pr.Version, Column: model.TaskReview}); !errors.Is(err, ErrTaskInvalid) {
-		t.Fatalf("PR Review move: %v", err)
+	if _, err = s.MoveTask(ctx, task.ID, model.MoveTaskInput{ExpectedVersion: task.Version, Column: "review"}); !errors.Is(err, ErrTaskInvalid) {
+		t.Fatalf("retired Review move: %v", err)
+	}
+	if _, err = s.CreateTask(ctx, model.CreateTaskInput{Title: "Invalid column", Column: "review"}); !errors.Is(err, ErrTaskInvalid) {
+		t.Fatalf("retired Review creation: %v", err)
 	}
 	if err = s.SetTaskTicket(ctx, pr.ID, model.SetTaskTicketInput{ExpectedVersion: pr.Version, TicketURL: "TEAM-9"}); !errors.Is(err, ErrTaskInvalid) {
 		t.Fatalf("PR Tracker: %v", err)
@@ -54,7 +57,7 @@ func TestCardTypesParentAndReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	task, _ = s.GetTask(ctx, task.ID)
-	if task.Column != model.TaskReview || task.ThreadID != "development-chat" || task.TicketURL == "" {
+	if task.Column != model.TaskTODO || task.ThreadID != "development-chat" || task.TicketURL == "" {
 		t.Fatalf("parent changed: %#v", task)
 	}
 	if _, err = s.CreateTask(ctx, model.CreateTaskInput{Title: "Invalid", CardType: model.CardTask, SourceURL: "42"}); !errors.Is(err, ErrTaskInvalid) {

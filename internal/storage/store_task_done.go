@@ -32,6 +32,8 @@ func (s *Store) migrateTaskDoneDates(ctx context.Context) error {
 }
 
 func backfillTaskDoneDatesTx(ctx context.Context, tx *sql.Tx) error {
+	// Review is still valid in events created before retiring the column.
+	validHistoryColumn := func(column string) bool { return column == "review" || validTaskColumn(column) }
 	// Only the most recent column-affecting event can describe the current stint.
 	// A legacy polling_event lacks its destination: it invalidates earlier evidence.
 	rows, err := tx.QueryContext(ctx, `SELECT e.task_id,e.kind,e.payload_json,e.created_at,t.created_at
@@ -59,11 +61,11 @@ func backfillTaskDoneDatesTx(ctx context.Context, tx *sql.Tx) error {
 			Column string `json:"column"`
 		}
 		payloadErr := json.Unmarshal([]byte(raw), &payload)
-		if payloadErr == nil && kind == "moved" && validTaskColumn(payload.From) && payload.From == payload.To {
+		if payloadErr == nil && kind == "moved" && validHistoryColumn(payload.From) && payload.From == payload.To {
 			continue
 		}
 		parsed, parseErr := time.Parse(time.RFC3339Nano, at)
-		invalidMove := kind == "moved" && (!validTaskColumn(payload.From) || !validTaskColumn(payload.To))
+		invalidMove := kind == "moved" && (!validHistoryColumn(payload.From) || !validHistoryColumn(payload.To))
 		if parseErr != nil || payloadErr != nil || invalidMove {
 			// With an unorderable event, no earlier entry can safely stand for the last.
 			previous.invalid = true

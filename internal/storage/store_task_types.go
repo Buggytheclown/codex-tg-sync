@@ -13,15 +13,14 @@ import (
 
 const taskSchemaSQL = `CREATE TABLE IF NOT EXISTS tasks (
  id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
- column TEXT NOT NULL CHECK(column IN ('inbox','todo','review','polling','done')),
+ column TEXT NOT NULL CHECK(column IN ('inbox','todo','polling','done')),
  position REAL NOT NULL DEFAULT 0, thread_id TEXT, source_url TEXT, source_key TEXT, source_task_id TEXT,
  task_config_json TEXT NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
  source_author TEXT, priority TEXT NOT NULL DEFAULT 'normal', ticket_url TEXT NOT NULL DEFAULT '', done_at TEXT NOT NULL DEFAULT '',
  card_type TEXT NOT NULL DEFAULT 'task' CHECK(card_type IN ('','task','pr','schedule')),
  arcanum_pr_id TEXT NOT NULL DEFAULT '', parent_task_id TEXT REFERENCES tasks(id),
  CHECK(card_type='pr' OR (arcanum_pr_id='' AND parent_task_id IS NULL)),
- CHECK(card_type<>'pr' OR arcanum_pr_id<>''),
- CHECK(column<>'review' OR card_type='task'));
+ CHECK(card_type<>'pr' OR arcanum_pr_id<>''));
 `
 const taskTypeIndexesSQL = `
  CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_thread ON tasks(thread_id) WHERE thread_id IS NOT NULL AND thread_id<>'';
@@ -36,9 +35,6 @@ const taskTypeIndexesSQL = `
 
 func normalizeCard(t *model.Task) error {
 	if t.IsSource() {
-		if t.Column == model.TaskReview {
-			return fmt.Errorf("%w: Review is only available for Task cards", ErrTaskInvalid)
-		}
 		if t.CardType != "" {
 			return fmt.Errorf("%w: sources have no ordinary card type", ErrTaskInvalid)
 		}
@@ -72,9 +68,6 @@ func normalizeCard(t *model.Task) error {
 		t.ArcanumPRID = ""
 	default:
 		return fmt.Errorf("%w: unknown card type", ErrTaskInvalid)
-	}
-	if t.Column == model.TaskReview && t.CardType != model.CardTask {
-		return fmt.Errorf("%w: Review is only available for Task cards", ErrTaskInvalid)
 	}
 	return validateCardPolling(*t, t.Polling)
 }
@@ -195,6 +188,55 @@ func (s *Store) SetTaskParent(ctx context.Context, id string, in model.SetTaskPa
 	}
 	if err = addTaskEventTx(ctx, tx, id, "parent_task_changed", map[string]string{"from": t.ParentTaskID, "to": in.ParentTaskID}); err != nil {
 		return err
+	}
+	return tx.Commit()
+}
+
+// Move retired Review cards behind the existing TODO cards. Record each move
+// as history so a previously launched turn cannot regain ownership of the card.
+func (s *Store) removeReviewColumn(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM tasks WHERE column='review'`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	// Like a board reorder, rebalance positions without changing the existing
+	// TODO cards' versions. Very large legacy positions may have no room to append.
+	_, err = tx.ExecContext(ctx, `
+ WITH ordered AS MATERIALIZED (
+   SELECT id, row_number() OVER (ORDER BY column='review',position,id)*1024 AS position
+   FROM tasks WHERE column IN ('todo','review')
+ )
+ UPDATE tasks SET column='todo', position=ordered.position,
+   version=version+(tasks.column='review'),
+   updated_at=CASE WHEN tasks.column='review' THEN ? ELSE updated_at END
+ FROM ordered WHERE tasks.id=ordered.id`, model.NowString())
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := addTaskEventTx(ctx, tx, id, "moved", map[string]string{"from": "review", "to": model.TaskTODO, "reason": "review_column_removed"}); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

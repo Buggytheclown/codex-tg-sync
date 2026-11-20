@@ -1,9 +1,8 @@
-export const columns = ["inbox", "todo", "review", "polling", "done"] as const;
+export const columns = ["inbox", "todo", "polling", "done"] as const;
 export type Column = (typeof columns)[number];
 export const labels: Record<Column, string> = {
   inbox: "Inbox",
   todo: "TODO",
-  review: "Review",
   polling: "Polling",
   done: "Done",
 };
