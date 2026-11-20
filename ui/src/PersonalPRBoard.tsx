@@ -1,13 +1,30 @@
 import { arcanumReviewLink, type TaskCard } from "./model";
 import { ArcStatusBadge } from "./PRStatusBadge";
+import { trackerTicketKey } from "./ticket";
 
-export const prBoardOptions = [
-  { value: "all", label: "All" },
+const prBoardOptions = [
   { value: "outgoing", label: "Outgoing" },
   { value: "assigned", label: "Assigned" },
   { value: "unlinked", label: "w/o PRs" },
 ] as const;
-export type PRBoardMode = typeof prBoardOptions[number]["value"];
+export type PRBoardFilter = typeof prBoardOptions[number]["value"];
+export const allPRBoardFilters = prBoardOptions.map(option => option.value);
+
+export function PRBoardFilters({ enabled, onToggle, disabled }: {
+  enabled: readonly PRBoardFilter[];
+  onToggle: (filter: PRBoardFilter) => void;
+  disabled: boolean;
+}) {
+  return <div className="pr-filters" role="group" aria-label="PR filter">
+    {prBoardOptions.map(({ value, label }) => {
+      const active = enabled.includes(value);
+      return <button key={value} className="pr-filter" type="button" aria-pressed={active}
+        disabled={disabled} onClick={() => onToggle(value)}>
+        <span className="pr-filter-mark" aria-hidden="true">{active ? "✓" : "+"}</span>{label}
+      </button>;
+    })}
+  </div>;
+}
 
 type PersonalPR = {
   id: string;
@@ -45,18 +62,19 @@ function directPR(card: TaskCard) {
 
 export function personalBoardLayout(
   board: PersonalBoard,
-  mode: PRBoardMode,
+  filters: readonly PRBoardFilter[],
   cards: TaskCard[],
   relations: Iterable<TaskCard>,
   needle: string,
+  editingLanes?: ReadonlyMap<string, string | undefined>,
 ) {
-  const feeds = [
-    ...(mode === "all" || mode === "outgoing" ? [board.outgoing] : []),
-    ...(mode === "all" || mode === "assigned" ? [board.assigned] : []),
-  ];
   const unique = new Map<string, { pr: PersonalPR; observedAt: string }>();
-  for (const feed of feeds) {
+  const visiblePRs = new Set<string>();
+  for (const key of ["outgoing", "assigned"] as const) {
+    const feed = board[key];
+    const visible = filters.includes(key);
     for (const pr of feed.items) {
+      if (visible) visiblePRs.add(pr.id);
       const previous = unique.get(pr.id);
       const updated = previous ? compareUpdated(pr.updated_at, previous.pr.updated_at) : 1;
       const observedAt = feed.last_success_at || "";
@@ -70,9 +88,17 @@ export function personalBoardLayout(
   const ordered = [...unique.values()].map(value => value.pr).sort((a, b) =>
     compareUpdated(b.updated_at, a.updated_at) || a.id.localeCompare(b.id, "en", { numeric: true }),
   );
+  const prsByTicket = new Map<string, string[]>();
+  for (const pr of ordered) {
+    for (const key of new Set(pr.issues?.map(issue => issue.toUpperCase()))) {
+      const ids = prsByTicket.get(key) || [];
+      ids.push(pr.id);
+      prsByTicket.set(key, ids);
+    }
+  }
   const rank = new Map(ordered.map((pr, i) => [pr.id, i]));
   type Lane = { pr: PersonalPR; cards: TaskCard[]; references: TaskCard[]; matches: boolean };
-  const lanes = new Map<string, Lane>(ordered.map(pr => [pr.id, {
+  const lanes = new Map<string, Lane>(ordered.filter(pr => visiblePRs.has(pr.id)).map(pr => [pr.id, {
     pr, cards: [], references: [],
     matches: [pr.id, pr.url, pr.summary, pr.author, ...(pr.issues || [])].join(" ").toLowerCase().includes(needle),
   }]));
@@ -86,19 +112,35 @@ export function personalBoardLayout(
   }
   const loose: TaskCard[] = [];
   const laneByCard = new Map<string, string>();
+  const showLoose = filters.includes("unlinked");
+  const showAll = allPRBoardFilters.every(filter => filters.includes(filter));
   for (const card of cards) {
     const related = childrenPRs.get(card.id) || new Set<string>();
     const explicit = directPR(card);
-    const ids = explicit ? new Set([explicit, ...related]) : related;
+    const ticket = !explicit && !related.size && (card.card_type || "task") === "task"
+      ? trackerTicketKey(card.ticket_url || "") : undefined;
+    const ids = explicit ? [...new Set([explicit, ...related])]
+      : ticket ? prsByTicket.get(ticket) || [] : [...related];
     const cardMatches = [card.title, card.description, card.source_url, explicit, card.ticket_url].join(" ").toLowerCase().includes(needle);
-    const matchingLanes = [...ids]
-      .map(id => lanes.get(id))
-      .filter((lane): lane is Lane => !!lane && (cardMatches || lane.matches));
-    if (!matchingLanes.length) {
-      if (cardMatches && (mode === "all" || (mode === "unlinked" && !ids.size))) loose.push(card);
+    // Moving a mounted inline form to another lane would discard its current input.
+    const editingLaneID = editingLanes?.get(card.id);
+    if (editingLanes?.has(card.id) && !editingLaneID && showLoose && cardMatches) {
+      loose.push(card);
       continue;
     }
-    const primary = matchingLanes.find(lane => lane.pr.id === explicit)
+    const editingLane = editingLaneID && lanes.get(editingLaneID);
+    const matchingLanes = ids
+      .map(id => lanes.get(id))
+      .filter((lane): lane is Lane => !!lane && (cardMatches || lane.matches));
+    if (editingLane && (cardMatches || editingLane.matches) && !matchingLanes.includes(editingLane)) {
+      matchingLanes.push(editingLane);
+    }
+    if (!matchingLanes.length) {
+      if (cardMatches && (showAll || (showLoose && !ids.length))) loose.push(card);
+      continue;
+    }
+    const primary = (editingLane && matchingLanes.includes(editingLane) ? editingLane : undefined)
+      || matchingLanes.find(lane => lane.pr.id === explicit)
       || matchingLanes.reduce((first, next) => rank.get(next.pr.id)! < rank.get(first.pr.id)! ? next : first);
     primary.cards.push(card);
     laneByCard.set(card.id, primary.pr.id);
@@ -132,10 +174,11 @@ export function PRLaneHeader({ pr, collapsedOnly = false }: { pr: PersonalPR; co
   </Header>;
 }
 
-export function PersonalPRStatus({ board, mode }: { board: PersonalBoard; mode: PRBoardMode }) {
+export function PersonalPRStatus({ board, filters }: { board: PersonalBoard; filters: readonly PRBoardFilter[] }) {
+  const includeUnlinked = filters.includes("unlinked");
   const feeds = [
-    ...(mode === "all" || mode === "outgoing" ? [{ name: "Outgoing", feed: board.outgoing }] : []),
-    ...(mode === "all" || mode === "assigned" ? [{ name: "Assigned", feed: board.assigned }] : []),
+    ...(includeUnlinked || filters.includes("outgoing") ? [{ name: "Outgoing", feed: board.outgoing }] : []),
+    ...(includeUnlinked || filters.includes("assigned") ? [{ name: "Assigned", feed: board.assigned }] : []),
   ];
   return <>{feeds.map(({ name, feed }) => {
     if (feed.status === "current") return null;

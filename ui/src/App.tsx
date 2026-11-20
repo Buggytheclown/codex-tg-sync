@@ -39,8 +39,8 @@ import { ChipSelect } from "./ChipSelect";
 import { CardPollers } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { TaskRelations } from "./TaskRelations";
-import { loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, prBoardOptions, PRLaneHeader } from "./PersonalPRBoard";
-import type { PersonalBoard, PRBoardMode } from "./PersonalPRBoard";
+import { allPRBoardFilters, loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, PRBoardFilters, PRLaneHeader } from "./PersonalPRBoard";
+import type { PersonalBoard, PRBoardFilter } from "./PersonalPRBoard";
 const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", review: "◇", polling: "◷", done: "✓" };
 const columnOptions = columns.map(value => ({ value, label: labels[value], icon: columnIcons[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
@@ -201,6 +201,8 @@ export function TaskCard({
   onDragStart,
   onDragEnd,
   onPointerDown,
+  boardLane,
+  onInlineEditing,
 }: {
   task: Card;
   sourceKind?: SourceKind;
@@ -219,9 +221,18 @@ export function TaskCard({
   onDragStart?: (e: React.DragEvent<HTMLButtonElement>) => void;
   onDragEnd?: () => void;
   onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  boardLane?: string;
+  onInlineEditing?: (id: string, lane: string | undefined, open: boolean) => void;
 }) {
   const [linking, setLinking] = useState(false);
+  const [editingTicket, setEditingTicket] = useState(false);
   const [controlError, setControlError] = useState("");
+  const editingInline = linking || editingTicket;
+  useLayoutEffect(() => {
+    if (!editingInline || !onInlineEditing) return;
+    onInlineEditing(task.id, boardLane, true);
+    return () => onInlineEditing(task.id, boardLane, false);
+  }, [editingInline, onInlineEditing, boardLane, task.id]);
   return (
     <div className={`card-with-link${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
     <button
@@ -271,7 +282,7 @@ export function TaskCard({
       </select>
     <div className="card-controls">
     {task.card_type !== "task" && <div className="pr-connection"><PRControl task={task} busy={controlsDisabled} onSave={onPR} /><PRStatusBadge task={task} /></div>}
-    {onTicket && task.card_type !== "pr" && <TicketControl task={task} busy={controlsDisabled} onSave={onTicket} />}
+    {onTicket && task.card_type !== "pr" && <TicketControl task={task} busy={controlsDisabled} onSave={onTicket} onEditingChange={setEditingTicket} />}
       <CodexConnection task={task} linking={linking} disabled={controlsDisabled || !onLink} onToggle={() => setLinking(!linking)} />
     </div>
     {linkedPRs.length > 0 && <div className="linked-pr-list" aria-label="Linked pull requests">
@@ -337,7 +348,16 @@ export function App() {
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [info, setInfo] = useState("");
-  const [prBoardMode, setPRBoardMode] = useState<PRBoardMode>("all");
+  const [prFilters, setPRFilters] = useState<readonly PRBoardFilter[]>(allPRBoardFilters);
+  const [editingLanes, setEditingLanes] = useState(new Map<string, string | undefined>());
+  const onInlineEditing = useCallback((id: string, lane: string | undefined, open: boolean) => {
+    setEditingLanes(previous => {
+      const next = new Map(previous);
+      if (open) next.set(id, lane);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [showDone, setShowDone] = useState(() => {
     try {
@@ -530,7 +550,7 @@ export function App() {
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .card-type-filter")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .pr-filters")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
     window.addEventListener("keydown", escape);
@@ -839,7 +859,10 @@ export function App() {
   const sources = tasks.filter(isSource);
   const relationCards=new Map(tasks.map(card=>[card.id,card]));
   for(const card of tasks)for(const ref of card.related_cards||[])if(!relationCards.has(ref.id))relationCards.set(ref.id,referenceCard(ref));
-  const layout = personalBoardLayout(personalPRs, prBoardMode, tasks.filter(t => !isSource(t)), relationCards.values(), searchNeedle);
+  const layout = personalBoardLayout(personalPRs, prFilters, tasks.filter(t => !isSource(t)), relationCards.values(), searchNeedle, editingLanes);
+  const showLoose = prFilters.includes("unlinked");
+  const onlyPRLists = prFilters.length > 0 && !showLoose;
+  const selectedListsReady = prFilters.every(filter => filter === "unlinked" || personalPRs[filter].status === "current");
   const cardsInLane = (cardID?: string) => {
     const lane = cardID && layout.laneByCard.get(cardID);
     return lane ? layout.lanes.find(group => group.pr.id === lane)!.cards : layout.loose;
@@ -927,6 +950,8 @@ export function App() {
                     {insertion?.beforeID === task.id && placeholder}
                     <TaskCard
                       task={task}
+                        boardLane={lane}
+                        onInlineEditing={onInlineEditing}
                       linkedPRs={childrenByParent.get(task.id)}
                       onSelectPR={select}
                       sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
@@ -1035,8 +1060,8 @@ export function App() {
             </h1>
           </div>
           <div className="board-tools">
-            <ChipSelect className="card-type-filter" label="PR filter" value={prBoardMode} options={prBoardOptions}
-              onChange={setPRBoardMode} disabled={!!drag} />
+            <PRBoardFilters enabled={prFilters} disabled={!!drag} onToggle={filter =>
+              setPRFilters(current => current.includes(filter) ? current.filter(value => value !== filter) : [...current, filter])} />
             <label className="search">
               <span aria-hidden="true">⌕</span>
               <input
@@ -1090,7 +1115,7 @@ export function App() {
             <button onClick={() => void refresh()}>Refresh</button>
           </div>
         )}
-        <PersonalPRStatus board={personalPRs} mode={prBoardMode} />
+        <PersonalPRStatus board={personalPRs} filters={prFilters} />
         {layout.lanes.map(({ pr, cards, references }) => {
           const hasCards = cards.length > 0 || references.length > 0;
           return hasCards ? <details className="pr-lane" key={pr.id} open>
@@ -1101,12 +1126,12 @@ export function App() {
             {cards.length > 0 && renderColumns(cards, pr.id)}
           </details> : <div className="pr-lane" key={pr.id}><PRLaneHeader pr={pr} collapsedOnly /></div>;
         })}
-        {(prBoardMode === "all" || prBoardMode === "unlinked") && <>
+        {showLoose && <>
           {layout.lanes.length > 0 && <h2 className="pr-local-heading">Other cards</h2>}
           {renderColumns(layout.loose)}
         </>}
-        {!layout.lanes.length && (prBoardMode === "outgoing" || prBoardMode === "assigned")
-          && personalPRs[prBoardMode].status === "current" && <p className="pr-list-notice">No matching open PRs</p>}
+        {!prFilters.length && <p className="pr-list-notice" role="status">Select at least one category.</p>}
+        {onlyPRLists && !layout.lanes.length && selectedListsReady && <p className="pr-list-notice">No matching open PRs</p>}
       </main>
       <aside ref={detailPanel} className={`detail-panel${panel === "details" && (detailDismissed || !selectedCard) ? " detail-panel-empty" : ""}`} aria-label="Task details and settings" onKeyDown={(e) => {
         if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.repeat || e.nativeEvent.isComposing) return;

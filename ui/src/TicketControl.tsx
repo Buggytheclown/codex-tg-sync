@@ -9,24 +9,29 @@ import { EditIcon, ServiceIcon } from "./ServiceIcons";
 type TicketTask = Pick<TaskCard, "id" | "title" | "version" | "ticket_url">;
 type SaveTicket = (url: string, version: number) => Promise<TaskCard>;
 
-export function TicketControl({ task, busy, onSave }: {
+export function TicketControl({ task, busy, onSave, onEditingChange }: {
   task: TicketTask;
   busy: boolean;
   onSave: SaveTicket;
+  onEditingChange?: (open: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const url = task.ticket_url || "";
   const href = safeExternalURL(url);
+  const openEditor = (open: boolean) => {
+    setEditing(open);
+    onEditingChange?.(open);
+  };
   return <div className="ticket-control">
     <div className="ticket-actions">
       {href ? <>
         <a className="card-footer-link" href={href} target="_blank" rel="noreferrer" draggable={false} title={url}>
           <ServiceIcon service="tracker" className="ticket-brand" /><span>{ticketLabel(url)}</span>
         </a>
-        <button className="card-footer-link ticket-edit" type="button" aria-label="Edit ticket" title="Edit ticket" disabled={busy} onClick={() => setEditing(true)}><EditIcon /></button>
-      </> : <button className="card-footer-link connection-empty" type="button" disabled={busy} onClick={() => setEditing(true)}><ServiceIcon service="tracker" className="connection-empty-icon" />{url ? "Edit ticket" : "Add ticket"}</button>}
+        <button className="card-footer-link ticket-edit" type="button" aria-label="Edit ticket" title="Edit ticket" disabled={busy} onClick={() => openEditor(true)}><EditIcon /></button>
+      </> : <button className="card-footer-link connection-empty" type="button" disabled={busy} onClick={() => openEditor(true)}><ServiceIcon service="tracker" className="connection-empty-icon" />{url ? "Edit ticket" : "Add ticket"}</button>}
     </div>
-    {editing && <TicketForm task={task} busy={busy} onSave={onSave} onClose={() => setEditing(false)} />}
+    {editing && <TicketForm task={task} busy={busy} onSave={onSave} onClose={() => openEditor(false)} />}
   </div>;
 }
 

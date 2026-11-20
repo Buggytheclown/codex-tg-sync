@@ -543,13 +543,20 @@ another chat or turn. Existing names keep their existing protection.
 
 ## Personal PR lists on the board
 
-The PR filter replaces the card type filter. All combines the personal Outgoing
-and Assigned lists by PR ID, sorted by the Arcanum update time, with remaining
-local cards below. Outgoing includes draft PRs where the configured login is
-author or coauthor. Assigned includes published open PRs awaiting that login.
-Either list may display PRs without any local card. w/o PRs uses the absence of a
-direct PR or a saved parent relationship. Grouping reuses the existing cards,
-including their column and commands, and does not create tasks or launches.
+The independent Outgoing, Assigned and w/o PRs chips replace the single PR
+selector. The enabled PR lists combine by PR ID, sorted by Arcanum update time.
+Outgoing includes draft PRs where the configured login is author or coauthor.
+Assigned includes published open PRs awaiting that login. Either list may
+display PRs without a local card. All chips together retain the previous All
+scope, with remaining local cards below.
+
+For an ordinary Task without a saved PR relationship, the board matches the
+Tracker ticket key against `issues` in the personal PR snapshot. This is a
+display rule that applies to changes in either input. The w/o PRs chip checks
+both lists before filtering. Explicit links keep priority. Grouping uses the
+existing column and commands and does not create tasks or launches. Open inline
+forms retain their position during moves between visible parts of the board,
+then use the current grouping when the form closes.
 
 The loopback board reads `GET /v1/personal-prs` alongside compact cards. Existing
 SSE invalidation, focus and reconnect reconciliation read the local snapshot.

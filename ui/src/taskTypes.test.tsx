@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { App, TaskCard } from "./App";
 import { TaskRelations } from "./TaskRelations";
 import { PRControl } from "./PRControl";
+import { personalBoardLayout, type PersonalBoard } from "./PersonalPRBoard";
 import { compactTask, emptyConfig, type Task } from "./model";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -146,13 +147,11 @@ it("groups open PRs across filters and catches up on focus without losing card d
   listUnavailable = false;
   fireEvent.focus(window);
   await screen.findByRole("link", { name: "Open Arcanum PR #44" });
-  const choose = (label: string) => {
-    const trigger = screen.getByRole("combobox", { name: "PR filter" });
-    fireEvent(trigger, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-    fireEvent.click(trigger);
-    const option = screen.getByRole("option", { name: label });
-    fireEvent(option, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-    fireEvent.click(option);
+  const chip = (label: string) => within(screen.getByRole("group", { name: "PR filter" })).getByRole("button", { name: label });
+  const toggle = (label: string) => {
+    const control = chip(label);
+    fireEvent(control, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    fireEvent.click(control);
   };
   const headers = () => screen.getAllByRole("link", { name: /Open Arcanum PR/ }).map(link => link.textContent);
   expect(headers()).toEqual(["#44", "#42"]);
@@ -162,14 +161,21 @@ it("groups open PRs across filters and catches up on focus without losing card d
   expect(within(lane42).getByRole("button", { name: /PR Review fixes/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
   await screen.findByRole("button", { name: /TASK Finished development/ });
-  choose("Outgoing");
+  toggle("Assigned");
+  expect(chip("Assigned").getAttribute("aria-pressed")).toBe("false");
+  expect(chip("Outgoing").getAttribute("aria-pressed")).toBe("true");
+  expect(chip("w/o PRs").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
+  toggle("w/o PRs");
   expect(headers()).toEqual(["#42"]);
   expect(screen.queryByRole("button", { name: /TASK Legacy task/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Open PR #42 · Inbox" }));
   const title = await screen.findByLabelText("Title");
   expect((title as HTMLInputElement).value).toBe("Review fixes");
   fireEvent.change(title, { target: { value: "Unsaved review notes" } });
-  choose("w/o PRs");
+  toggle("Outgoing");
+  expect(screen.getByText("Select at least one category.")).toBeTruthy();
+  toggle("w/o PRs");
   expect(new URLSearchParams(window.location.search).get("task")).toBe("review-fixes");
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Unsaved review notes");
   expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
@@ -177,12 +183,14 @@ it("groups open PRs across filters and catches up on focus without losing card d
   expect(screen.queryByRole("button", { name: /PR Finished review/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /TASK Development/ })).toBeNull();
   expect(screen.getByRole("button", { name: /SCHEDULE Morning reading/ })).toBeTruthy();
-  choose("Assigned");
+  toggle("w/o PRs");
+  toggle("Assigned");
   expect(headers()).toEqual(["#44", "#42"]);
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Development" } });
   expect(headers()).toEqual(["#42"]);
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "" } });
-  choose("All");
+  toggle("Outgoing");
+  toggle("w/o PRs");
   expect(screen.getByRole("button", { name: /PR Finished review/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Review source/ })).toBeTruthy();
   lists = { ...lists, outgoing: { status: "current", items: [outbound, pr("45", "Opened during absence", "2026-01-03T10:00:00Z")] } };
@@ -192,12 +200,122 @@ it("groups open PRs across filters and catches up on focus without losing card d
   const card = screen.getByRole("button", { name: /PR Review fixes/ });
   const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
   fireEvent.dragStart(card, { dataTransfer });
-  expect((screen.getByRole("combobox", { name: "PR filter" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((chip("Outgoing") as HTMLButtonElement).disabled).toBe(true);
   const otherTodo = screen.getAllByRole("region", { name: "TODO column" }).find(column => !column.closest(".pr-lane"))!;
   fireEvent.dragOver(otherTodo, { dataTransfer });
   fireEvent.drop(otherTodo, { dataTransfer });
   fireEvent.dragEnd(card);
-  expect((screen.getByRole("combobox", { name: "PR filter" }) as HTMLButtonElement).disabled).toBe(false);
+  expect((chip("Outgoing") as HTMLButtonElement).disabled).toBe(false);
   const taskWrites = fetchMock.mock.calls.filter(([path, ...rest]) => String(path).startsWith("/v1/tasks") && (rest[0] as RequestInit | undefined)?.method && (rest[0] as RequestInit).method !== "GET");
   expect(taskWrites).toHaveLength(0);
+});
+
+
+it("derives ticket grouping before filtering, with saved PR links taking precedence", () => {
+  const pr = (id: string, issues: string[], updated_at: string, summary = "Open PR") => ({
+    id, issues, summary, updated_at, label: "Waiting for review", common_status: "waiting_for_review",
+  });
+  const board: PersonalBoard = {
+    outgoing: {
+      status: "current",
+      items: [
+        pr("41", ["PLAN-2", "TEAM-42"], "2026-01-01T10:00:00Z"),
+        pr("43", [], "2026-01-01T09:00:00Z", "TEAM-42 in summary only"),
+      ],
+    },
+    assigned: { status: "stale", items: [pr("42", ["team-42"], "2026-01-01T11:00:00Z")] },
+  };
+  const tickets = [
+    compactTask(task("matching", { ticket_url: "https://st.yandex-team.ru/team-42/?view=full#comment", card_type: undefined })),
+    compactTask(task("wrong-host", { ticket_url: "https://example.com/TEAM-42" })),
+    compactTask(task("wrong-path", { ticket_url: "https://st.yandex-team.ru/a/TEAM-42" })),
+    compactTask(task("prefix-only", { ticket_url: "https://st.yandex-team.ru/TEAM-421" })),
+    compactTask(task("explicit", { ticket_url: "https://st.yandex-team.ru/TEAM-42", arcanum_pr_id: "43" })),
+    compactTask(task("parent", { ticket_url: "https://st.yandex-team.ru/TEAM-42" })),
+    compactTask(task("outside-parent", { ticket_url: "https://st.yandex-team.ru/TEAM-42" })),
+    compactTask(task("schedule", { ticket_url: "https://st.yandex-team.ru/TEAM-42", card_type: "schedule" })),
+  ];
+  const relations = [
+    ...tickets,
+    compactTask(task("archived-feedback", { card_type: "pr", arcanum_pr_id: "43", parent_task_id: "parent", column: "done" })),
+    compactTask(task("outside-feedback", { card_type: "pr", arcanum_pr_id: "99", parent_task_id: "outside-parent", column: "done" })),
+  ];
+  const layout = personalBoardLayout(board, ["outgoing", "assigned", "unlinked"], tickets, relations, "");
+  expect(layout.laneByCard.get("matching")).toBe("42");
+  expect(layout.lanes.find(lane => lane.pr.id === "41")?.references.map(card => card.id)).toEqual(["matching"]);
+  expect(layout.laneByCard.get("explicit")).toBe("43");
+  expect(layout.laneByCard.get("parent")).toBe("43");
+  expect(layout.loose.map(card => card.id)).toEqual(["wrong-host", "wrong-path", "prefix-only", "outside-parent", "schedule"]);
+  const unlinked = personalBoardLayout(board, ["unlinked"], tickets, relations, "");
+  expect(unlinked.loose.map(card => card.id)).toEqual(["wrong-host", "wrong-path", "prefix-only", "schedule"]);
+  const outgoing = personalBoardLayout(board, ["outgoing", "unlinked"], tickets, relations, "matching");
+  expect(outgoing.laneByCard.get("matching")).toBe("41");
+  expect(outgoing.lanes.map(lane => lane.pr.id)).toEqual(["41"]);
+});
+
+it("regroups a stored Task after either a successful ticket save or arrival of a PR", async () => {
+  const initial = task("ticket-added", { title: "Ticket added after PR" });
+  const existing = task("pr-arrives", { title: "PR opened later", ticket_url: "https://st.yandex-team.ru/TEAM-72" });
+  let rows = [initial, existing];
+  const pr = (id: string, key: string) => ({
+    id, summary: "A PR without a local card " + id, issues: [key],
+    updated_at: "2026-01-01T10:00:00Z", label: "Draft", common_status: "draft",
+  });
+  let lists: PersonalBoard = {
+    outgoing: { status: "current", items: [pr("71", "TEAM-71")] },
+    assigned: { status: "current", items: [] },
+  };
+  let releaseSave = () => {};
+  const pendingClear = new Promise<void>(done => { releaseSave = done; });
+  window.history.replaceState(null, "", "/");
+  window.localStorage.clear();
+  vi.stubGlobal("EventSource", class { onopen = null; onerror = null; addEventListener() {} close() {} });
+  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+    let result: unknown = [];
+    if (path === "/v1/personal-prs") result = lists;
+    if (path === "/v1/task-cards") result = rows.map(row => compactTask(row));
+    if (path === "/v1/tasks/ticket-added/ticket") {
+      const { ticket_url } = JSON.parse(String(init?.body));
+      if (!ticket_url) await pendingClear;
+      rows = rows.map(row => row.id === initial.id ? { ...row, ticket_url, version: row.version + 1 } : row);
+      result = compactTask(rows[0]);
+    }
+    return { ok: true, status: 200, json: async () => result };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+  const lane = (id: string) => screen.getByRole("link", { name: "Open Arcanum PR #" + id }).closest<HTMLElement>(".pr-lane")!;
+  const wrapper = () => screen.getByRole("button", { name: /TASK Ticket added after PR/ }).closest<HTMLElement>(".card-with-link")!;
+  const draftWrapper = () => screen.getByRole("button", { name: /TASK PR opened later/ }).closest<HTMLElement>(".card-with-link")!;
+  await screen.findByRole("link", { name: "Open Arcanum PR #71" });
+  expect(wrapper().closest(".pr-lane")).toBeNull();
+  fireEvent.click(within(wrapper()).getByRole("button", { name: "Add ticket" }));
+  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "team-71" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
+  await waitFor(() => expect(within(lane("71")).getByRole("button", { name: /TASK Ticket added after PR/ })).toBeTruthy());
+  expect(wrapper().closest("[data-column]")?.getAttribute("data-column")).toBe("todo");
+
+  fireEvent.click(within(draftWrapper()).getByRole("button", { name: "Link Codex: no chat linked" }));
+  fireEvent.change(screen.getByLabelText("Codex chat for PR opened later"), { target: { value: "unsaved-chat" } });
+  lists = { ...lists, assigned: { status: "current", items: [pr("72", "TEAM-72")] } };
+  fireEvent.focus(window);
+  await screen.findByRole("link", { name: "Open Arcanum PR #72" });
+  expect(draftWrapper().closest(".pr-lane")).toBeNull();
+  expect((screen.getByLabelText("Codex chat for PR opened later") as HTMLInputElement).value).toBe("unsaved-chat");
+  fireEvent.click(within(draftWrapper()).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(within(lane("72")).getByRole("button", { name: /TASK PR opened later/ })).toBeTruthy());
+  fireEvent.click(within(screen.getByRole("group", { name: "PR filter" })).getByRole("button", { name: "Assigned" }));
+  expect(screen.queryByRole("button", { name: /TASK PR opened later/ })).toBeNull();
+  fireEvent.click(within(wrapper()).getByRole("button", { name: "Edit ticket" }));
+  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
+  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TEAM-73" } });
+  releaseSave();
+  await waitFor(() => expect((screen.getByRole("button", { name: "Save ticket" }) as HTMLButtonElement).disabled).toBe(false));
+  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("TEAM-73");
+  expect(wrapper().closest(".pr-lane")).toBe(lane("71"));
+  fireEvent.click(within(wrapper()).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(wrapper().closest(".pr-lane")).toBeNull());
+  const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(writes.map(([path]) => path)).toEqual(["/v1/tasks/ticket-added/ticket", "/v1/tasks/ticket-added/ticket"]);
 });

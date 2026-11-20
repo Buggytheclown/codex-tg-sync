@@ -629,9 +629,12 @@ For live Telegram QA, verify:
 
 ### Personal PR board
 
-`ui/src/taskTypes.test.tsx` covers PR filters, overlap and sorting, passive PR
-rows, linked cards and archive, focus catch-up without events, initial failure,
-preserved details drafts and rejected cross-lane writes. Go tests cover the
+`ui/src/taskTypes.test.tsx` covers filter combinations, overlap and sorting,
+passive PR rows, linked cards and archive, focus catch-up without events,
+initial failure, preserved details drafts and rejected cross-lane writes.
+Ticket grouping is tested through both input orders, secondary issues,
+saved-link priority, hidden categories and inline drafts during regrouping.
+Go tests cover the
 persistent list and cooldown after restart, partial page retention, independent
 query failure, confirmation of absence, local diagnostic filtering and passive
 PR SSE invalidation. Existing tests cover ordinary card moves and explicit Done.
