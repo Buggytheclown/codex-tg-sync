@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/mideco-tech/codex-tg/internal/model"
 )
@@ -19,6 +18,7 @@ const taskSchemaSQL = `CREATE TABLE IF NOT EXISTS tasks (
  source_author TEXT, priority TEXT NOT NULL DEFAULT 'normal', ticket_url TEXT NOT NULL DEFAULT '', done_at TEXT NOT NULL DEFAULT '',
  card_type TEXT NOT NULL DEFAULT 'task' CHECK(card_type IN ('','task','pr','schedule')),
  arcanum_pr_id TEXT NOT NULL DEFAULT '', parent_task_id TEXT REFERENCES tasks(id),
+ linked_pr_id TEXT NOT NULL DEFAULT '',
  CHECK(card_type='pr' OR (arcanum_pr_id='' AND parent_task_id IS NULL)),
  CHECK(card_type<>'pr' OR arcanum_pr_id<>''));
 `
@@ -31,6 +31,11 @@ const taskTypeIndexesSQL = `
  CREATE TABLE IF NOT EXISTS arcanum_pr_metadata (
  pr_id TEXT PRIMARY KEY, lifecycle TEXT NOT NULL DEFAULT '', common_status TEXT NOT NULL DEFAULT '',
  last_attempt_at TEXT NOT NULL DEFAULT '',last_success_at TEXT NOT NULL DEFAULT '',last_error TEXT NOT NULL DEFAULT '',next_check_at TEXT NOT NULL DEFAULT '');
+
+ CREATE TABLE IF NOT EXISTS arcanum_board_pr (
+ pr_id TEXT PRIMARY KEY, lifecycle TEXT NOT NULL, summary TEXT NOT NULL,
+ url TEXT NOT NULL, author TEXT NOT NULL, updated_at TEXT NOT NULL, observed_at TEXT NOT NULL, failed_at TEXT NOT NULL DEFAULT '', header_complete INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS arcanum_board_membership (list_key TEXT NOT NULL, pr_id TEXT NOT NULL, PRIMARY KEY(list_key,pr_id));
 `
 
 func normalizeCard(t *model.Task) error {
@@ -51,7 +56,7 @@ func normalizeCard(t *model.Task) error {
 	switch t.CardType {
 	case model.CardTask:
 		if _, err := model.ParseArcanumPR(t.SourceURL); err == nil {
-			return fmt.Errorf("%w: link a PR card to this Task instead of setting a PR URL", ErrTaskInvalid)
+			return fmt.Errorf("%w: use the PR link on this Task instead of the source URL", ErrTaskInvalid)
 		}
 		t.ArcanumPRID = ""
 	case model.CardPR:
@@ -149,47 +154,6 @@ func prSourceOwnedTx(ctx context.Context, tx *sql.Tx, t model.Task) (bool, error
 		return false, nil
 	}
 	return model.PRSourceType(kind), err
-}
-
-func (s *Store) SetTaskParent(ctx context.Context, id string, in model.SetTaskParentInput) error {
-	if in.ExpectedVersion <= 0 {
-		return ErrTaskInvalid
-	}
-	in.ParentTaskID = strings.TrimSpace(in.ParentTaskID)
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	t, err := getTaskTx(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-	if err = checkTaskVersion(t, in.ExpectedVersion); err != nil {
-		return err
-	}
-	if t.CardType != model.CardPR || t.IsSource() {
-		return fmt.Errorf("%w: only PR cards have a parent Task", ErrTaskInvalid)
-	}
-	if in.ParentTaskID != "" {
-		parent, err := getTaskTx(ctx, tx, in.ParentTaskID)
-		if err != nil {
-			return err
-		}
-		if parent.CardType != model.CardTask || parent.IsSource() {
-			return fmt.Errorf("%w: parent must be a Task card", ErrTaskInvalid)
-		}
-	}
-	if t.ParentTaskID == in.ParentTaskID {
-		return nil
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE tasks SET parent_task_id=?,version=version+1,updated_at=? WHERE id=?`, nullable(in.ParentTaskID), model.NowString(), id); err != nil {
-		return err
-	}
-	if err = addTaskEventTx(ctx, tx, id, "parent_task_changed", map[string]string{"from": t.ParentTaskID, "to": in.ParentTaskID}); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // Move retired Review cards behind the existing TODO cards. Record each move

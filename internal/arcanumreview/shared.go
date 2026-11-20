@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/mideco-tech/codex-tg/internal/model"
 )
 
 const SearchInterval = 30 * time.Second
@@ -26,6 +28,7 @@ type Demand struct {
 }
 type PRObservation struct {
 	Snapshot              PRSnapshot
+	BoardInfo             *model.BoardPRInfo
 	StartedAt, FinishedAt time.Time
 	Err                   error
 }
@@ -86,6 +89,8 @@ type SharedReader struct {
 	personalOutgoing string
 	personalAssigned string
 	personalFailures map[string]bool
+	personalLogin    string
+	personalStarted  time.Time
 	authors          map[int64]string
 	terminal         map[int64]bool
 	pending          map[int64]PRObservation
@@ -174,22 +179,15 @@ func (r *SharedReader) SetDemand(ctx context.Context, d Demand) error {
 				if item.ID != id || item.Snapshot.Status == "" || (item.Snapshot.CommonStatus == "" && item.Snapshot.Status != "merged") {
 					continue
 				}
-				if r.terminal[id] && item.Snapshot.Status != "merged" {
+				if item.Snapshot.Status != "merged" && !r.facts[id].StartedAt.Before(search.at) {
 					continue
 				}
-				old := r.facts[id]
-				if old.StartedAt.Before(search.at) || item.Snapshot.Status == "merged" && !r.terminal[id] {
-					o := PRObservation{Snapshot: item.Snapshot, StartedAt: search.at, FinishedAt: search.finished}
-					if !samePRFacts(old.Snapshot, o.Snapshot) {
-						r.revisions[id]++
-					}
-					r.facts[id] = o
-					r.pending[id] = o
-					r.pendingGood[id] = o
-					if item.Snapshot.Status == "merged" {
-						r.terminal[id] = true
-					}
+				observation := PRObservation{Snapshot: item.Snapshot, StartedAt: search.at, FinishedAt: search.finished}
+				if item.Snapshot.Status == "merged" {
+					detail := searchBoardInfo(item, search.at)
+					observation.BoardInfo = &detail
 				}
+				r.rememberLocked(observation)
 			}
 		}
 	}
@@ -226,6 +224,11 @@ func (r *SharedReader) SetDemand(ctx context.Context, d Demand) error {
 			}
 		}
 	}
+	for id := range r.terminal {
+		if _, ok := d.PRs[id]; !ok {
+			delete(r.terminal, id)
+		}
+	}
 	return nil
 }
 func (r *SharedReader) deadline(ctx context.Context, key string) (time.Time, error) {
@@ -257,7 +260,7 @@ func (r *SharedReader) active(id int64) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, ok := r.demand.PRs[id]
-	return ok && !r.terminal[id]
+	return ok && !r.terminal[id] && !r.pendingMergeLocked(id)
 }
 func (r *SharedReader) refresh(ctx context.Context) error {
 	if r.RefreshDemand != nil {
@@ -268,16 +271,32 @@ func (r *SharedReader) refresh(ctx context.Context) error {
 func (r *SharedReader) put(ctx context.Context, o PRObservation) {
 	id := o.Snapshot.ID
 	r.mu.Lock()
-	if r.terminal[id] && o.Snapshot.Status != "merged" {
-		r.mu.Unlock()
-		return
+	r.rememberLocked(o)
+	r.mu.Unlock()
+	r.signal()
+	if o.Err == nil && loginPattern.MatchString(o.Snapshot.Author.Name) {
+		_ = r.store.SetState(ctx, "arc.author."+strconv.FormatInt(id, 10), o.Snapshot.Author.Name)
 	}
-	if old, ok := r.facts[id]; ok && old.StartedAt.After(o.StartedAt) && o.Snapshot.Status != "merged" {
-		r.mu.Unlock()
+}
+
+// A pending terminal blocks older facts immediately. It becomes visible to
+// polling and the board only when storage has committed the observation.
+func (r *SharedReader) pendingMergeLocked(id int64) bool {
+	return r.pendingGood[id].Snapshot.Status == "merged"
+}
+
+func (r *SharedReader) rememberLocked(o PRObservation) {
+	id := o.Snapshot.ID
+	if r.terminal[id] || r.pendingMergeLocked(id) {
 		return
 	}
 	if o.Snapshot.Status == "merged" && o.Err == nil {
-		r.terminal[id] = true
+		r.pendingGood[id] = o
+		r.pending[id] = o
+		return
+	}
+	if old := r.facts[id]; old.StartedAt.After(o.StartedAt) {
+		return
 	}
 	if o.Err == nil {
 		if !samePRFacts(r.facts[id].Snapshot, o.Snapshot) {
@@ -290,15 +309,11 @@ func (r *SharedReader) put(ctx context.Context, o PRObservation) {
 			r.authors[id] = o.Snapshot.Author.Name
 		}
 	}
-	if old, ok := r.pending[id]; !ok || !old.StartedAt.After(o.StartedAt) || o.Snapshot.Status == "merged" {
+	if old, ok := r.pending[id]; !ok || !old.StartedAt.After(o.StartedAt) {
 		r.pending[id] = o
 	}
-	r.mu.Unlock()
-	r.signal()
-	if o.Err == nil && loginPattern.MatchString(o.Snapshot.Author.Name) {
-		_ = r.store.SetState(ctx, "arc.author."+strconv.FormatInt(id, 10), o.Snapshot.Author.Name)
-	}
 }
+
 func (r *SharedReader) SearchOnce(ctx context.Context) error {
 	r.searchMu.Lock()
 	defer r.searchMu.Unlock()
@@ -326,7 +341,7 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 		}
 		if wanted != nil {
 			for id := range wanted {
-				if _, ok := r.demand.PRs[id]; !ok || r.terminal[id] {
+				if _, ok := r.demand.PRs[id]; !ok || r.terminal[id] || r.pendingMergeLocked(id) {
 					delete(wanted, id)
 				}
 			}
@@ -373,13 +388,21 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 			r.searches[q] = searchObservation{result: result, at: started, finished: finished, err: err}
 		}
 		r.mu.Unlock()
+		if cacheErr := r.cacheBoardSearch(ctx, result, started); cacheErr != nil {
+			failures = append(failures, cacheErr)
+		}
 		for _, item := range result.Items {
 			covered[item.ID] = item.Snapshot.Status != "" && (item.Snapshot.CommonStatus != "" || item.Snapshot.Status == "merged")
 			r.mu.Lock()
 			_, needed := r.demand.PRs[item.ID]
 			r.mu.Unlock()
 			if needed && item.Snapshot.Status != "" && (item.Snapshot.CommonStatus != "" || item.Snapshot.Status == "merged") {
-				r.put(ctx, PRObservation{Snapshot: item.Snapshot, StartedAt: started, FinishedAt: finished})
+				observation := PRObservation{Snapshot: item.Snapshot, StartedAt: started, FinishedAt: finished}
+				if item.Snapshot.Status == "merged" {
+					detail := searchBoardInfo(item, started)
+					observation.BoardInfo = &detail
+				}
+				r.put(ctx, observation)
 			}
 		}
 		if err != nil {
@@ -421,7 +444,7 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 		}
 	}
 	for id := range r.demand.PRs {
-		if r.terminal[id] || covered[id] || discoveryCovered[id] || (!r.facts[id].StartedAt.IsZero() && r.now().Sub(r.facts[id].StartedAt) < SearchInterval) {
+		if r.terminal[id] || r.pendingMergeLocked(id) || covered[id] || discoveryCovered[id] || (!r.facts[id].StartedAt.IsZero() && r.now().Sub(r.facts[id].StartedAt) < SearchInterval) {
 			continue
 		}
 		author := r.authors[id]
@@ -504,14 +527,10 @@ func (r *SharedReader) SlowOnce(ctx context.Context) error {
 				if waitErr := r.backoff(ctx, "get."+key, err); waitErr != nil {
 					failures = append(failures, waitErr)
 				}
-				if loginPattern.MatchString(s.Author.Name) {
-					r.mu.Lock()
-					r.authors[id] = s.Author.Name
-					r.mu.Unlock()
-					_ = r.store.SetState(ctx, "arc.author."+key, s.Author.Name)
-				}
-				if err == nil && s.Status == "merged" {
-					r.put(ctx, PRObservation{Snapshot: s, StartedAt: started, FinishedAt: r.now().UTC()})
+				if err == nil {
+					if cacheErr := r.acceptBoardInfo(ctx, s, started); cacheErr != nil {
+						failures = append(failures, cacheErr)
+					}
 				}
 				if err == nil && s.Status != "merged" && !loginPattern.MatchString(s.Author.Name) {
 					err = errors.New("PR author unavailable")
@@ -601,7 +620,7 @@ func (r *SharedReader) SlowOnce(ctx context.Context) error {
 			failures = append(failures, so.checksErr)
 		}
 	}
-	return errors.Join(failures...)
+	return errors.Join(errors.Join(failures...), r.readLinkedBoardPR(ctx))
 }
 func (r *SharedReader) PublishOnce(ctx context.Context) error {
 	r.mu.Lock()
@@ -615,6 +634,20 @@ func (r *SharedReader) PublishOnce(ctx context.Context) error {
 		r.mu.Lock()
 		good, hasGood := r.pendingGood[id]
 		r.mu.Unlock()
+		if hasGood && good.Snapshot.Status == "merged" {
+			if err := r.publishMerge(ctx, good); err != nil {
+				failures = append(failures, err)
+				continue
+			}
+			r.mu.Lock()
+			r.terminal[id] = true
+			delete(r.pendingGood, id)
+			delete(r.pending, id)
+			delete(r.statusAttempts, id)
+			r.mu.Unlock()
+			r.signal()
+			continue
+		}
 		if hasGood {
 			if err := r.store.PublishPRObservation(ctx, good.Snapshot.ID, good.Snapshot.Status, good.Snapshot.CommonStatus, good.StartedAt, good.FinishedAt, true); err != nil {
 				failures = append(failures, err)
@@ -681,6 +714,7 @@ func cloneSnapshot(s PRSnapshot) PRSnapshot {
 func (r *SharedReader) ReadPRSnapshot(ctx context.Context, id int64) (PRSnapshot, error) {
 	r.mu.Lock()
 	terminal := r.terminal[id]
+	pending := r.pendingMergeLocked(id)
 	o, ok := r.facts[id]
 	attempt := r.statusAttempts[id]
 	author := r.authors[id]
@@ -689,6 +723,9 @@ func (r *SharedReader) ReadPRSnapshot(ctx context.Context, id int64) (PRSnapshot
 	r.mu.Unlock()
 	if terminal {
 		return PRSnapshot{ID: id, Status: "merged", CommonStatus: "merged", Coverage: &Coverage{}}, nil
+	}
+	if pending {
+		return PRSnapshot{}, &PendingRead{NextAt: r.now().Add(time.Second)}
 	}
 	if !ok || r.now().Sub(o.StartedAt) > 2*SearchInterval {
 		key := "get." + strconv.FormatInt(id, 10)

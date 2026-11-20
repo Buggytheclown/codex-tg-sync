@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"github.com/mideco-tech/codex-tg/internal/model"
-	"strconv"
 	"strings"
 )
 
@@ -33,27 +32,6 @@ type pollingTitleScanner struct {
 }
 
 func (s pollingTitleScanner) Scan(dest ...any) error { return s.row.Scan(append(dest, s.title)...) }
-
-func (s *Store) ListPRFooterDemand(ctx context.Context) (map[int64]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.arcanum_pr_id,coalesce(t.source_author,'') FROM tasks t LEFT JOIN arcanum_pr_metadata m ON m.pr_id=t.arcanum_pr_id WHERE t.card_type='pr' AND t.column<>'done' AND coalesce(m.lifecycle,'')<>'merged'`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64]string{}
-	for rows.Next() {
-		var id, author string
-		if err := rows.Scan(&id, &author); err != nil {
-			return nil, err
-		}
-		n, err := strconv.ParseInt(id, 10, 64)
-		if err != nil {
-			return nil, err
-		}
-		out[n] = author
-	}
-	return out, rows.Err()
-}
 
 func (s *Store) ListRegisteredTaskPollers(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT substr(key,length('poller.board.task.')+1) FROM daemon_state WHERE key LIKE 'poller.board.task.%' AND json_extract(value,'$.enabled')=1`)

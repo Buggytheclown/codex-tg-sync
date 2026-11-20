@@ -40,8 +40,15 @@ func (s *Store) PublishPRObservation(ctx context.Context, id int64, lifecycle, c
 		return err
 	}
 	defer tx.Rollback()
+	if err := publishPRObservationTx(ctx, tx, id, lifecycle, common, started, success); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func publishPRObservationTx(ctx context.Context, tx *sql.Tx, id int64, lifecycle, common string, started time.Time, success bool) error {
 	var previousLifecycle, previousAt string
-	err = tx.QueryRowContext(ctx, `SELECT lifecycle,last_attempt_at FROM arcanum_pr_metadata WHERE pr_id=?`, strconv.FormatInt(id, 10)).Scan(&previousLifecycle, &previousAt)
+	err := tx.QueryRowContext(ctx, `SELECT lifecycle,last_attempt_at FROM arcanum_pr_metadata WHERE pr_id=?`, strconv.FormatInt(id, 10)).Scan(&previousLifecycle, &previousAt)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -69,33 +76,53 @@ func (s *Store) PublishPRObservation(ctx context.Context, id int64, lifecycle, c
  last_attempt_at=excluded.last_attempt_at,last_success_at=CASE WHEN ? THEN excluded.last_success_at ELSE arcanum_pr_metadata.last_success_at END,
  last_error=excluded.last_error,next_check_at=excluded.next_check_at
  WHERE arcanum_pr_metadata.lifecycle<>'merged'`, strconv.FormatInt(id, 10), lifecycle, common, at, good, problem, next, success, success, success)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
+	return err
 }
 
-func projectPRStatus(kind, lifecycle, common, attempt, success, problem string, now time.Time) *model.PRStatus {
-	if kind != model.CardPR {
+func projectPRStatus(prID, lifecycle, common, attempt, success, problem, boardLifecycle, boardObserved string, now time.Time) *model.PRStatus {
+	if prID == "" {
 		return nil
+	}
+	if lifecycle != "merged" && boardLifecycle != "" {
+		observed, _ := time.Parse(time.RFC3339Nano, boardObserved)
+		prior, _ := time.Parse(time.RFC3339Nano, success)
+		if observed.After(prior) {
+			if boardLifecycle != lifecycle {
+				common = ""
+			}
+			lifecycle, success = boardLifecycle, boardObserved
+			if lastAttempt, _ := time.Parse(time.RFC3339Nano, attempt); !lastAttempt.After(observed) {
+				attempt, problem = boardObserved, ""
+			}
+		}
 	}
 	p := &model.PRStatus{Lifecycle: lifecycle, CommonStatus: common, LastAttemptAt: model.TimeString(attempt), LastSuccessAt: model.TimeString(success), Unavailable: attempt != "" && success == ""}
 	if success != "" {
 		at, err := time.Parse(time.RFC3339Nano, success)
 		p.Stale = lifecycle != "merged" && (problem != "" || err != nil || now.Sub(at) > time.Minute)
 		p.Label = model.PRStatusLabel(lifecycle, common)
+		if common == "" && lifecycle == "open" {
+			p.Label = "Open"
+		}
+		if lifecycle == "discarded" {
+			p.Label = "Discarded"
+		}
 	}
 	return p
 }
 func (s *Store) taskPRStatus(ctx context.Context, t *model.Task) error {
-	if t.CardType != model.CardPR {
+	id := t.EffectivePRID()
+	if id == "" {
 		return nil
 	}
-	var lifecycle, common, attempt, success, problem string
-	err := s.db.QueryRowContext(ctx, `SELECT lifecycle,common_status,last_attempt_at,last_success_at,last_error FROM arcanum_pr_metadata WHERE pr_id=?`, t.ArcanumPRID).Scan(&lifecycle, &common, &attempt, &success, &problem)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var lifecycle, common, attempt, success, problem, boardLifecycle, observed string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(m.lifecycle,''),coalesce(m.common_status,''),coalesce(m.last_attempt_at,''),
+ coalesce(m.last_success_at,''),coalesce(m.last_error,''),coalesce(b.lifecycle,''),coalesce(b.observed_at,'')
+ FROM (SELECT ? AS id) p LEFT JOIN arcanum_pr_metadata m ON m.pr_id=p.id LEFT JOIN arcanum_board_pr b ON b.pr_id=p.id`, id).
+		Scan(&lifecycle, &common, &attempt, &success, &problem, &boardLifecycle, &observed)
+	if err != nil {
 		return err
 	}
-	t.PRStatus = projectPRStatus(t.CardType, lifecycle, common, attempt, success, problem, time.Now())
+	t.PRStatus = projectPRStatus(id, lifecycle, common, attempt, success, problem, boardLifecycle, observed, time.Now())
 	return nil
 }

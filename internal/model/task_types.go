@@ -14,9 +14,32 @@ const (
 	CardSchedule = "schedule"
 )
 
-type SetTaskParentInput struct {
+type SetTaskPRLinkInput struct {
 	ExpectedVersion int64  `json:"expected_version"`
-	ParentTaskID    string `json:"parent_task_id"`
+	PR              string `json:"pr"`
+}
+
+type TaskVersion struct {
+	ID      string `json:"id"`
+	Version int64  `json:"version"`
+}
+
+type PRDoneCard struct {
+	TaskVersion
+	Title  string `json:"title"`
+	Column string `json:"column"`
+}
+
+type FixNameCandidate struct {
+	Ticket string `json:"ticket"`
+	Title  string `json:"title"`
+}
+
+func (t Task) EffectivePRID() string {
+	if t.CardType == CardPR {
+		return t.ArcanumPRID
+	}
+	return t.LinkedPRID
 }
 
 // PRStatus is passive display data. It grants no right to run task rules.

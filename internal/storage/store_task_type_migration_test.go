@@ -96,7 +96,7 @@ func TestCardTypeMigrationPreviewFenceRollbackAndHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pr.CardType != model.CardPR || pr.ParentTaskID != "" || pr.TicketURL != "" || pr.ThreadID != "pr-chat" || pr.Column != "todo" {
+	if pr.CardType != model.CardPR || pr.TicketURL != "" || pr.ThreadID != "pr-chat" || pr.Column != "todo" {
 		t.Fatalf("PR lost data: %#v", pr)
 	}
 	schedule, _ := s.GetTask(ctx, "schedule")
@@ -323,7 +323,7 @@ func TestRetiredReviewColumnMigratesOnOpen(t *testing.T) {
 			t.Fatalf("third Review task: %+v %v", b, err)
 		}
 		pr, err := s.GetTask(ctx, "pr")
-		if err != nil || pr.ParentTaskID != "a" || pr.Version != 1 {
+		if err != nil || pr.Version != 1 {
 			t.Fatalf("PR link changed: %+v %v", pr, err)
 		}
 		history, err := s.ListTaskEvents(ctx, "a")

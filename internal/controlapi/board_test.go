@@ -283,7 +283,7 @@ func TestBoardCompactInvalidationIncludesRuntimeAndSettings(t *testing.T) {
 func TestPersonalPRsEndpointAndPassiveInvalidation(t *testing.T) {
 	var mu sync.Mutex
 	prs := arcanumreview.PersonalBoard{Outgoing: arcanumreview.PersonalPRList{Status: "current", Items: []arcanumreview.PersonalPR{}}}
-	read := func(context.Context) (arcanumreview.PersonalBoard, error) {
+	read := func(context.Context, ...string) (arcanumreview.PersonalBoard, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		return prs, nil
@@ -332,7 +332,7 @@ func (b *fakeBoard) SetTaskTicket(context.Context, string, model.SetTaskTicketIn
 	return &model.TaskCardDTO{ID: task.ID, Version: task.Version}, err
 }
 
-func (b *fakeBoard) SetTaskParent(context.Context, string, model.SetTaskParentInput) (*model.TaskCardDTO, error) {
+func (b *fakeBoard) SetTaskPRLink(context.Context, string, model.SetTaskPRLinkInput) (*model.TaskCardDTO, error) {
 	t, err := b.change()
 	return &model.TaskCardDTO{ID: t.ID, Version: t.Version, Requests: []model.TaskCardRequest{}}, err
 }

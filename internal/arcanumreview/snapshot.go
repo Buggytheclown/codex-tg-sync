@@ -6,10 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // PRSnapshot contains observation facts, not a claim that a model reviewed them.
 type PRSnapshot struct {
+	Summary         string      `json:"-"`
+	URL             string      `json:"-"`
+	UpdatedAt       time.Time   `json:"-"`
 	RevisionKnown   bool        `json:"revision_known,omitempty"`
 	Coverage        *Coverage   `json:"-"`
 	ID              int64       `json:"id"`

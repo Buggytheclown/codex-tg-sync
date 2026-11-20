@@ -2,6 +2,7 @@ package arcanumreview
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
@@ -175,13 +176,32 @@ func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit in
 }
 
 func (c *CLIClient) ReadPRInfo(ctx context.Context, id int64) (PRSnapshot, error) {
-	var s PRSnapshot
-	err := c.readJSON(ctx, &s, "pr", "get", strconv.FormatInt(id, 10), "--fields", "id,status,author(uid,name)")
-	if err == nil && (s.ID != id || (s.Status != "open" && s.Status != "merged" && s.Status != "discarded")) {
-		err = errors.New("incomplete PR lifecycle")
+	var value struct {
+		ID        int64           `json:"id"`
+		Status    string          `json:"status"`
+		Author    json.RawMessage `json:"author"`
+		Summary   json.RawMessage `json:"summary"`
+		URL       json.RawMessage `json:"url"`
+		UpdatedAt json.RawMessage `json:"updated_at"`
 	}
-	return s, err
+	err := c.readJSON(ctx, &value, "pr", "get", strconv.FormatInt(id, 10), "--fields", "id,status,author(uid,name),summary,url,updated_at")
+	if err != nil {
+		return PRSnapshot{}, err
+	}
+	if value.ID != id || (value.Status != "open" && value.Status != "merged" && value.Status != "discarded") {
+		return PRSnapshot{}, errors.New("incomplete PR lifecycle")
+	}
+	s := PRSnapshot{ID: value.ID, Status: value.Status}
+	var author PRIdentity
+	if json.Unmarshal(value.Author, &author) == nil {
+		s.Author = author
+	}
+	_ = json.Unmarshal(value.Summary, &s.Summary)
+	_ = json.Unmarshal(value.URL, &s.URL)
+	_ = json.Unmarshal(value.UpdatedAt, &s.UpdatedAt)
+	return s, nil
 }
+
 func (c *CLIClient) ReadPRComments(ctx context.Context, id int64) ([]PRComment, error) {
 	var comments []PRComment
 	err := c.readJSON(ctx, &comments, "pr", "comments", strconv.FormatInt(id, 10), "--with-dropped", "--fields", "id,issue_status,is_draft,author(uid,name),reply_to_id,deleted_at,created_at,status_updated_at,status_updated_by(uid,name)")

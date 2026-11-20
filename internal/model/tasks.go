@@ -55,7 +55,7 @@ type TaskPolling struct {
 }
 type Task struct {
 	ArcanumPRID  string               `json:"arcanum_pr_id"`
-	ParentTaskID string               `json:"parent_task_id"`
+	LinkedPRID   string               `json:"linked_pr_id,omitempty"`
 	PRStatus     *PRStatus            `json:"pr_status,omitempty"`
 	CardType     string               `json:"card_type"`
 	TicketURL    string               `json:"ticket_url"`

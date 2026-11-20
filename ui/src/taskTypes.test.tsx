@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App, TaskCard } from "./App";
-import { TaskRelations } from "./TaskRelations";
+import { PRStatusBadge } from "./PRStatusBadge";
 import { PRControl } from "./PRControl";
 import { personalBoardLayout, PRLaneHeader, type PersonalBoard } from "./PersonalPRBoard";
 import { compactTask, emptyConfig, type Task } from "./model";
@@ -14,34 +14,15 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
   created_at: "", updated_at: "", requests: [], ...extra,
 });
 
-it("keeps Task type with a chat and shows linked PRs as independent one-line selections", () => {
-  const parent = compactTask(task("Development", { thread_id: "dev-chat", ticket_url: "https://st.yandex-team.ru/TEAM-42" }));
-  const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", parent_task_id: parent.id, column: "polling" }));
-  const selectParent = vi.fn(), selectPR = vi.fn();
-  render(<TaskCard task={parent} selected={false} onSelect={selectParent} onTicket={vi.fn()} linkedPRs={[pr]} onSelectPR={selectPR} />);
-  expect(screen.getByText("TASK")).toBeTruthy();
-  expect(screen.queryByText("Add PR")).toBeNull();
-  const row = screen.getByRole("button", { name: "Open PR #42 · Polling" });
-  expect(within(row).getByText("#42")).toBeTruthy();
-  expect(within(row).getByText("Polling").querySelector(".column-dot")).toBeTruthy();
-  expect(within(row).queryByText("Fixes")).toBeNull();
-  fireEvent.click(row);
-  expect(selectPR).toHaveBeenCalledWith(pr);
-  expect(selectParent).not.toHaveBeenCalled();
-});
-
-it("shows Arc status next to the full PR footer link without Tracker", () => {
-  const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", pr_status: { label: "Waiting for changes", lifecycle: "open", common_status: "waiting_for_changes", stale: true, unavailable: false, last_attempt_at: "", last_success_at: "" } }));
-  const { container } = render(<TaskCard task={pr} selected={false} onSelect={vi.fn()} onTicket={vi.fn()} />);
+it("keeps the PR and its status out of a working card footer", () => {
+  const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42" }));
+  render(<TaskCard task={pr} selected={false} onSelect={vi.fn()} onTicket={vi.fn()} />);
   expect(screen.getByText("PR")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Arcanum PR #42" })).toBeNull();
   expect(screen.queryByText("Add ticket")).toBeNull();
-  const footer = container.querySelector(".card-controls")!;
-  expect(within(footer as HTMLElement).getByText("Waiting for changes")).toBeTruthy();
-  expect(within(footer as HTMLElement).getByRole("link", { name: "Arcanum PR #42" })).toBeTruthy();
-  expect(screen.getByLabelText("Arc status is stale")).toBeTruthy();
 });
 
-it("renders conflicts as a red status in both PR headers and card footers", () => {
+it("renders conflicts as a red status in both PR headers and card details", () => {
   const status = {
     label: "Unknown · conflicts", lifecycle: "open", common_status: "conflicts",
     stale: false, unavailable: false, last_attempt_at: "", last_success_at: "",
@@ -49,53 +30,12 @@ it("renders conflicts as a red status in both PR headers and card footers", () =
   const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", pr_status: status }));
   render(<>
     <PRLaneHeader pr={{ id: "42", summary: "PR with conflicts", updated_at: "2026-01-01T12:00:00Z", ...status }} collapsedOnly />
-    <TaskCard task={pr} selected={false} onSelect={vi.fn()} />
+    <PRStatusBadge task={pr} />
   </>);
   const badges = screen.getAllByText("Conflicts", { exact: true });
   expect(badges).toHaveLength(2);
   expect(badges.every(badge => badge.classList.contains("arc-status-danger"))).toBe(true);
   expect(screen.queryByText("Unknown · conflicts")).toBeNull();
-});
-
-it("keeps PR rows visible under a searched Task and navigates between the two chats", async () => {
-  const parent = task("development", { title: "Development", column: "todo", thread_id: "development-chat", ticket_url: "https://st.yandex-team.ru/TEAM-42" });
-  const pr = task("fix-review", { title: "Fix review", card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", thread_id: "review-chat", parent_task_id: parent.id, column: "inbox" });
-  let rows = [parent, pr];
-  window.history.replaceState(null, "", "/"); window.localStorage.clear();
-  vi.stubGlobal("EventSource", class { onmessage = null; onopen = null; onerror = null; addEventListener() {} close() {} });
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
-    const path = String(input); let result: unknown = [];
-    if (path === "/v1/task-cards") result = rows.map(row => compactTask(row));
-    else if (path.endsWith("/move")) {
-      const body = JSON.parse(String(init?.body));
-      rows = rows.map(row => path.includes(encodeURIComponent(row.id)) ? { ...row, column: body.column, version: row.version + 1 } : row);
-      result = rows.find(row => path.includes(encodeURIComponent(row.id)));
-    } else if (!path.endsWith("/events")) result = rows.find(row => path === `/v1/tasks/${row.id}`);
-    return { ok: true, status: 200, json: async () => result };
-  }));
-  render(<App />);
-  await screen.findByRole("button", { name: "Open PR #42 · Inbox" });
-  expect(screen.queryByRole("region", { name: "Review column" })).toBeNull();
-  for (const query of ["42", "https://a.yandex-team.ru/review/42", "https://arcanum.yandex-team.ru/review/42/details"]) {
-    fireEvent.change(screen.getByPlaceholderText(/Find a task/), { target: { value: query } });
-    expect(screen.getByRole("button", { name: /PR Fix review/ })).toBeTruthy();
-  }
-  fireEvent.change(screen.getByPlaceholderText(/Find a task/), { target: { value: "Development" } });
-  expect(screen.queryByRole("button", { name: /PR Fix review/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Open PR #42 · Inbox" }));
-  await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Fix review"));
-  expect(screen.getByLabelText("Open development chat").getAttribute("href")).toContain("development-chat");
-  fireEvent.click(screen.getByRole("combobox", { name: "Move task" }));
-  expect(screen.queryByRole("option", { name: "Review" })).toBeNull();
-  fireEvent.click(screen.getByRole("option", { name: "TODO" }));
-  await screen.findByRole("button", { name: "Open PR #42 · TODO" });
-  expect(rows[0].column).toBe("todo");
-  expect(rows[1].thread_id).toBe("review-chat");
-  fireEvent.click(screen.getByRole("button", { name: "Development" }));
-  await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Development"));
-  fireEvent.click(screen.getByRole("combobox", { name: "Move task" }));
-  expect(screen.queryByRole("option", { name: "Review" })).toBeNull();
-  expect(rows[0].thread_id).toBe("development-chat");
 });
 
 it("accepts another supported PR URL format without reporting a false save conflict", async () => {
@@ -110,30 +50,10 @@ it("accepts another supported PR URL format without reporting a false save confl
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("preserves a relationship draft on conflict and requires explicit reload of its version", async () => {
-  const parent = compactTask(task("Development"));
-  const pr = task("Fixes", { card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42" });
-  const save = vi.fn().mockRejectedValueOnce(new Error("This card changed")).mockResolvedValue(undefined);
-  const { rerender } = render(<TaskRelations task={pr} cards={[parent, compactTask(pr)]} busy={false} onSelect={vi.fn()} onSave={save} />);
-  fireEvent.click(screen.getByRole("button", { name: "Link Task" }));
-  fireEvent.click(screen.getByRole("combobox", { name: "Parent Task" }));
-  fireEvent.click(screen.getByRole("option", { name: "Development" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save Task link" }));
-  await screen.findByRole("alert");
-  expect(screen.getByRole("combobox", { name: "Parent Task" }).textContent).toContain("Development");
-  const newer = { ...pr, version: 2 };
-  rerender(<TaskRelations task={newer} cards={[parent, compactTask(newer)]} busy={false} onSelect={vi.fn()} onSave={save} />);
-  fireEvent.click(screen.getByRole("button", { name: "Reload latest link" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save Task link" }));
-  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-  expect(save.mock.calls[1][0].version).toBe(2);
-  expect(save.mock.calls[1][1]).toBe(parent.id);
-});
-
 it("groups open PRs across filters and catches up on focus without losing card drafts", async () => {
   const rows = [
-    task("development", { title: "Development", column: "todo" }),
-    task("review-fixes", { title: "Review fixes", card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", parent_task_id: "development", column: "inbox" }),
+    task("development", { title: "Development", column: "todo", linked_pr_id: "42" }),
+    task("review-fixes", { title: "Review fixes", card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", column: "inbox" }),
     task("reading", { title: "Morning reading", card_type: "schedule", column: "polling" }),
     task("done-task", { title: "Finished development", column: "done", done_at: "2026-01-02T12:00:00Z" }),
     task("done-pr", { title: "Finished review", card_type: "pr", arcanum_pr_id: "43", source_url: "https://a.yandex-team.ru/review/43", column: "done", done_at: "2026-01-02T12:00:00Z" }),
@@ -153,10 +73,10 @@ it("groups open PRs across filters and catches up on focus without losing card d
   let listUnavailable = true;
   const fetchMock = vi.fn(async (input: string, _init?: RequestInit) => {
     const path = String(input);
-    if (path === "/v1/personal-prs" && listUnavailable) {
+    if (path.split("?")[0] === "/v1/personal-prs" && listUnavailable) {
       return { ok: false, status: 503, json: async () => ({ error: "unavailable" }) };
     }
-    const result = path === "/v1/personal-prs" ? lists : path === "/v1/task-cards?column=done" ? rows.filter(row=>row.column==="done").map(row=>compactTask(row)) : path === "/v1/task-cards" ? rows.filter(row=>row.column!=="done").map(row => compactTask(row)) : path.endsWith("/events") ? [] : rows.find(row => path === `/v1/tasks/${row.id}`);
+    const result = path.split("?")[0] === "/v1/personal-prs" ? lists : path === "/v1/task-cards?column=done" ? rows.filter(row=>row.column==="done").map(row=>compactTask(row)) : path === "/v1/task-cards" ? rows.filter(row=>row.column!=="done").map(row => compactTask(row)) : path.endsWith("/events") ? [] : rows.find(row => path === `/v1/tasks/${row.id}`);
     return { ok: true, status: path === "/v1/board-presence" ? 204 : 200, json: async () => result };
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -188,7 +108,7 @@ it("groups open PRs across filters and catches up on focus without losing card d
   toggle("w/o PRs");
   expect(headers()).toEqual(["#42"]);
   expect(screen.queryByRole("button", { name: /TASK Legacy task/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Open PR #42 · Inbox" }));
+  fireEvent.click(screen.getByRole("button", { name: /PR Review fixes/ }));
   const title = await screen.findByLabelText("Title");
   expect((title as HTMLInputElement).value).toBe("Review fixes");
   fireEvent.change(title, { target: { value: "Unsaved review notes" } });
@@ -199,7 +119,7 @@ it("groups open PRs across filters and catches up on focus without losing card d
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Unsaved review notes");
   expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: /TASK Finished development/ })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /PR Finished review/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /PR Finished review/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /TASK Development/ })).toBeNull();
   expect(screen.getByRole("button", { name: /SCHEDULE Morning reading/ })).toBeTruthy();
   toggle("w/o PRs");
@@ -230,111 +150,80 @@ it("groups open PRs across filters and catches up on focus without losing card d
 });
 
 
-it("derives ticket grouping before filtering, with saved PR links taking precedence", () => {
-  const pr = (id: string, issues: string[], updated_at: string, summary = "Open PR") => ({
-    id, issues, summary, updated_at, label: "Waiting for review", common_status: "waiting_for_review",
-  });
+it("groups only by explicit PR ID before applying the selected chips", () => {
+  const header = (id: string) => ({ id, issues: ["TEAM-42"], summary: "PR", label: "Merged", common_status: "merged" });
   const board: PersonalBoard = {
-    outgoing: {
-      status: "current",
-      items: [
-        pr("41", ["PLAN-2", "TEAM-42"], "2026-01-01T10:00:00Z"),
-        pr("43", [], "2026-01-01T09:00:00Z", "TEAM-42 in summary only"),
-      ],
-    },
-    assigned: { status: "stale", items: [pr("42", ["team-42"], "2026-01-01T11:00:00Z")] },
+    outgoing: { status: "current", items: [header("42")] },
+    assigned: { status: "current", items: [] },
+    linked: [{ ...header("41"), lifecycle: "merged", assigned: true }],
   };
-  const tickets = [
-    compactTask(task("matching", { ticket_url: "https://st.yandex-team.ru/team-42/?view=full#comment", card_type: undefined })),
-    compactTask(task("wrong-host", { ticket_url: "https://example.com/TEAM-42" })),
-    compactTask(task("wrong-path", { ticket_url: "https://st.yandex-team.ru/a/TEAM-42" })),
-    compactTask(task("prefix-only", { ticket_url: "https://st.yandex-team.ru/TEAM-421" })),
-    compactTask(task("explicit", { ticket_url: "https://st.yandex-team.ru/TEAM-42", arcanum_pr_id: "43" })),
-    compactTask(task("parent", { ticket_url: "https://st.yandex-team.ru/TEAM-42" })),
-    compactTask(task("outside-parent", { ticket_url: "https://st.yandex-team.ru/TEAM-42" })),
-    compactTask(task("schedule", { ticket_url: "https://st.yandex-team.ru/TEAM-42", card_type: "schedule" })),
+  const cards = [
+    compactTask(task("same ticket unlinked", { ticket_url: "https://st.yandex-team.ru/TEAM-42" })),
+    compactTask(task("same ticket assigned", { ticket_url: "https://st.yandex-team.ru/TEAM-42", linked_pr_id: "41" })),
+    compactTask(task("same ticket outgoing", { ticket_url: "https://st.yandex-team.ru/TEAM-42", linked_pr_id: "42" })),
   ];
-  const relations = [
-    ...tickets,
-    compactTask(task("archived-feedback", { card_type: "pr", arcanum_pr_id: "43", parent_task_id: "parent", column: "done" })),
-    compactTask(task("outside-feedback", { card_type: "pr", arcanum_pr_id: "99", parent_task_id: "outside-parent", column: "done" })),
-  ];
-  const layout = personalBoardLayout(board, ["outgoing", "assigned", "unlinked"], tickets, relations, "");
-  expect(layout.laneByCard.get("matching")).toBe("42");
-  expect(layout.lanes.find(lane => lane.pr.id === "41")?.references.map(card => card.id)).toEqual(["matching"]);
-  expect(layout.laneByCard.get("explicit")).toBe("43");
-  expect(layout.laneByCard.get("parent")).toBe("43");
-  expect(layout.loose.map(card => card.id)).toEqual(["wrong-host", "wrong-path", "prefix-only", "outside-parent", "schedule"]);
-  const unlinked = personalBoardLayout(board, ["unlinked"], tickets, relations, "");
-  expect(unlinked.loose.map(card => card.id)).toEqual(["wrong-host", "wrong-path", "prefix-only", "schedule"]);
-  const outgoing = personalBoardLayout(board, ["outgoing", "unlinked"], tickets, relations, "matching");
-  expect(outgoing.laneByCard.get("matching")).toBe("41");
-  expect(outgoing.lanes.map(lane => lane.pr.id)).toEqual(["41"]);
+  const layout = personalBoardLayout(board, ["outgoing", "assigned", "unlinked"], cards, "");
+  expect(layout.laneByCard.get("same ticket assigned")).toBe("41");
+  expect(layout.laneByCard.get("same ticket outgoing")).toBe("42");
+  expect(layout.loose.map(card => card.id)).toEqual(["same ticket unlinked"]);
+  expect(personalBoardLayout(board, ["unlinked"], cards, "").loose).toEqual(layout.loose);
+  expect(personalBoardLayout(board, ["outgoing", "unlinked"], cards, "").lanes.map(lane => lane.pr.id)).toEqual(["42"]);
 });
 
-it("regroups a stored Task after either a successful ticket save or arrival of a PR", async () => {
-  const initial = task("ticket-added", { title: "Ticket added after PR" });
-  const existing = task("pr-arrives", { title: "PR opened later", ticket_url: "https://st.yandex-team.ru/TEAM-72" });
-  let rows = [initial, existing];
-  const pr = (id: string, key: string) => ({
-    id, summary: "A PR without a local card " + id, issues: [key],
-    updated_at: "2026-01-01T10:00:00Z", label: "Draft", common_status: "draft",
-  });
-  let lists: PersonalBoard = {
-    outgoing: { status: "current", items: [pr("71", "TEAM-71")] },
-    assigned: { status: "current", items: [] },
-  };
-  let releaseSave = () => {};
-  const pendingClear = new Promise<void>(done => { releaseSave = done; });
+it("confirms the full merged PR group and keeps moved cards in the explicit archive", async () => {
+  const ticket = "https://st.yandex-team.ru/TEAM-42";
+  let rows = [
+    task("substantial", { title: "Visible work", linked_pr_id: "42", ticket_url: ticket }),
+    task("hidden", { title: "Other work", linked_pr_id: "42", ticket_url: ticket }),
+    task("unrelated", { title: "Different PR", linked_pr_id: "43", ticket_url: ticket }),
+  ];
+  const path = "/v1/personal-prs/42/move-to-done";
   window.history.replaceState(null, "", "/");
   window.localStorage.clear();
+  window.localStorage.setItem("codex-tg.pr-collapsed.42", "true");
   vi.stubGlobal("EventSource", class { onopen = null; onerror = null; addEventListener() {} close() {} });
-  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
-    let result: unknown = [];
-    if (path === "/v1/personal-prs") result = lists;
-    if (path === "/v1/task-cards") result = rows.map(row => compactTask(row));
-    if (path === "/v1/tasks/ticket-added/ticket") {
-      const { ticket_url } = JSON.parse(String(init?.body));
-      if (!ticket_url) await pendingClear;
-      rows = rows.map(row => row.id === initial.id ? { ...row, ticket_url, version: row.version + 1 } : row);
-      result = compactTask(rows[0]);
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    let value: unknown = [];
+    if (url === "/v1/task-cards") value = rows.filter(row => row.column !== "done").map(row => compactTask(row));
+    if (url === "/v1/task-cards?column=done") value = rows.filter(row => row.column === "done").map(row => compactTask(row));
+    if (url.split("?")[0] === "/v1/personal-prs") value = {
+      outgoing: { status: "stale", items: [] }, assigned: { status: "stale", items: [] },
+      linked: [
+        ...(rows.some(row => row.linked_pr_id === "42" && row.column !== "done") ?
+          [{ id: "42", summary: "Merged fixture", lifecycle: "merged", label: "Merged", common_status: "", outgoing: true }] : []),
+        { id: "43", summary: "Open fixture", lifecycle: "open", label: "Open", common_status: "", outgoing: true },
+      ],
+    };
+    if (url === path) {
+      const group = rows.filter(row => row.linked_pr_id === "42" && row.column !== "done");
+      if (init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toEqual({ cards: group.map(({id, version}) => ({id, version})) });
+        const moved = group.map(row => ({...row, column: "done" as const, version: row.version + 1 }));
+        rows = [...rows.filter(row => !group.includes(row)), ...moved];
+        value = moved.map(row => compactTask(row));
+      } else {
+        value = group.map(({ id, version, title, column }) => ({ id, version, title, column }));
+      }
     }
-    return { ok: true, status: 200, json: async () => result };
+    return { ok: true, status: 200, json: async () => value };
   });
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
-  const lane = (id: string) => screen.getByRole("link", { name: "Open Arcanum PR #" + id }).closest<HTMLElement>(".pr-lane")!;
-  const wrapper = () => screen.getByRole("button", { name: /TASK Ticket added after PR/ }).closest<HTMLElement>(".card-with-link")!;
-  const draftWrapper = () => screen.getByRole("button", { name: /TASK PR opened later/ }).closest<HTMLElement>(".card-with-link")!;
-  await screen.findByRole("link", { name: "Open Arcanum PR #71" });
-  expect(wrapper().closest(".pr-lane")).toBeNull();
-  fireEvent.click(within(wrapper()).getByRole("button", { name: "Add ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "team-71" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
-  await waitFor(() => expect(within(lane("71")).getByRole("button", { name: /TASK Ticket added after PR/ })).toBeTruthy());
-  expect(wrapper().closest("[data-column]")?.getAttribute("data-column")).toBe("todo");
-
-  fireEvent.click(within(draftWrapper()).getByRole("button", { name: "Link Codex: no chat linked" }));
-  fireEvent.change(screen.getByLabelText("Codex chat for PR opened later"), { target: { value: "unsaved-chat" } });
-  lists = { ...lists, assigned: { status: "current", items: [pr("72", "TEAM-72")] } };
-  fireEvent.focus(window);
-  await screen.findByRole("link", { name: "Open Arcanum PR #72" });
-  expect(draftWrapper().closest(".pr-lane")).toBeNull();
-  expect((screen.getByLabelText("Codex chat for PR opened later") as HTMLInputElement).value).toBe("unsaved-chat");
-  fireEvent.click(within(draftWrapper()).getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(within(lane("72")).getByRole("button", { name: /TASK PR opened later/ })).toBeTruthy());
-  fireEvent.click(within(screen.getByRole("group", { name: "PR filter" })).getByRole("button", { name: "Assigned" }));
-  expect(screen.queryByRole("button", { name: /TASK PR opened later/ })).toBeNull();
-  fireEvent.click(within(wrapper()).getByRole("button", { name: "Edit ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TEAM-73" } });
-  releaseSave();
-  await waitFor(() => expect((screen.getByRole("button", { name: "Save ticket" }) as HTMLButtonElement).disabled).toBe(false));
-  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("TEAM-73");
-  expect(wrapper().closest(".pr-lane")).toBe(lane("71"));
-  fireEvent.click(within(wrapper()).getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(wrapper().closest(".pr-lane")).toBeNull());
-  const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
-  expect(writes.map(([path]) => path)).toEqual(["/v1/tasks/ticket-added/ticket", "/v1/tasks/ticket-added/ticket"]);
+  const link = await screen.findByRole("link", { name: "Open Arcanum PR #42" });
+  expect(link.closest("details")?.open).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Visible work" } });
+  fireEvent.click(screen.getByRole("button", { name: "Move all to Done" }));
+  const dialog = await screen.findByRole("dialog", { name: "Move PR #42 cards to Done" });
+  await within(dialog).findByText("Visible work", { exact: false });
+  expect(within(dialog).getByText("Other work", { exact: false })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move to Done" }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull());
+  fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "" } });
+  const archive = screen.getByRole("region", { name: "Done column" });
+  expect(within(archive).getByRole("button", { name: /TASK Visible work/ })).toBeTruthy();
+  expect(within(archive).getByRole("button", { name: /TASK Other work/ })).toBeTruthy();
+  expect(rows.find(row => row.id === "unrelated")?.column).toBe("todo");
+  expect(window.localStorage.getItem("codex-tg.pr-collapsed.42")).toBeNull();
+  expect(fetchMock.mock.calls.filter(([url]) => url === "/v1/task-cards?column=done")).toHaveLength(1);
 });

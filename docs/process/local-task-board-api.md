@@ -124,34 +124,34 @@ separate pr_merged → Done rule. No bulk rewrite, version change on read or fro
 request migration occurs. Automatic continuations retain the original-thread,
 frozen-permission, visible-Telegram-card and no-replay dispatch guarantees.
 
-## Task / PR / Schedule identity and parent links
+## Task / PR / Schedule identity and explicit PR links
 
-Ordinary full/compact cards include `card_type` (`task`, `pr`, `schedule`),
-`arcanum_pr_id` and `parent_task_id`; sources have an empty card type. A source's
-child definition includes its resolved family type: PR discovery creates PR,
-cron creates Schedule. Type never changes when linking a chat. Omitted type on
-legacy create defaults to Task, or PR for a recognized Arc link; explicit Task
-rejects its own Arc PR link. PR requires a positive canonical PR ID and rejects
-Tracker fields. Schedule preserves its existing optional references.
+Working cards have stable type `task`, `pr` or `schedule`. Sources have an
+empty card type. PR Sources create PR cards and cron creates Schedule cards.
+A canonical PR card keeps its unique, required `arcanum_pr_id`. Task and
+Schedule cards can have an optional `linked_pr_id` without uniqueness across
+cards. This association is independent of `ticket_url`, `source_url`, the
+linked chat, and polling configuration.
 
-`POST /v1/tasks/{pr-id}/parent` accepts `{expected_version,parent_task_id}`.
-Empty parent removes the relation. Only a PR may have a parent, and that parent
-must be an ordinary Task. A successful versioned change returns a compact card;
-a repeated current relation is a no-op. Source provenance is independent.
+`POST /v1/tasks/{id}/pr-link` accepts `{expected_version,pr}` for Task and
+Schedule. The required `pr` string accepts an ID, an Arcanum URL, or an empty
+string to clear. The response is a compact card. The command checks the version
+and writes the link and history in one transaction. Existing PR-identity
+changes continue through PATCH under the fixed Source identity and pending/idle
+chat safeguards. Parent links no longer participate in the API or grouping.
 
-The canonical Arc PR ID is unique across PR cards, independent of source keys.
-Repeated source discovery records the same result card without replacing its
-settings, chat, parent or state and without another initial request. A PR-source
-card cannot change its PR number. A manual PR can change number only when its
-rules agree, the linked chat is authoritatively idle, and there are no pending or
-uncertain requests. Same-ID URL formatting requires no authority IO.
+`GET /v1/personal-prs` returns open Outgoing and Assigned lists and linked PRs
+with active cards outside those lists. The optional `collapsed` comma-separated
+list checks up to 128 local PR IDs against the cached terminal ledger for
+preference cleanup. It never requests external data. A positive Merged removes
+a stale open row and keeps the linked row only while active cards reference it.
 
-`pr_status` is a passive compact projection: lifecycle, common_status, label,
-last_attempt_at, last_success_at, stale, unavailable. A separate five-minute
-best-effort metadata worker populates it without task version changes, events,
-cursors, launches, Telegram health alerts or column moves. Status reads are not
-permission to run action rules outside Polling. Unknown Arc values are shown
-explicitly; failures preserve the last confirmed value.
+`GET /v1/personal-prs/{id}/move-to-done` lists current card ID, title, column
+and version for the confirmed Merged PR. POST to the same route accepts
+`{cards:[{id,version}]}`. The daemon rechecks the exact nonempty set in one
+SQLite transaction under the launch gate, returns compact archived cards, and
+returns 409 when the snapshot no longer matches. The usual Done behavior
+applies to pending launches, generations and running chats.
 
 Old schemas require offline `board migrate-card-types --dry-run/--apply` before
 normal Store opening. Schema rebuild, legacy source/Done upgrades, archival
@@ -167,12 +167,6 @@ filters are rejected. Both compact SQL queries filter before building DTOs.
 The legacy `GET /v1/tasks` keeps its full-list contract. Point detail reads can
 open a Done deep link without loading the archive.
 
-Active cards may include `related_cards`, compact references to their linked
-archived PRs or parent Task. `GET /v1/task-links?task_id=ID` reads only related
-references. `GET /v1/task-links?kind=pr|task` supplies candidates when the user
-opens the link editor. These local reads omit polling, snapshots and request
-history and never create Arcanum demand.
-
 The UI stores active and archive lists separately. Show Done loads the archive,
 including a restored preference. Timer, focus, SSE and reconnect only refresh
 active cards and active details. Selecting a Done card or explicitly retrying its
@@ -181,16 +175,17 @@ versions. An older archive response cannot undo a move or recreate a reopened
 card. Saving a conflict requires explicit reload while retaining the draft.
 
 There is no `/v1/board-presence` endpoint or browser lease. One daemon-owned
-collector serves active PR footers, Sources and rules, independent of windows.
+collector serves PRs linked to active cards, Sources and rules, independent of windows.
 Identical search queries share a 30-second cadence. Comments and checks are
 read only when needed, in a shared round no more often than every five minutes
 per PR. Checks results belong to a published diff, while the limit belongs to
 the PR. Exceptional metadata/author get is limited to ten minutes per PR.
+Board-only get starts are paced at one every 30 seconds across the daemon.
 Pagination pages count separately and CLI retries are disabled. Persistent
 `daemon_state` limits survive rearm, reopen and restart. Missing payload after
 restart waits for the existing limit.
 
-Search facts update footer metadata and wake rules without repeating IO.
+Search facts update display metadata and wake rules without repeating IO.
 Deferred groups keep accepted cursor state; a ready OR branch can act while
 another waits or has an error. AND groups require a coherent slow round.
 Observation watermarks are per group. Waiting alone changes only the next

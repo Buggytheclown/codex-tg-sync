@@ -24,7 +24,7 @@ function mockBoard() {
   }));
   vi.stubGlobal("fetch", vi.fn(async (path: string) => ({
     ok: true, status: path === "/v1/board-presence" ? 204 : 200,
-    json: async () => path === "/v1/personal-prs" ? board : path === "/v1/task-cards" ? cards : [],
+    json: async () => path.split("?")[0] === "/v1/personal-prs" ? board : path === "/v1/task-cards" ? cards : [],
   })));
   return (next: PersonalBoard) => { board = next; fireEvent.focus(window); };
 }
@@ -110,7 +110,7 @@ it("cleans up IDs only after both full lists are current, including hidden or ca
   expect(window.localStorage.getItem(collapseKey("52"))).toBeNull();
   update({ outgoing: { status: "current", items: [pr("42"), pr("43")] }, assigned: { status: "current", items: [] } });
   expect((await lane("42")).open).toBe(true);
-  expect(window.localStorage.getItem(collapseKey("81"))).toBeNull();
+  await waitFor(() => expect(window.localStorage.getItem(collapseKey("81"))).toBeNull());
 });
 
 it("uses defaults for malformed storage and remains interactive when storage throws", async () => {

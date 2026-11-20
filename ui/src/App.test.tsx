@@ -53,7 +53,7 @@ it("keeps compact task controls above the tabs without an inspector connection f
   expect(panel.querySelector(".detail-badges")?.contains(priority)).toBe(true);
   expect(detail.queryByText("Move task")).toBeNull();
   expect(panel.querySelector(".overview-connections")).toBeNull();
-  expect(detail.queryByRole("button", { name: "Add PR" })).toBeNull();
+  expect(detail.getByRole("button", { name: "Add PR" })).toBeTruthy();
   expect(detail.queryByRole("button", { name: "Add ticket" })).toBeNull();
   for (const tab of ["Polling", "History", "Overview"]) {
     fireEvent.click(detail.getByRole("tab", { name: tab }));
@@ -131,38 +131,40 @@ it("keeps chat input typed while a replacement save is pending", async () => {
   expect(close).not.toHaveBeenCalled();
   expect((input as HTMLInputElement).value).toBe("later-chat");
 });
-it("keeps PR and ticket controls on the card without duplicating them in Overview", async () => {
-  rows = [makeTask({ source_url: "https://a.yandex-team.ru/review/123", thread_id: "", ticket_url: "" })];
+it("keeps PR in Overview and the ticket control on the card", async () => {
+  rows = [makeTask({ linked_pr_id: "123", thread_id: "", ticket_url: "" })];
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   await screen.findByLabelText("Title");
   const panel = screen.getByRole("complementary", { name: "Task details and settings" });
   const detail = within(panel);
   const pr = screen.getByRole("link", { name: "Arcanum PR #123" });
-  expect(pr.closest(".card-controls")).not.toBeNull();
-  expect(detail.queryByRole("link", { name: "Arcanum PR #123" })).toBeNull();
+  expect(pr.closest(".card-controls")).toBeNull();
+  expect(detail.getByRole("link", { name: "Arcanum PR #123" })).toBe(pr);
   expect(detail.queryByRole("list", { name: "Task references" })).toBeNull();
   expect(screen.getByRole("button", { name: "Add ticket" }).classList.contains("connection-empty")).toBe(true);
 });
-it("offers a quiet Add PR action when no Arcanum PR is linked", async () => {
+it("offers a quiet Add PR action in details when no Arcanum PR is linked", async () => {
+  window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
-  await screen.findByLabelText("Priority for Review the next revision");
+  await screen.findByLabelText("Title");
   expect(screen.getByRole("button", { name: "Add PR" }).classList.contains("connection-empty")).toBe(true);
   expect(calls.every(c => c.method === "GET")).toBe(true);
 });
-it("adds, edits and removes a PR from the footer while preserving the task settings", async () => {
+it("adds, edits and removes a PR from details while preserving the task settings", async () => {
   const original = makeTask({ ticket_url: "https://st.yandex-team.ru/TASK-456", config: { ...emptyConfig(), initial_prompt: "Keep this prompt" }, polling: defaultPolling() });
   rows = [original];
+  window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Add PR" }));
   expect(calls.every(c => c.method === "GET")).toBe(true);
   fireEvent.change(screen.getByLabelText("PR ID or URL"), { target: { value: "123" } });
   fireEvent.click(screen.getByRole("button", { name: "Save PR" }));
   await screen.findByRole("link", { name: "Arcanum PR #123" });
-  expect(rows[0]).toMatchObject({ thread_id: original.thread_id, config: original.config, ticket_url: original.ticket_url, polling: original.polling, source_url: "https://a.yandex-team.ru/review/123" });
-  expect(calls.find(c => c.method === "PATCH")?.body).toEqual({ expected_version: 1, title: original.title, description: original.description, config: original.config, source_url: "https://a.yandex-team.ru/review/123" });
+  expect(rows[0]).toMatchObject({ thread_id: original.thread_id, config: original.config, ticket_url: original.ticket_url, polling: original.polling, linked_pr_id: "123", source_url: original.source_url });
+  expect(calls.find(c => c.path.endsWith("/pr-link"))?.body).toEqual({ expected_version: 1, pr: "https://a.yandex-team.ru/review/123" });
   fireEvent.click(screen.getByRole("button", { name: "Edit PR" }));
-  expect((screen.getByLabelText("PR ID or URL") as HTMLInputElement).value).toBe(rows[0].source_url);
+  expect((screen.getByLabelText("PR ID or URL") as HTMLInputElement).value).toBe("https://a.yandex-team.ru/review/123");
   fireEvent.change(screen.getByLabelText("PR ID or URL"), { target: { value: "https://arcanum.yandex-team.ru/review/124" } });
   fireEvent.click(screen.getByRole("button", { name: "Save PR" }));
   await screen.findByRole("link", { name: "Arcanum PR #124" });
@@ -170,10 +172,10 @@ it("adds, edits and removes a PR from the footer while preserving the task setti
   fireEvent.change(screen.getByLabelText("PR ID or URL"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "Save PR" }));
   await screen.findByRole("button", { name: "Add PR" });
-  expect(rows[0].source_url).toBe("");
+  expect(rows[0].linked_pr_id).toBe("");
 });
 it("serializes a PR change after a pending owned Overview save", async () => {
-  const task = makeTask({ source_url: "https://a.yandex-team.ru/review/123" });
+  const task = makeTask({ linked_pr_id: "123" });
   rows = [task];
   window.history.replaceState(null, "", "/?task=task-1");
   const original = vi.mocked(fetch).getMockImplementation()!;
@@ -197,9 +199,9 @@ it("serializes a PR change after a pending owned Overview save", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save PR" }));
   rows = [{ ...task, title: "Saved Overview title", version: 2 }];
   resolve({ ok: true, status: 200, json: async () => rows[0] } as Response);
-  await waitFor(() => expect(rows[0].source_url).toBe("https://a.yandex-team.ru/review/124"));
+  await waitFor(() => expect(rows[0].linked_pr_id).toBe("124"));
   expect(rows[0].title).toBe("Saved Overview title");
-  expect(calls.filter(c => c.method === "PATCH").map(c => (c.body as { expected_version: number }).expected_version)).toEqual([1, 2]);
+  expect(calls.find(c => c.path.endsWith("/pr-link"))?.body).toMatchObject({ expected_version: 2 });
 });
 it("keeps the PR draft across Overview tabs and cancels without saving", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
@@ -215,11 +217,12 @@ it("keeps the PR draft across Overview tabs and cancels without saving", async (
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(calls.every(c => c.method === "GET")).toBe(true);
 });
-it("refuses a PR save if the server changed before the full task read", async () => {
+it("refuses a PR save if the server changed before the versioned link write", async () => {
+  window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Add PR" }));
   fireEvent.change(screen.getByLabelText("PR ID or URL"), { target: { value: "123" } });
-  rows[0] = { ...rows[0], source_url: "https://a.yandex-team.ru/review/789", version: 2 };
+  rows[0] = { ...rows[0], linked_pr_id: "789", version: 2 };
   fireEvent.click(screen.getByRole("button", { name: "Save PR" }));
   await screen.findByRole("button", { name: "Reload latest PR" });
   expect(calls.some(c => c.method === "PATCH")).toBe(false);
@@ -237,7 +240,7 @@ it.each(["javascript:alert(1)", "https://evil.example/review/123", "https://user
   expect(save).not.toHaveBeenCalled();
 });
 it("retains PR typing during a pending save and fences concurrent link changes", async () => {
-  const task = makeTask({ source_url: "https://a.yandex-team.ru/review/123" });
+  const task = makeTask({ linked_pr_id: "123" });
   let resolve!: (value: Task) => void;
   const held = new Promise<Task>(done => { resolve = done; });
   const save = vi.fn(() => held);
@@ -247,12 +250,12 @@ it("retains PR typing during a pending save and fences concurrent link changes",
   fireEvent.change(input, { target: { value: "124" } });
   fireEvent.click(screen.getByRole("button", { name: "Save PR" }));
   fireEvent.change(input, { target: { value: "125" } });
-  const saved = { ...task, source_url: "https://a.yandex-team.ru/review/124", version: 2 };
+  const saved = { ...task, linked_pr_id: "124", version: 2 };
   view.rerender(<PRControl task={saved} busy={false} onSave={save} />);
   resolve(saved);
   await waitFor(() => expect(screen.queryByRole("button", { name: "Reload latest PR" })).toBeNull());
   expect((input as HTMLInputElement).value).toBe("125");
-  view.rerender(<PRControl task={{ ...saved, source_url: "https://a.yandex-team.ru/review/126", version: 3 }} busy={false} onSave={save} />);
+  view.rerender(<PRControl task={{ ...saved, linked_pr_id: "126", version: 3 }} busy={false} onSave={save} />);
   fireEvent.click(screen.getByRole("button", { name: "Save PR" }));
   expect(save).toHaveBeenCalledOnce();
   expect((input as HTMLInputElement).value).toBe("125");
@@ -275,16 +278,11 @@ it("edits a linked Codex chat from its card and retains the draft across tabs", 
   expect(screen.getByRole("link", { name: "Open in Codex ↗" }).getAttribute("href")).toBe("codex://threads/replacement-chat");
   expect(detail.queryByRole("textbox", { name: /Codex chat for/ })).toBeNull();
 });
-it("shows branded PR and ticket links in the compact footer without loading details", async () => {
-  rows = [makeTask({ source_url: "https://a.yandex-team.ru/review/123", ticket_url: "https://st.yandex-team.ru/TASK-456" })];
+it("shows the branded ticket link in the compact footer without loading details", async () => {
+  rows = [makeTask({ linked_pr_id: "123", ticket_url: "https://st.yandex-team.ru/TASK-456" })];
   render(<App />);
-  const pr = await screen.findByRole("link", { name: "Arcanum PR #123" });
-  expect(pr.getAttribute("href")).toBe(rows[0].source_url);
-  expect(pr.getAttribute("target")).toBe("_blank");
-  expect(pr.getAttribute("rel")).toContain("noreferrer");
-  expect(pr.getAttribute("draggable")).toBe("false");
-  expect(pr.closest(".card-controls")).not.toBeNull();
-  expect(pr.closest(".task-card")).toBeNull();
+  await screen.findByRole("link", { name: "Open Arcanum PR #123" });
+  expect(screen.queryByRole("link", { name: "Arcanum PR #123" })).toBeNull();
   const ticket = screen.getByRole("link", { name: "TASK-456" });
   expect(ticket.querySelector(".service-icon")).not.toBeNull();
   const edit = screen.getByRole("button", { name: "Edit ticket" });
@@ -293,7 +291,7 @@ it("shows branded PR and ticket links in the compact footer without loading deta
   fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-789" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await screen.findByRole("link", { name: "TASK-789" });
-  expect(rows[0].source_url).toBe("https://a.yandex-team.ru/review/123");
+  expect(rows[0].linked_pr_id).toBe("123");
   expect(screen.queryByLabelText("Title")).toBeNull();
   expect(calls.some(c => c.path === "/v1/tasks/task-1" && c.method === "GET")).toBe(false);
 });
@@ -996,6 +994,13 @@ beforeEach(() => {
         const task = rows.find((t) => t.id === id)!;
         payload = { ...task, polling: body.polling, version: task.version + 1 };
         rows = rows.map((t) => (t.id === id ? (payload as Task) : t));
+      }
+      if (method === "POST" && path.endsWith("/pr-link")) {
+        const task = rows.find(t => path === `/v1/tasks/${t.id}/pr-link`)!;
+        if (body.expected_version !== task.version) return { ok: false, status: 409, json: async () => ({error: "This card changed"}) };
+        const saved = { ...task, linked_pr_id: body.pr ? body.pr.split("/").at(-1) : "", version: task.version + 1 };
+        rows = rows.map(t => t.id === task.id ? saved : t);
+        payload = compactTask(saved);
       }
       if (method === "POST" && path.endsWith("/ticket")) {
         const task = rows.find(t => path === `/v1/tasks/${t.id}/ticket`)!;

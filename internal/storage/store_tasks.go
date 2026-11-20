@@ -48,6 +48,9 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if err := s.ensureColumn(ctx, "tasks", "ticket_url", `ALTER TABLE tasks ADD COLUMN ticket_url TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
+	if err := s.ensureColumn(ctx, "tasks", "linked_pr_id", `ALTER TABLE tasks ADD COLUMN linked_pr_id TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	if err := s.migrateOwnedSourceDefinitions(ctx); err != nil {
 		return err
 	}
@@ -60,7 +63,7 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if err = s.removeReviewColumn(ctx); err != nil {
 		return fmt.Errorf("retire Review column: %w", err)
 	}
-	return nil
+	return s.migrateFixNameCandidates(ctx)
 }
 
 func validTaskColumn(c string) bool {
@@ -156,12 +159,12 @@ func validatePolling(p model.TaskPolling) error {
 	return nil
 }
 
-const taskColumns = `card_type,arcanum_pr_id,coalesce(parent_task_id,''),ticket_url,priority,id,title,description,column,position,coalesce(thread_id,''),coalesce(source_url,''),coalesce(source_key,''),coalesce(source_task_id,''),coalesce(source_author,''),task_config_json,version,created_at,updated_at,done_at`
+const taskColumns = `card_type,arcanum_pr_id,linked_pr_id,ticket_url,priority,id,title,description,column,position,coalesce(thread_id,''),coalesce(source_url,''),coalesce(source_key,''),coalesce(source_task_id,''),coalesce(source_author,''),task_config_json,version,created_at,updated_at,done_at`
 
 func scanTask(row rowScanner) (*model.Task, error) {
 	var t model.Task
 	var raw string
-	err := row.Scan(&t.CardType, &t.ArcanumPRID, &t.ParentTaskID, &t.TicketURL, &t.Priority, &t.ID, &t.Title, &t.Description, &t.Column, &t.Position, &t.ThreadID, &t.SourceURL, &t.SourceKey, &t.SourceTaskID, &t.SourceAuthor, &raw, &t.Version, &t.CreatedAt, &t.UpdatedAt, &t.DoneAt)
+	err := row.Scan(&t.CardType, &t.ArcanumPRID, &t.LinkedPRID, &t.TicketURL, &t.Priority, &t.ID, &t.Title, &t.Description, &t.Column, &t.Position, &t.ThreadID, &t.SourceURL, &t.SourceKey, &t.SourceTaskID, &t.SourceAuthor, &raw, &t.Version, &t.CreatedAt, &t.UpdatedAt, &t.DoneAt)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +313,7 @@ func insertTaskTx(ctx context.Context, tx *sql.Tx, t model.Task) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO tasks(card_type,arcanum_pr_id,parent_task_id,ticket_url,priority,id,title,description,column,position,thread_id,source_url,source_key,source_task_id,source_author,task_config_json,version,created_at,updated_at,done_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, t.CardType, t.ArcanumPRID, nullable(t.ParentTaskID), t.TicketURL, t.Priority, t.ID, t.Title, t.Description, t.Column, t.Position, nullable(t.ThreadID), nullable(t.SourceURL), nullable(t.SourceKey), nullable(t.SourceTaskID), nullable(t.SourceAuthor), string(raw), t.Version, t.CreatedAt, t.UpdatedAt, t.DoneAt)
+	_, err = tx.ExecContext(ctx, `INSERT INTO tasks(card_type,arcanum_pr_id,linked_pr_id,ticket_url,priority,id,title,description,column,position,thread_id,source_url,source_key,source_task_id,source_author,task_config_json,version,created_at,updated_at,done_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, t.CardType, t.ArcanumPRID, t.LinkedPRID, t.TicketURL, t.Priority, t.ID, t.Title, t.Description, t.Column, t.Position, nullable(t.ThreadID), nullable(t.SourceURL), nullable(t.SourceKey), nullable(t.SourceTaskID), nullable(t.SourceAuthor), string(raw), t.Version, t.CreatedAt, t.UpdatedAt, t.DoneAt)
 	return err
 }
 func setPollingTx(ctx context.Context, tx *sql.Tx, p model.TaskPolling) error {
@@ -621,7 +624,14 @@ func (s *Store) moveTask(ctx context.Context, id string, in model.MoveTaskInput,
 		}
 		in.Position = position
 	}
-	now := model.NowString()
+	if err := applyTaskMoveTx(ctx, tx, t, in, model.NowString()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func applyTaskMoveTx(ctx context.Context, tx *sql.Tx, t *model.Task, in model.MoveTaskInput, now model.TimeString) error {
+	id := t.ID
 	doneAt := t.DoneAt
 	if t.Column != in.Column {
 		doneAt = ""
@@ -629,7 +639,7 @@ func (s *Store) moveTask(ctx context.Context, id string, in model.MoveTaskInput,
 			doneAt = now
 		}
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE tasks SET column=?,position=?,version=version+1,updated_at=?,done_at=? WHERE id=?`, in.Column, in.Position, now, doneAt, id)
+	_, err := tx.ExecContext(ctx, `UPDATE tasks SET column=?,position=?,version=version+1,updated_at=?,done_at=? WHERE id=?`, in.Column, in.Position, now, doneAt, id)
 	if err != nil {
 		return err
 	}
@@ -648,13 +658,7 @@ func (s *Store) moveTask(ctx context.Context, id string, in model.MoveTaskInput,
 	if t.Column == in.Column {
 		event = "reordered"
 	}
-	if err := addTaskEventTx(ctx, tx, id, event, map[string]string{"from": t.Column, "to": in.Column}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	return nil
+	return addTaskEventTx(ctx, tx, id, event, map[string]string{"from": t.Column, "to": in.Column})
 }
 
 // Rebalance ordering coordinates in one transaction, including legacy equal

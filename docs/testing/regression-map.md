@@ -576,7 +576,7 @@ For live Telegram QA, verify:
 ## Task / PR / Schedule cards
 
 - `store_task_types_test.go` covers canonical PR reuse across sources without a
-  launch, typed parent cardinality, optimistic versions, unlink and rejection of Review writes.
+  launch, canonical identity and rejection of Review writes.
 - `store_task_type_migration_test.go` covers stale report rejection, failed-history
   rollback, event rowid/FK preservation, legacy direct-link archival, old Done and
   source upgrades, empty schema/repeat apply, and referenced template fencing.
@@ -589,16 +589,14 @@ For live Telegram QA, verify:
   projection and unchanged card version, events, polling, requests and state.
   `metadata_runner_test.go` proves pacing prevents the next read and cancellation
   ends the wait without another call.
-- `board_parent_test.go` covers compact parent commands, types, stale versions and
-  HTTP trust boundaries. `board_pr_identity_test.go` covers idle/active/missing
-  authority, frozen pending requests, same-ID formatting and source-owned identity.
-- `ui/src/taskTypes.test.tsx` covers typed footers, shared PR rows, search by both
-  Arc URL formats, filtered parent navigation, separate development/review chats,
-  PR state propagation, four-column layout and move options, and draft preservation after conflicts.
-- Retain existing drag/motion, Done chronology, source/settings, approval and
-  poller-owned TODO → Inbox suites. Browser acceptance checks four-column overflow,
-  narrow footer groups, row focus/drag separation and direct parent navigation.
-  If browser access is unavailable, report that visual acceptance remains unverified.
+- `board_pr_link_test.go` covers compact versioned PR-link commands and
+  loopback mutation guards. `board_pr_identity_test.go` covers idle/active/missing
+  authority, frozen pending requests, same-ID formatting and Source identity.
+- `store_board_pr_test.go` covers additive migration, independent metadata,
+  exact set and version fencing, atomic rollback and explicit archive status.
+- `ui/src/taskTypes.test.tsx` covers explicit ID grouping, independent chips,
+  the PR link outside the card footer, and previewing the full set for a
+  collapsed merged lane. Archive and drag tests cover Done and reopening.
 
 ### Shared Arcanum reads and Done archive
 
@@ -616,8 +614,8 @@ For live Telegram QA, verify:
   SQLite footer publication and Runner rules with future deadlines, retaining
   waiting OR state and accepting one action per task. Storage archive/metadata
   tests cover point reads, monotone timestamps and persisted terminal facts.
-- `store_shared_reads_test.go` retains cached Merged status on archived PR
-  references under active Tasks without adding footer polling demand.
+- `store_shared_reads_test.go` retains cached Merged status in the local archive
+  without creating board demand.
 - `daemon/shared_health_test.go` distinguishes normal five/ten-minute waits,
   overdue work, terminal state and actual errors in aggregate recovery.
 - `ui/src/archive.test.tsx` covers explicit archive loading, Done deep links,
@@ -634,8 +632,9 @@ For live Telegram QA, verify:
 `ui/src/taskTypes.test.tsx` covers filter combinations, overlap and sorting,
 passive PR rows, linked cards and archive, focus catch-up without events,
 initial failure, preserved details drafts and rejected cross-lane writes.
-Ticket grouping is tested through both input orders, secondary issues,
-saved-link priority, hidden categories and inline drafts during regrouping.
+Explicit grouping tests distinguish a shared Tracker ticket from a shared PR ID.
+The linked reader tests cover one exact get per ID, global pacing, 429, sparse
+header enrichment, local durable retry, and cooldown across restart.
 Go tests cover the
 persistent list and cooldown after restart, partial page retention, independent
 query failure, confirmation of absence, local diagnostic filtering and passive
@@ -655,17 +654,14 @@ Browser acceptance additionally checks the new Task title, preserved manual edit
 Desktop prefill and model choice. These last checks require an interactive host.
 
 
-### Feedback PR parent at creation
+### Feedback chat name at creation
 
-- `store_task_parent_match_test.go` covers original-title matching, complete-key
-  boundaries, normalized Tracker URLs, unique/all-column matching, excluded
-  Source/Schedule/review cards, no-launch policy, restart/unlink and atomic
-  history/card/request/cursor rollback with retry.
-- `store_task_parent_shared_test.go` drives an actual shared search through the
-  checker/Runner into a linked PR using one search and zero optional Arc reads.
-- `board_feedback_parent_test.go` drives source creation through normal dispatch,
-  verifies naming before the first turn, distinct development/fix chats,
-  preserved existing names and naming recovery without relaunch.
-- Live acceptance requires a new controlled feedback card. Existing PRs are
-  intentionally not repaired; isolated fixture validation must be distinguished
-  from a real new PR/chat observed in Desktop and Telegram.
+- `store_task_fix_name_test.go` covers original-title and Tracker-key matching,
+  ambiguous matches, exclusion of Sources and Schedule, atomic rollback,
+  and preserving naming inputs on restart and rediscovery.
+- `store_task_parent_shared_test.go` drives shared search through the Runner
+  with one search and zero optional Arcanum reads to produce a name candidate.
+- `board_feedback_parent_test.go` checks normal dispatch, naming before the
+  first turn, preserved existing names and naming recovery without relaunch.
+  Browser and Telegram verification of new live feedback uses controlled
+  fixtures distinct from the existing working board.

@@ -182,11 +182,7 @@ func runDaemon(cfg config.Config) error {
 		if err != nil {
 			return err
 		}
-		footers, err := service.ListPRFooterDemand(ctx)
-		if err != nil {
-			return err
-		}
-		return checker.Prepare(ctx, tasks, footers)
+		return checker.Prepare(ctx, tasks)
 	}
 	go shared.Run(ctx, func(err error) { logger.Printf("Arcanum collection failed: %s", telegram.SanitizeLogError(err)) })
 	runner := polling.NewRunner(service, checker, cfg.ExternalRequestsTopicID)

@@ -9,7 +9,7 @@ import type { DropPosition } from "./boardMotion";
 import type { Column, Polling, Priority, Task, TaskCard as Card, TaskEvent, SourceKind } from "./model";
 import {
   compactTask,
- referenceCard,
+ effectivePRID,
   codexURL,
   columns,
   emptyConfig,
@@ -38,10 +38,10 @@ import { DescriptionField } from "./DescriptionField";
 import { ChipSelect } from "./ChipSelect";
 import { CardPollers } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
-import { TaskRelations } from "./TaskRelations";
-import { loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, PRBoardFilters, PRLaneHeader } from "./PersonalPRBoard";
+import { PRDoneDialog } from "./PRDoneDialog";
+import { cardMatchesQuery, loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, PRBoardFilters, PRLaneHeader } from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
-import { usePRBoardPreferences } from "./usePRBoardPreferences";
+import { personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
 const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", polling: "◷", done: "✓" };
 const columnOptions = columns.map(value => ({ value, label: labels[value], icon: columnIcons[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
@@ -186,14 +186,11 @@ class OverviewDraft {
 }
 export function TaskCard({
   task,
-  linkedPRs = [],
-  onSelectPR,
   sourceKind,
   selected,
   onSelect,
   onPriority,
   onTicket,
-  onPR,
   onLink,
   controlsDisabled = false,
   grabbed = false,
@@ -211,9 +208,6 @@ export function TaskCard({
   onSelect: () => void;
   onPriority?: (priority: Priority) => Promise<void>;
   onTicket?: (url: string, version: number) => Promise<Card>;
-  onPR?: (url: string, version: number) => Promise<Task>;
-  linkedPRs?: Card[];
-  onSelectPR?: (task: Card) => void;
   onLink?: (threadID: string, version: number) => Promise<Task>;
   controlsDisabled?: boolean;
   grabbed?: boolean;
@@ -282,22 +276,9 @@ export function TaskCard({
         <option value="low">↓ Low</option><option value="normal">— Normal</option><option value="high">↑ High</option>
       </select>
     <div className="card-controls">
-    {task.card_type !== "task" && <div className="pr-connection"><PRControl task={task} busy={controlsDisabled} onSave={onPR} /><PRStatusBadge task={task} /></div>}
     {onTicket && task.card_type !== "pr" && <TicketControl task={task} busy={controlsDisabled} onSave={onTicket} onEditingChange={setEditingTicket} />}
       <CodexConnection task={task} linking={linking} disabled={controlsDisabled || !onLink} onToggle={() => setLinking(!linking)} />
     </div>
-    {linkedPRs.length > 0 && <div className="linked-pr-list" aria-label="Linked pull requests">
-      {linkedPRs.map(pr => <button key={pr.id} type="button" className="linked-pr-row" draggable={false}
-        aria-label={`Open PR #${pr.arcanum_pr_id} · ${labels[pr.column]}`}
-        onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onSelectPR?.(pr); }}>
-        <SourceIcon kind="feedback" />
-        <span className="linked-pr-id">#{pr.arcanum_pr_id}</span>
-        <PRStatusBadge task={pr} />
-        <span className={`linked-pr-column ${pr.column}`}>
-          {labels[pr.column]}<span className="column-dot" aria-hidden="true" />
-        </span>
-      </button>)}
-    </div>}
     {linking && onLink && <div className="card-chat-form">
       <TaskChatForm task={task} busy={controlsDisabled} onLink={onLink} inline submitLabel={task.thread_id ? "Save chat" : "Link chat"} onSaved={() => setLinking(false)} onCancel={() => setLinking(false)} />
     </div>}
@@ -336,7 +317,8 @@ export function App() {
   };
   const acceptCard=(card:Card)=>{
     const previous=acceptedCards.current.get(card.id);
-    if(previous&&previous.version>card.version)return;
+    const displayed=tasksRef.current.find(value=>value.id===card.id);
+    if((previous&&previous.version>card.version)||(displayed&&displayed.version>card.version))return;
     acceptedCards.current.set(card.id,card);
     setTasks(current=>[...current.filter(value=>value.id!==card.id),card]);
   };
@@ -359,6 +341,7 @@ export function App() {
     });
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
+  const [movingPR, setMovingPR] = useState("");
   const { filters: prFilters, collapsed: collapsedPRs, toggleFilter, toggleLane } = usePRBoardPreferences(personalPRs);
   const [showDone, setShowDone] = useState(() => {
     try {
@@ -388,13 +371,14 @@ export function App() {
     }
     queuedRefresh.current = false;
     const id = ++refreshID.current;
-    void api<PersonalBoard>("/v1/personal-prs").then(snapshot => {
+    void api<PersonalBoard>(personalPRSnapshotPath()).then(snapshot => {
       if (mounted.current && id === refreshID.current && snapshot?.outgoing && snapshot?.assigned) {
         setPersonalPRs(snapshot);
       }
     }).catch(() => {
       if (!mounted.current || id !== refreshID.current) return;
       setPersonalPRs(previous => ({
+        ...previous,
         outgoing: { ...previous.outgoing, status: previous.outgoing.last_success_at ? "stale" : "error" },
         assigned: { ...previous.assigned, status: previous.assigned.last_success_at ? "stale" : "error" },
       }));
@@ -685,7 +669,7 @@ export function App() {
       throw err;
     } finally { if (mounted.current) setBusy(false); }
   };
-  const savePR = async (task: Card | Task, sourceURL: string, expectedVersion: number): Promise<Task> => {
+  const savePR = async (task: Task, sourceURL: string, expectedVersion: number): Promise<Task | Card> => {
     if (busy || pendingMove.current || dragRef.current) throw new Error("Another edit is being saved. Try again.");
     setBusy(true);
     setError("");
@@ -693,6 +677,20 @@ export function App() {
       const draft = overviewDrafts.current.get(task.id);
       await draft?.settle();
       expectedVersion = (draft?.rebase({ expected_version: expectedVersion }).expected_version as number | undefined) ?? expectedVersion;
+      if (task.card_type !== "pr") {
+        const saved = await api<Card>(`/v1/tasks/${task.id}/pr-link`, "POST", { expected_version: expectedVersion, pr: sourceURL });
+        if (!mounted.current) return saved;
+        const agreed = (saved.linked_pr_id || "") === (arcanumReviewLink(sourceURL)?.id || "");
+        if (agreed && (saved.version === expectedVersion || saved.version === expectedVersion + 1)) {
+          const changed = { linked_pr_id: saved.linked_pr_id, pr_status: saved.pr_status, version: saved.version, updated_at: saved.updated_at };
+          if (draft?.baseline.version === expectedVersion) draft.receive({ ...draft.baseline, ...changed });
+          if (detailSelection.current === saved.id && detailVersion.current === expectedVersion) detailVersion.current = saved.version;
+          setDetail(old => old?.id === saved.id && old.version === expectedVersion ? { ...old, ...changed } : old);
+        }
+        acceptCard(saved);
+        await refresh();
+        return saved;
+      }
       // Compact cards omit settings. Fetch the exact version before composing
       // the existing PATCH, so a PR edit cannot replace unseen task settings.
       const current = await api<Task>(`/v1/tasks/${task.id}`);
@@ -705,7 +703,7 @@ export function App() {
       draft?.receive(saved);
       setDetail(old => old?.id === saved.id && old.version <= saved.version ? saved : old);
       if (detailSelection.current === saved.id) detailVersion.current = saved.version;
-      acceptCard(compactTask(saved, "rules" in (task.polling || {}) ? (task.polling as Card["polling"])?.rules : undefined));
+      acceptCard(compactTask(saved, activeTasks.find(card => card.id === saved.id)?.polling?.rules));
       await refresh();
       return saved;
     } catch (err) {
@@ -809,8 +807,8 @@ export function App() {
   const insertionAt = (element: HTMLElement, y: number, column: Column): DropPosition | null => {
     const moving = tasks.find(task => task.id === dragRef.current);
     const lane = element.dataset.lane;
-    if (moving && layout.laneByCard.get(moving.id) !== lane) return null;
     if (column === "done") return { column, beforeID: "", lane };
+    if (moving && activeLaneFor(moving) !== lane) return null;
     const candidates = Array.from(element.querySelectorAll<HTMLElement>("[data-task-id]"))
       .filter((card) => card.dataset.taskId !== dragRef.current);
     const before = candidates.find((card) => {
@@ -822,7 +820,7 @@ export function App() {
   const finishDrag = (target: DropPosition | null) => {
     const task = tasks.find(t => t.id === dragRef.current);
     clearDrag(false);
-    const original = cardsInLane(task?.id).filter(t => t.column === task?.column).sort(compareBoardTasks);
+    const original = (task?.column === "done" ? doneTasks : cardsInLane(task?.id)).filter(t => t.column === task?.column).sort(compareBoardTasks);
     const next = original[original.findIndex(t => t.id === task?.id) + 1]?.id || "";
     if (task && target && !(task.column === target.column && (target.column === "done" || next === target.beforeID))) {
       void move(task, target.column, target.beforeID);
@@ -852,23 +850,23 @@ export function App() {
         : "Task created. Launch requests are started in Telegram.",
     );
   };
-  const visibleColumns = columns.filter((column) => showDone || column !== "done");
   const searchText = query.trim().toLowerCase();
   const searchPR = arcanumReviewLink(query.trim());
   const searchNeedle = searchPR?.id || (/^#[1-9]\d*$/.test(searchText) ? searchText.slice(1) : searchText);
   const sources = tasks.filter(isSource);
-  const relationCards=new Map(tasks.map(card=>[card.id,card]));
-  for(const card of tasks)for(const ref of card.related_cards||[])if(!relationCards.has(ref.id))relationCards.set(ref.id,referenceCard(ref));
-  const layout = personalBoardLayout(personalPRs, prFilters, tasks.filter(t => !isSource(t)), relationCards.values(), searchNeedle, editingLanes);
+  const layout = personalBoardLayout(personalPRs, prFilters, activeTasks.filter(t => !isSource(t)), searchNeedle, editingLanes);
   const showLoose = prFilters.includes("unlinked");
   const onlyPRLists = prFilters.length > 0 && !showLoose;
   const selectedListsReady = prFilters.every(filter => filter === "unlinked" || personalPRs[filter].status === "current");
+  const activeLaneFor = (card: Card) => card.column === "done"
+    ? layout.lanes.find(group => group.pr.id === effectivePRID(card))?.pr.id
+    : layout.laneByCard.get(card.id);
   const cardsInLane = (cardID?: string) => {
     const lane = cardID && layout.laneByCard.get(cardID);
     return lane ? layout.lanes.find(group => group.pr.id === lane)!.cards : layout.loose;
   };
   const beginDrag = (id: string, height: number) => {
-    const laneCards = cardsInLane(id);
+    const laneCards = doneTasks.some(card => card.id === id) ? doneTasks : cardsInLane(id);
     const task = laneCards.find(t => t.id === id);
     if (!task || busy) return false;
     cancelledDrag.current = false;
@@ -887,16 +885,10 @@ export function App() {
     target: target => setInsertion(old => old?.column === target?.column && old?.beforeID === target?.beforeID && old?.lane === target?.lane ? old : target),
     drop: finishDrag,
   };
-  const childrenByParent = new Map<string, Card[]>();
-  for (const child of relationCards.values()) if (child.card_type === "pr" && child.parent_task_id) {
-    const siblings = childrenByParent.get(child.parent_task_id) || [];
-    siblings.push(child); childrenByParent.set(child.parent_task_id, siblings);
-  }
-  const saveParent = (pr: Card, parentID: string) => mutate<Card>(`/v1/tasks/${pr.id}/parent`, "POST", { expected_version: pr.version, parent_task_id: parentID });
   const selectedSourceKind = selected ? taskSourceKind(selected, sources.find(source => source.id === selected.source_task_id)) : undefined;
-  const renderColumns = (cards: Card[], lane?: string) => (
-    <div className={`board-columns${lane ? " pr-lane-columns" : ""}${showDone ? "" : " done-hidden"}`}>
-      {visibleColumns.map((column) => {
+  const renderColumns = (cards: Card[], lane?: string, archive = false) => (
+    <div className={`board-columns${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
+      {columns.filter(column => archive ? column === "done" : column !== "done").map((column) => {
         const list = cards
           .filter((t) => t.column === column)
           .sort(compareBoardTasks);
@@ -911,7 +903,7 @@ export function App() {
         return (
           <section
             key={column}
-            className={`column ${column}${column === "done" && drag && insertion?.column === "done" && insertion.lane === lane && cards.some(t => t.id === drag.id && t.column !== "done") ? " done-drop-active" : ""}`}
+            className={`column ${column}${column === "done" && drag && insertion?.column === "done" && insertion.lane === lane && activeTasks.some(t => t.id === drag.id) ? " done-drop-active" : ""}`}
             data-column={column}
             data-lane={lane}
             aria-label={`${labels[column]} column`}
@@ -952,8 +944,6 @@ export function App() {
                       task={task}
                         boardLane={lane}
                         onInlineEditing={onInlineEditing}
-                      linkedPRs={childrenByParent.get(task.id)}
-                      onSelectPR={select}
                       sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
                       selected={visibleSelection === task.id}
                       grabbed={drag?.id === task.id}
@@ -963,7 +953,6 @@ export function App() {
                       controlsDisabled={busy || !!drag}
                       onPriority={(priority) => saveCardPriority(task, priority)}
                       onTicket={(url, version) => saveTicket(task, url, version)}
-                      onPR={(url, version) => savePR(task, url, version)}
                       onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${task.id}/chat`, "POST", { expected_version, thread_id })}
                       onPointerDown={e => motion.current!.pointerDown(e.nativeEvent, task.id, e.currentTarget, busy)}
                       onDragStart={e => {
@@ -1115,23 +1104,27 @@ export function App() {
           </div>
         )}
         <PersonalPRStatus board={personalPRs} filters={prFilters} />
-        {layout.lanes.map(({ pr, cards, references }) => {
-          const hasCards = cards.length > 0 || references.length > 0;
-          return hasCards ? <details className="pr-lane" key={pr.id} open={!collapsedPRs.has(pr.id)}>
-            <PRLaneHeader pr={pr} onToggleLane={() => toggleLane(pr.id)} />
-            {references.length > 0 && <div className="pr-lane-references">
-              {references.map(card => <button type="button" className="text-button" key={card.id} onClick={() => select(card)}>{card.title}</button>)}
-            </div>}
-            {cards.length > 0 && renderColumns(cards, pr.id)}
-          </details> : <div className="pr-lane" key={pr.id}><PRLaneHeader pr={pr} collapsedOnly /></div>;
+        {layout.lanes.map(({ pr, cards }) => {
+          const canMove = pr.lifecycle === "merged" && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
+          const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
+          return cards.length > 0 ? <details className="pr-lane" key={pr.id} open={!collapsedPRs.has(pr.id)}>
+            <PRLaneHeader pr={pr} onToggleLane={() => toggleLane(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
+            {renderColumns(cards, pr.id)}
+          </details> : <div className="pr-lane" key={pr.id}><PRLaneHeader pr={pr} collapsedOnly onMoveDone={onMoveDone} busy={busy || !!drag} /></div>;
         })}
         {showLoose && <>
           {layout.lanes.length > 0 && <h2 className="pr-local-heading">Other cards</h2>}
           {renderColumns(layout.loose)}
         </>}
+        {showDone && renderColumns(doneTasks.filter(card => !isSource(card) && cardMatchesQuery(card, searchNeedle)), undefined, true)}
         {!prFilters.length && <p className="pr-list-notice" role="status">Select at least one category.</p>}
-        {onlyPRLists && !layout.lanes.length && selectedListsReady && <p className="pr-list-notice">No matching open PRs</p>}
+        {onlyPRLists && !layout.lanes.length && selectedListsReady && <p className="pr-list-notice">No matching PRs</p>}
       </main>
+      {movingPR && <PRDoneDialog key={movingPR} id={movingPR} onClose={() => setMovingPR("")}
+        onConflict={() => void refresh()} onMoved={cards => {
+          for (const card of cards) acceptCard(card);
+          void refresh();
+        }} />}
       <aside ref={detailPanel} className={`detail-panel${panel === "details" && (detailDismissed || !selectedCard) ? " detail-panel-empty" : ""}`} aria-label="Task details and settings" onKeyDown={(e) => {
         if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.repeat || e.nativeEvent.isComposing) return;
         const target = e.target as HTMLElement;
@@ -1270,7 +1263,17 @@ export function App() {
             <div className="panel-body">
               {feedback}
               <div hidden={tab !== "overview"}>
-                <div className="overview">{form}{selected.card_type === "pr" && selected.thread_id && <FixChatName key={`fix-name:${selected.id}`} task={selected} parentVersion={relationCards.get(selected.parent_task_id || "")?.version} />}<TaskRelations key={selected.id} task={selected} cards={[...relationCards.values()]} busy={busy} onSelect={select} onSave={saveParent} /><TaskReferences task={selected} /></div>
+                <div className="overview">
+                  {form}
+                  {!isSource(selected) && <div className="pr-connection">
+                    <PRControl key={selected.id} task={selected} busy={busy || !!drag}
+                      onSave={selected.card_type === "pr" && /^(arcanum_changes|arcanum_review):/.test(selected.source_key)
+                        ? undefined : (url, version) => savePR(selected, url, version)} />
+                    <PRStatusBadge task={compactTask(selected)} />
+                  </div>}
+                  {selected.card_type === "pr" && selected.thread_id && <FixChatName key={`fix-name:${selected.id}`} task={selected} />}
+                  <TaskReferences task={selected} />
+                </div>
               </div>
               {tab === "polling" ? (
                 <WorkflowForm key={`workflow-${selected.id}`} task={selected} busy={busy} configure={activationRequested}

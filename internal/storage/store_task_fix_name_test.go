@@ -11,7 +11,7 @@ import (
 	"github.com/mideco-tech/codex-tg/internal/model"
 )
 
-func feedbackParentSource(t *testing.T, s *Store, kind, mode string) (*model.Task, model.TaskPollingOutcome) {
+func feedbackNameSource(t *testing.T, s *Store, kind, mode string) (*model.Task, model.TaskPollingOutcome) {
 	t.Helper()
 	p := model.TaskPolling{Type: kind, Mode: model.PollingRepeat, Config: json.RawMessage(`{}`), Action: model.TaskPollingAction{
 		Type: model.PollingCreateTask, InitialLaunch: &model.TaskLaunchPolicy{Mode: mode},
@@ -47,7 +47,7 @@ func feedbackResult(t *testing.T, s *Store, sourceID string) *model.Task {
 	return nil
 }
 
-func TestFeedbackParentMatchingAtCreation(t *testing.T) {
+func TestFeedbackNameMatchingAtCreation(t *testing.T) {
 	for _, tc := range []struct {
 		name, title, ticket, column, kind string
 		duplicate, none, excludeOthers    bool
@@ -103,41 +103,30 @@ func TestFeedbackParentMatchingAtCreation(t *testing.T) {
 			if tc.none {
 				mode = "none"
 			}
-			source, out := feedbackParentSource(t, s, kind, mode)
+			source, out := feedbackNameSource(t, s, kind, mode)
 			out.Events[0].Title = tc.title // Variables deliberately still contain a matching title.
 			if ok, err := s.AcceptTaskPollingOutcome(ctx, out, 77); err != nil || !ok {
 				t.Fatalf("accept %v %v", ok, err)
 			}
 			child := feedbackResult(t, s, source.ID)
-			want := ""
-			if tc.want {
-				want = parent.ID
-			}
-			if child.ParentTaskID != want || child.SourceTaskID != source.ID || child.Title != "Feedback: Custom child" || child.Version != 1 {
-				t.Fatalf("child=%+v want parent=%s", child, want)
-			}
-			if (len(child.Requests) == 0) != tc.none {
-				t.Fatalf("requests=%+v none=%v", child.Requests, tc.none)
-			}
-			events, err := s.ListTaskEvents(ctx, child.ID)
+			name, err := s.FixNameCandidate(ctx, child.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			linked := 0
-			for _, e := range events {
-				if e.Kind == "parent_task_changed" {
-					linked++
-					var payload map[string]string
-					if err := json.Unmarshal(e.Payload, &payload); err != nil {
-						t.Fatal(err)
-					}
-					if payload["to"] != want || payload["reason"] != "pr_title_ticket" {
-						t.Fatalf("history=%+v", payload)
-					}
-				}
+			if tc.want && name.Title != parent.Title {
+				t.Fatalf("unique task not used: %+v", name)
 			}
-			if (linked == 1) != tc.want {
-				t.Fatalf("link history count=%d", linked)
+			if tc.duplicate && name.Title != "Fix" {
+				t.Fatalf("ambiguous task did not yield PR title: %+v", name)
+			}
+			if tc.kind == "pr_review_source" && name.Ticket != "" {
+				t.Fatalf("review named as feedback: %+v", name)
+			}
+			if child.LinkedPRID != "" || child.SourceTaskID != source.ID || child.Title != "Feedback: Custom child" || child.Version != 1 {
+				t.Fatalf("child=%+v", child)
+			}
+			if (len(child.Requests) == 0) != tc.none {
+				t.Fatalf("requests=%+v none=%v", child.Requests, tc.none)
 			}
 			after, err := s.GetTask(ctx, parent.ID)
 			if err != nil {
@@ -150,7 +139,7 @@ func TestFeedbackParentMatchingAtCreation(t *testing.T) {
 	}
 }
 
-func TestFeedbackParentDoesNotRelinkExistingOrLateTasks(t *testing.T) {
+func TestFeedbackNameDoesNotChangeOnRepeatedSourceDiscovery(t *testing.T) {
 	for _, existing := range []bool{false, true} {
 		t.Run(fmt.Sprint("existing=", existing), func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state.db")
@@ -165,21 +154,12 @@ func TestFeedbackParentDoesNotRelinkExistingOrLateTasks(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			source, out := feedbackParentSource(t, s, "pr_changes_source", "manual")
+			source, out := feedbackNameSource(t, s, "pr_changes_source", "manual")
 			if _, err = s.AcceptTaskPollingOutcome(ctx, out, 77); err != nil {
 				t.Fatal(err)
 			}
 			child := feedbackResult(t, s, source.ID)
-			parent, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Late Task", TicketURL: "TEAM-42"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			// A user link followed by an unlink must also survive repeated source discovery.
-			if err = s.SetTaskParent(ctx, child.ID, model.SetTaskParentInput{ExpectedVersion: child.Version, ParentTaskID: parent.ID}); err != nil {
-				t.Fatal(err)
-			}
-			child, _ = s.GetTask(ctx, child.ID)
-			if err = s.SetTaskParent(ctx, child.ID, model.SetTaskParentInput{ExpectedVersion: child.Version, ParentTaskID: ""}); err != nil {
+			if _, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Late Task", TicketURL: "TEAM-42"}); err != nil {
 				t.Fatal(err)
 			}
 			before, _ := s.GetTask(ctx, child.ID)
@@ -198,22 +178,23 @@ func TestFeedbackParentDoesNotRelinkExistingOrLateTasks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if after.ParentTaskID != "" || after.Version != before.Version || len(after.Requests) != len(before.Requests) {
+			candidate, err := s.FixNameCandidate(ctx, child.ID)
+			if err != nil || existing && candidate.Ticket != "" || !existing && candidate.Title != "Source title" || after.Version != before.Version || len(after.Requests) != len(before.Requests) {
 				t.Fatalf("existing card changed: %+v", after)
 			}
 		})
 	}
 }
 
-func TestFeedbackParentCreationRollsBackAndRetries(t *testing.T) {
+func TestFeedbackNameCreationRollsBackAndRetries(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	parent, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Task", TicketURL: "TEAM-42"})
+	_, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Task", TicketURL: "TEAM-42"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, out := feedbackParentSource(t, s, "pr_changes_source", "manual")
-	_, err = s.db.ExecContext(ctx, `CREATE TRIGGER fail_parent_history BEFORE INSERT ON task_events WHEN NEW.kind='parent_task_changed' BEGIN SELECT RAISE(ABORT,'test failure'); END`)
+	source, out := feedbackNameSource(t, s, "pr_changes_source", "manual")
+	_, err = s.db.ExecContext(ctx, `CREATE TRIGGER fail_candidate BEFORE INSERT ON daemon_state WHEN NEW.key GLOB 'board.fix.candidate.*' BEGIN SELECT RAISE(ABORT,'test failure'); END`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +211,7 @@ func TestFeedbackParentCreationRollsBackAndRetries(t *testing.T) {
 	if err != nil || string(current.Polling.Cursor) != "{}" {
 		t.Fatalf("cursor consumed: %+v %v", current, err)
 	}
-	if _, err = s.db.ExecContext(ctx, `DROP TRIGGER fail_parent_history`); err != nil {
+	if _, err = s.db.ExecContext(ctx, `DROP TRIGGER fail_candidate`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -239,7 +220,8 @@ func TestFeedbackParentCreationRollsBackAndRetries(t *testing.T) {
 		}
 	}
 	child := feedbackResult(t, s, source.ID)
-	if child.ParentTaskID != parent.ID || len(child.Requests) != 1 {
+	candidate, err := s.FixNameCandidate(ctx, child.ID)
+	if err != nil || candidate.Title != "Task" || len(child.Requests) != 1 {
 		t.Fatalf("retry=%+v", child)
 	}
 }

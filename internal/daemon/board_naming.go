@@ -7,7 +7,6 @@ import (
 	"github.com/mideco-tech/codex-tg/internal/appserver"
 	"github.com/mideco-tech/codex-tg/internal/model"
 	"github.com/mideco-tech/codex-tg/internal/tasks"
-	"github.com/mideco-tech/codex-tg/internal/tracker"
 )
 
 func (s *Service) FixChatName(ctx context.Context, id string, apply bool) (model.BoardChatResult, error) {
@@ -22,18 +21,11 @@ func (s *Service) FixChatName(ctx context.Context, id string, apply bool) (model
 	if pending != id {
 		return model.BoardChatResult{}, nil
 	}
-	parent, err := s.GetTask(ctx, t.ParentTaskID)
-	if err != nil {
+	candidate, err := s.store.FixNameCandidate(ctx, t.ID)
+	if err != nil || candidate.Ticket == "" {
 		return model.BoardChatResult{}, err
 	}
-	if parent == nil {
-		return model.BoardChatResult{}, nil
-	}
-	ticket, err := tracker.Key(parent.TicketURL)
-	if err != nil {
-		return model.BoardChatResult{}, nil
-	}
-	name, err := chatName(s.cfg.BoardFixName, "Фикс {ticket} {title}", ticket, parent.Title)
+	name, err := chatName(s.cfg.BoardFixName, "Фикс {ticket} {title}", candidate.Ticket, candidate.Title)
 	if err != nil {
 		return model.BoardChatResult{}, err
 	}
@@ -52,27 +44,12 @@ func (s *Service) FixChatName(ctx context.Context, id string, apply bool) (model
 	return r, err
 }
 func (s *Service) setFixName(ctx context.Context, t *model.Task, process Session, name string) error {
-	// Recheck linkage after waiting for the writer. No prompts are sent here.
-	latest, err := s.GetTask(ctx, t.ID)
+	// The name proposal and thread must still match after acquiring the writer.
+	latest, err := s.FixChatName(ctx, t.ID, false)
 	if err != nil {
 		return err
 	}
-	if latest == nil || latest.ThreadID != t.ThreadID || latest.ParentTaskID != t.ParentTaskID {
-		return tasks.ErrConflict
-	}
-	parent, err := s.GetTask(ctx, latest.ParentTaskID)
-	if err != nil || parent == nil {
-		return tasks.ErrConflict
-	}
-	ticket, err := tracker.Key(parent.TicketURL)
-	if err != nil {
-		return err
-	}
-	expected, err := chatName(s.cfg.BoardFixName, "Фикс {ticket} {title}", ticket, parent.Title)
-	if err != nil {
-		return err
-	}
-	if expected != name {
+	if latest.ThreadID != t.ThreadID || latest.Name != name {
 		return tasks.ErrConflict
 	}
 	namer, ok := any(process).(interface {

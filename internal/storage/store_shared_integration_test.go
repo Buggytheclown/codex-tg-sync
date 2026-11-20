@@ -51,11 +51,7 @@ func TestSharedSearchUpdatesFooterAndWakesFutureRulesWithoutOptionalReads(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	footers, err := s.ListPRFooterDemand(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := checker.Prepare(ctx, tasks, footers); err != nil {
+	if err := checker.Prepare(ctx, tasks); err != nil {
 		t.Fatal(err)
 	}
 	if err := reader.SearchOnce(ctx); err != nil {

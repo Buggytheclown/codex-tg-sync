@@ -33,7 +33,7 @@ func (s *feedbackNamingSession) TurnStart(ctx context.Context, id, prompt, cwd s
 	return s.stubSession.TurnStart(ctx, id, prompt, cwd, options)
 }
 
-func TestFeedbackParentNamesNewChatBeforeFirstTurn(t *testing.T) {
+func TestFeedbackNamesNewChatBeforeFirstTurn(t *testing.T) {
 	for _, tc := range []struct {
 		name, existingName string
 		failName           bool
@@ -69,8 +69,8 @@ func TestFeedbackParentNamesNewChatBeforeFirstTurn(t *testing.T) {
 			}
 			r := requests[0]
 			pr, err := s.GetTask(ctx, r.TaskID)
-			if err != nil || pr.ParentTaskID != parent.ID {
-				t.Fatalf("creation did not link parent: %+v %v", pr, err)
+			if err != nil || pr.ArcanumPRID != "42" {
+				t.Fatalf("creation did not preserve PR: %+v %v", pr, err)
 			}
 			thread := map[string]any{"id": "fix-chat", "cwd": "/project"}
 			if tc.existingName != "" {
@@ -114,7 +114,7 @@ func TestFeedbackParentNamesNewChatBeforeFirstTurn(t *testing.T) {
 				t.Fatalf("launch=%+v %v", stored, err)
 			}
 			pr, err = s.GetTask(ctx, pr.ID)
-			if err != nil || pr.ThreadID != "fix-chat" || pr.ParentTaskID != parent.ID {
+			if err != nil || pr.ThreadID != "fix-chat" || pr.ArcanumPRID != "42" {
 				t.Fatalf("PR=%+v %v", pr, err)
 			}
 			after, err := s.GetTask(ctx, parent.ID)

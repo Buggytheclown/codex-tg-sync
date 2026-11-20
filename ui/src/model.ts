@@ -73,7 +73,7 @@ export type PRStatus = { lifecycle: string; common_status: string; label: string
 export type Task = {
   card_type?: CardType | "";
   arcanum_pr_id?: string;
-  parent_task_id?: string;
+  linked_pr_id?: string;
   pr_status?: PRStatus;
   priority?: Priority;
   id: string;
@@ -108,15 +108,17 @@ export type CardPollingRule = {
   next_scheduled_at?: string;
 };
 export type PollingSummary = Pick<Polling, "type" | "mode" | "next_check_at" | "last_attempt_at" | "last_success_at" | "last_error"> & { action: { type: string }; problem: string; rules?: CardPollingRule[] };
-export type TaskReference=Pick<Task,"id"|"title"|"card_type"|"arcanum_pr_id"|"parent_task_id"|"column"|"version"|"thread_id"|"ticket_url"|"pr_status">;
-export function referenceCard(ref:TaskReference):TaskCard{return {description:"",position:0,source_url:"",source_key:"",created_at:"",updated_at:"",requests:[],...ref};}
-export type TaskCard = Omit<Task, "config" | "polling" | "requests"> & { related_cards?: TaskReference[]; polling?: PollingSummary; requests: Pick<RequestInfo, "id" | "status">[] };
+export type TaskCard = Omit<Task, "config" | "polling" | "requests"> & { polling?: PollingSummary; requests: Pick<RequestInfo, "id" | "status">[] };
+export function effectivePRID(card: Pick<Task,"card_type"|"source_url"|"arcanum_pr_id"|"linked_pr_id">) {
+  return card.card_type === "pr" ? card.arcanum_pr_id || arcanumReviewLink(card.source_url)?.id : card.linked_pr_id;
+}
+
 export function compactTask(task: Task, rules?: CardPollingRule[]): TaskCard {
-  const { card_type, arcanum_pr_id, parent_task_id, pr_status, id, title, description, column, position, thread_id, source_url,
+  const { card_type, arcanum_pr_id, linked_pr_id, pr_status, id, title, description, column, position, thread_id, source_url,
     source_key, source_task_id, source_author, priority, ticket_url, version, created_at, updated_at, done_at,
     execution, polling, requests } = task;
   return {
-    card_type, arcanum_pr_id, parent_task_id, pr_status,
+    card_type, arcanum_pr_id, linked_pr_id, pr_status,
     id, title, description, column, position, thread_id, source_url, source_key,
     source_task_id, source_author, priority: priority || "normal", ticket_url: ticket_url || "", version, created_at, updated_at, done_at,
     ...(execution ? { execution: {

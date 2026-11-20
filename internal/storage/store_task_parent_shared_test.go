@@ -17,10 +17,10 @@ func (r *parentSearchRunner) Run(ctx context.Context, binary string, args ...str
 	return bytes.ReplaceAll(data, []byte(`"summary":"one"`), []byte(`"summary":"TEAM-42: Fix"`)), err
 }
 
-func TestFeedbackParentFromSharedSearchWithoutExtraReads(t *testing.T) {
+func TestFeedbackNameFromSharedSearchWithoutExtraReads(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	parent, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Task", TicketURL: "TEAM-42", Column: model.TaskDone})
+	_, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Task", TicketURL: "TEAM-42", Column: model.TaskDone})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,14 +37,14 @@ func TestFeedbackParentFromSharedSearchWithoutExtraReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = checker.Prepare(ctx, tasks, nil); err != nil {
+	if err = checker.Prepare(ctx, tasks); err != nil {
 		t.Fatal(err)
 	}
 	if err = reader.SearchOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
 	// Discovery registers newly found PRs from the shared search cache.
-	if err = checker.Prepare(ctx, tasks, nil); err != nil {
+	if err = checker.Prepare(ctx, tasks); err != nil {
 		t.Fatal(err)
 	}
 	if err = reader.PublishOnce(ctx); err != nil {
@@ -61,7 +61,8 @@ func TestFeedbackParentFromSharedSearchWithoutExtraReads(t *testing.T) {
 	for _, card := range cards {
 		if card.ArcanumPRID == "42" {
 			found = true
-			if card.ParentTaskID != parent.ID || card.SourceTaskID != source.ID {
+			candidate, err := s.FixNameCandidate(ctx, card.ID)
+			if err != nil || candidate.Title != "Task" || candidate.Ticket != "TEAM-42" || card.SourceTaskID != source.ID {
 				t.Fatalf("card=%+v", card)
 			}
 		}

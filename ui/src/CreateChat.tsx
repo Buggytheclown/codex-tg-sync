@@ -91,10 +91,8 @@ export function CreateChat({ task, disabled = false, onBusyChange, leadingAction
 
 export function FixChatName({
   task,
-  parentVersion,
 }: {
   task: Task;
-  parentVersion?: number;
 }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -112,9 +110,7 @@ export function FixChatName({
   }, [
     task.id,
     task.thread_id,
-    task.parent_task_id,
     task.version,
-    parentVersion,
   ]);
   if (!name) return null;
   return (

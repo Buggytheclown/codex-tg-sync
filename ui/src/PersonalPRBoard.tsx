@@ -1,6 +1,5 @@
-import { arcanumReviewLink, type TaskCard } from "./model";
+import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
 import { ArcStatusBadge } from "./PRStatusBadge";
-import { trackerTicketKey } from "./ticket";
 
 const prBoardOptions = [
   { value: "outgoing", label: "Outgoing" },
@@ -31,7 +30,10 @@ type PersonalPR = {
   url?: string;
   summary: string;
   author?: string;
-  updated_at: string;
+  updated_at?: string;
+  lifecycle?: string;
+  outgoing?: boolean;
+  assigned?: boolean;
   issues?: string[];
   reviewers?: { name: string; action?: string }[];
   common_status: string;
@@ -42,13 +44,14 @@ type PersonalPRList = {
   status: "loading" | "current" | "stale" | "error" | "disabled";
   last_success_at?: string;
 };
-export type PersonalBoard = { outgoing: PersonalPRList; assigned: PersonalPRList };
+export type PersonalBoard = { outgoing: PersonalPRList; assigned: PersonalPRList; linked?: PersonalPR[]; hidden_merged_ids?: string[] };
 export const loadingPersonalBoard: PersonalBoard = {
   outgoing: { status: "loading", items: [] },
   assigned: { status: "loading", items: [] },
 };
 
-function compareUpdated(a: string, b: string) {
+function compareUpdated(a?: string, b?: string) {
+  if (!a || !b) return Number(!!a) - Number(!!b);
   const milliseconds = Date.parse(a) - Date.parse(b);
   if (milliseconds) return milliseconds;
   // Arcanum timestamps can carry more precision than Date preserves.
@@ -56,112 +59,93 @@ function compareUpdated(a: string, b: string) {
   return fraction(a) - fraction(b);
 }
 
-function directPR(card: TaskCard) {
-  return card.arcanum_pr_id || arcanumReviewLink(card.source_url)?.id;
+export function cardMatchesQuery(card: TaskCard, needle: string) {
+  return [card.title, card.description, card.source_url, effectivePRID(card), card.ticket_url]
+    .join(" ").toLowerCase().includes(needle);
 }
 
 export function personalBoardLayout(
   board: PersonalBoard,
   filters: readonly PRBoardFilter[],
   cards: TaskCard[],
-  relations: Iterable<TaskCard>,
   needle: string,
   editingLanes?: ReadonlyMap<string, string | undefined>,
 ) {
-  const unique = new Map<string, { pr: PersonalPR; observedAt: string }>();
+  const unique = new Map<string, { pr: PersonalPR; observedAt?: string }>();
   const visiblePRs = new Set<string>();
   for (const key of ["outgoing", "assigned"] as const) {
     const feed = board[key];
-    const visible = filters.includes(key);
     for (const pr of feed.items) {
-      if (visible) visiblePRs.add(pr.id);
+      if (filters.includes(key)) visiblePRs.add(pr.id);
       const previous = unique.get(pr.id);
       const updated = previous ? compareUpdated(pr.updated_at, previous.pr.updated_at) : 1;
-      const observedAt = feed.last_success_at || "";
-      const observedLater = previous && observedAt
-        && (!previous.observedAt || compareUpdated(observedAt, previous.observedAt) > 0);
-      if (updated > 0 || (updated === 0 && observedLater)) {
-        unique.set(pr.id, { pr, observedAt });
+      if (updated > 0 || updated === 0 && compareUpdated(feed.last_success_at, previous?.observedAt) > 0) {
+        unique.set(pr.id, { pr, observedAt: feed.last_success_at });
       }
     }
   }
-  const ordered = [...unique.values()].map(value => value.pr).sort((a, b) =>
-    compareUpdated(b.updated_at, a.updated_at) || a.id.localeCompare(b.id, "en", { numeric: true }),
-  );
-  const prsByTicket = new Map<string, string[]>();
-  for (const pr of ordered) {
-    for (const key of new Set(pr.issues?.map(issue => issue.toUpperCase()))) {
-      const ids = prsByTicket.get(key) || [];
-      ids.push(pr.id);
-      prsByTicket.set(key, ids);
-    }
+  const showLoose = filters.includes("unlinked");
+  const showAll = allPRBoardFilters.every(filter => filters.includes(filter));
+  const linkedVisible = (pr: PersonalPR) =>
+    pr.outgoing && filters.includes("outgoing") || pr.assigned && filters.includes("assigned") ||
+    !pr.outgoing && !pr.assigned && showAll;
+  for (const pr of board.linked || []) {
+    unique.set(pr.id, { pr });
+    visiblePRs.delete(pr.id);
+    if (linkedVisible(pr)) visiblePRs.add(pr.id);
   }
-  const rank = new Map(ordered.map((pr, i) => [pr.id, i]));
-  type Lane = { pr: PersonalPR; cards: TaskCard[]; references: TaskCard[]; matches: boolean };
-  const lanes = new Map<string, Lane>(ordered.filter(pr => visiblePRs.has(pr.id)).map(pr => [pr.id, {
-    pr, cards: [], references: [],
-    matches: [pr.id, pr.url, pr.summary, pr.author, ...(pr.issues || [])].join(" ").toLowerCase().includes(needle),
-  }]));
 
-  const childrenPRs = new Map<string, Set<string>>();
-  for (const child of relations) {
-    const id = directPR(child);
-    if (child.card_type !== "pr" || !child.parent_task_id || !id) continue;
-    if (!childrenPRs.has(child.parent_task_id)) childrenPRs.set(child.parent_task_id, new Set());
-    childrenPRs.get(child.parent_task_id)!.add(id);
+  // A card response can arrive before the corresponding board response.
+  for (const card of cards) {
+    const id = effectivePRID(card);
+    if (!id || unique.has(id)) continue;
+    unique.set(id, { pr: { id, summary: "", common_status: "", label: "Status pending" } });
+    if (showAll) visiblePRs.add(id);
+  }
+
+  type Lane = { pr: PersonalPR; cards: TaskCard[]; matches: boolean };
+  const lanes = new Map<string, Lane>();
+  for (const { pr } of unique.values()) {
+    if (!visiblePRs.has(pr.id)) continue;
+    lanes.set(pr.id, { pr, cards: [], matches:
+      [pr.id, pr.url, pr.summary, pr.author, ...(pr.issues || [])].join(" ").toLowerCase().includes(needle) });
   }
   const loose: TaskCard[] = [];
   const laneByCard = new Map<string, string>();
-  const showLoose = filters.includes("unlinked");
-  const showAll = allPRBoardFilters.every(filter => filters.includes(filter));
   for (const card of cards) {
-    const related = childrenPRs.get(card.id) || new Set<string>();
-    const explicit = directPR(card);
-    const ticket = !explicit && !related.size && (card.card_type || "task") === "task"
-      ? trackerTicketKey(card.ticket_url || "") : undefined;
-    const ids = explicit ? [...new Set([explicit, ...related])]
-      : ticket ? prsByTicket.get(ticket) || [] : [...related];
-    const cardMatches = [card.title, card.description, card.source_url, explicit, card.ticket_url].join(" ").toLowerCase().includes(needle);
-    // Moving a mounted inline form to another lane would discard its current input.
-    const editingLaneID = editingLanes?.get(card.id);
-    if (editingLanes?.has(card.id) && !editingLaneID && showLoose && cardMatches) {
+    const id = effectivePRID(card);
+    const matches = cardMatchesQuery(card, needle);
+    const editingID = editingLanes?.get(card.id);
+    if (editingLanes?.has(card.id) && !editingID && showLoose && matches) {
       loose.push(card);
       continue;
     }
-    const editingLane = editingLaneID && lanes.get(editingLaneID);
-    const matchingLanes = ids
-      .map(id => lanes.get(id))
-      .filter((lane): lane is Lane => !!lane && (cardMatches || lane.matches));
-    if (editingLane && (cardMatches || editingLane.matches) && !matchingLanes.includes(editingLane)) {
-      matchingLanes.push(editingLane);
-    }
-    if (!matchingLanes.length) {
-      if (cardMatches && (showAll || (showLoose && !ids.length))) loose.push(card);
-      continue;
-    }
-    const primary = (editingLane && matchingLanes.includes(editingLane) ? editingLane : undefined)
-      || matchingLanes.find(lane => lane.pr.id === explicit)
-      || matchingLanes.reduce((first, next) => rank.get(next.pr.id)! < rank.get(first.pr.id)! ? next : first);
-    primary.cards.push(card);
-    laneByCard.set(card.id, primary.pr.id);
-    for (const lane of matchingLanes) {
-      if (lane !== primary) lane.references.push(card);
+    const lane = (editingID && lanes.get(editingID)) || (id && lanes.get(id));
+    if (lane && (lane.matches || matches)) {
+      lane.cards.push(card);
+      laneByCard.set(card.id, lane.pr.id);
+    } else if (!id && showLoose && matches) {
+      loose.push(card);
     }
   }
+  const linkedOnly = new Set((board.linked || []).map(pr => pr.id));
+  const activeIDs = new Set(cards.map(effectivePRID));
   return {
-    lanes: [...lanes.values()].filter(lane => lane.matches || lane.cards.length || lane.references.length),
+    lanes: [...lanes.values()].filter(lane =>
+      (lane.matches || lane.cards.length) && (!linkedOnly.has(lane.pr.id) || activeIDs.has(lane.pr.id) || lane.cards.length)
+    ).sort((a, b) => compareUpdated(b.pr.updated_at, a.pr.updated_at) || a.pr.id.localeCompare(b.pr.id, "en", { numeric: true })),
     loose,
     laneByCard,
   };
 }
 
-export function PRLaneHeader({ pr, collapsedOnly = false, onToggleLane }: {
-  pr: PersonalPR; collapsedOnly?: boolean; onToggleLane?: () => void;
+export function PRLaneHeader({ pr, collapsedOnly = false, onToggleLane, onMoveDone, busy }: {
+  pr: PersonalPR; collapsedOnly?: boolean; onToggleLane?: () => void; onMoveDone?: () => void; busy?: boolean;
 }) {
   const url = arcanumReviewLink(pr.url || "")?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const Header = collapsedOnly ? "div" : "summary";
   return <Header className="pr-lane-heading" onClick={onToggleLane && (event => {
-    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest("a"))) return;
+    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest("a,button"))) return;
     event.preventDefault();
     onToggleLane();
   })}>
@@ -173,10 +157,11 @@ export function PRLaneHeader({ pr, collapsedOnly = false, onToggleLane }: {
     {pr.reviewers?.length ? <span className="pr-lane-reviewers">
       {pr.reviewers.map(reviewer => reviewer.action === "ship" ? `${reviewer.name} ✓` : reviewer.name).join(", ")}
     </span> : null}
-    <ArcStatusBadge status={{ common_status: pr.common_status, label: pr.label }} />
-    <time className="pr-lane-updated" dateTime={pr.updated_at}>{new Date(pr.updated_at).toLocaleString(undefined, {
+    <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />
+    {pr.updated_at && <time className="pr-lane-updated" dateTime={pr.updated_at}>{new Date(pr.updated_at).toLocaleString(undefined, {
       month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-    })}</time>
+    })}</time>}
+    {onMoveDone && <button className="pr-done-button" type="button" onClick={event => { event.preventDefault(); onMoveDone(); }} disabled={busy}>Move all to Done</button>}
   </Header>;
 }
 

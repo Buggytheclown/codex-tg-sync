@@ -432,19 +432,12 @@ Done grouping and column ordering apply after the same filter.
 
 ## Task, PR and Schedule card identity amendment
 
-Ordinary cards persist an explicit type independent of chat linkage. Task owns
-Tracker and its development chat; PR owns a unique canonical Arcanum PR ID and
-its review chat. Cron children are Schedule. Sources remain source records.
-Completing a PR leaves its parent Task in its current column.
-
-A PR may reference one parent Task, while a Task may have many PRs. This single
-parent ID is independent of source_task_id. Links are manual except for the
-new feedback-card creation rule below. The full PR card
-and its one-line row beneath the Task footer project the same compact record;
-there are no duplicate subtasks, chats or counters. Full PR footers show the Arc
-link and official status. Details provide parent navigation without duplicate
-connection footers. PR discovery across sources reuses canonical identity and
-does not constitute permission to launch existing work again.
+Ordinary cards persist an explicit type independent of chat linkage. A PR card
+owns its unique canonical Arcanum ID. A Task or Schedule card can optionally
+store a separate explicit PR ID. Multiple working cards may share one PR ID.
+They remain independent, with their own columns and chats. Details carry the
+PR link and Arcanum status. Source provenance is independent of the PR link.
+Source discovery reuses canonical PR identity without another initial launch.
 
 Arc display metadata remains separate from action cursors and editable versions.
 Its network observations are shared with Sources and PR rules through the
@@ -453,7 +446,7 @@ merge readiness.
 
 The old SQLite column CHECK requires an offline, report-fenced schema rebuild.
 Legacy Task PR URLs are archived in History and removed from active fields;
-parent links are not inferred. Existing IDs, event rowids, chats, requests,
+The additive explicit PR link starts empty for ordinary cards. Existing IDs, event rowids, chats, requests,
 Done evidence and source provenance survive. Earlier source/Done backfills run
 inside the same migration transaction. Source keys and frozen policies retain
 their existing meaning. A rollback uses the old binary and its offline backup.
@@ -525,31 +518,13 @@ and launch requests observe the reservation. Writer ownership uses the shared
 App Server manager. The first successful browser result can prefill the ticket
 URL in Desktop. Later opening uses the plain thread link to preserve drafts.
 
-New feedback chats become naming candidates when their first external thread ID
-is persisted. Reconciliation waits for a linked parent Task and ticket. An
-existing name is preserved and the inspector offers Apply template. Continuations
-and legacy chats do not create another naming operation. Local configuration
-controls development/fix templates, development directory and default model.
-
-
-## Feedback PR parent inference at creation
-
-Only a newly inserted canonical PR card from an own-PR feedback source can infer
-its parent. The first complete ticket key at the start of the original PR summary
-is compared with normalized Tracker keys of ordinary Tasks in all columns,
-including Done. Exactly one match sets parent_task_id before INSERT in the source
-outcome transaction; History records the reason. Missing or ambiguous matches
-leave the PR unlinked without blocking its ordinary launch policy.
-
-This local lookup adds no Arcanum/Tracker reads. Sources, Schedule, review/manual
-PR creation, legacy imports and reused canonical PRs are excluded. There is no
-backfill or later matching when a Task appears or changes its ticket. Manual
-unlink and reassignment survive rediscovery and restart. The source_task_id,
-parent Task version/column/chat, and launch policy stay unchanged.
-
-The existing naming path sees this parent before the new feedback chat's first
-turn. Naming errors retain the relationship and permit naming retry without
-another chat or turn. Existing names keep their existing protection.
+New feedback cards save the naming inputs from the leading Tracker key and
+the unique local Task title, including matches in Done. With no unique match,
+the original PR title supplies the title without repeating the key. The
+source-acceptance transaction saves the inputs without a parent link. A
+requested initial launch can name the chat before its first turn. An existing
+name keeps the explicit Apply template action. Pending legacy candidates are
+migrated from stored data and retries never create another chat or turn.
 
 ## Personal PR lists on the board
 
@@ -560,13 +535,18 @@ Assigned includes published open PRs awaiting that login. Either list may
 display PRs without a local card. All chips together retain the previous All
 scope, with remaining local cards below.
 
-For an ordinary Task without a saved PR relationship, the board matches the
-Tracker ticket key against `issues` in the personal PR snapshot. This is a
-display rule that applies to changes in either input. The w/o PRs chip checks
-both lists before filtering. Explicit links keep priority. Grouping uses the
-existing column and commands and does not create tasks or launches. Open inline
-forms retain their position during moves between visible parts of the board,
-then use the current grouping when the form closes.
+Grouping uses the explicit PR ID. The Tracker ticket can be searched but
+does not determine membership. The local projection supplements the open
+lists with linked PRs while at least one active card references them.
+An exact, cache-backed `pr get` discovers lifecycle after a PR leaves the
+open lists. Each ID has a ten-minute budget. Board-only starts have a
+shared thirty-second budget. A confirmed Merged is persisted before the
+poller can act and does not need further status polling.
+
+A merged lane offers a versioned, atomic Move all to Done. The server
+rechecks local membership and estimates no membership from visible UI rows.
+When the last active card moves, the lane leaves the board and its cards
+are accessible in the explicitly opened Done archive.
 
 The loopback board reads `GET /v1/personal-prs` alongside compact cards. Existing
 SSE invalidation, focus and reconnect reconciliation read the local snapshot.
@@ -578,6 +558,6 @@ cache is scoped to the configured login and excluded from diagnostic listings.
 The existing explicit Done read and search-only budgets remain in effect.
 
 The browser saves the selected chips and collapsed lanes in localStorage.
-Each collapsed PR has an independent entry. When both personal feeds are
-current, the browser removes entries absent from their unfiltered union.
+Each collapsed PR has an independent entry. The browser uses the unfiltered union of both feeds and the linked set.
+A confirmed Merged with no active cards permits cleanup while a feed is stale.
 This uses the existing local snapshot and adds no Arcanum reads.

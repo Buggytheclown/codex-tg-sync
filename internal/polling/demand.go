@@ -10,15 +10,12 @@ import (
 	"time"
 )
 
-func (c *Checker) Prepare(ctx context.Context, tasks []model.Task, footers map[int64]string) error {
+func (c *Checker) Prepare(ctx context.Context, tasks []model.Task) error {
 	reader, ok := c.pr.(*arcanumreview.SharedReader)
 	if !ok {
 		return nil
 	}
 	d := arcanumreview.Demand{PRs: map[int64]arcanumreview.PRNeed{}}
-	for id, author := range footers {
-		d.PRs[id] = arcanumreview.PRNeed{Author: author}
-	}
 	add := func(id int64, author string, comments, checks bool) {
 		n := d.PRs[id]
 		if author != "" {

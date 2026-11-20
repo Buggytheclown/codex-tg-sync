@@ -26,7 +26,7 @@ import (
 // BoardBackend keeps HTTP mutations behind the daemon's launch gate.
 // It intentionally has no browser Start or approval operation.
 type BoardBackend interface {
-	SetTaskParent(context.Context, string, model.SetTaskParentInput) (*model.TaskCardDTO, error)
+	SetTaskPRLink(context.Context, string, model.SetTaskPRLinkInput) (*model.TaskCardDTO, error)
 	ListTasks(context.Context) ([]model.Task, error)
 	ListTaskCards(context.Context) ([]model.TaskCardDTO, error)
 	ReorderTask(context.Context, string, model.MoveTaskInput) (*model.TaskCardDTO, error)
@@ -44,7 +44,7 @@ type BoardBackend interface {
 
 type Options struct {
 	Board         BoardBackend
-	PersonalPRs   func(context.Context) (arcanumreview.PersonalBoard, error)
+	PersonalPRs   func(context.Context, ...string) (arcanumreview.PersonalBoard, error)
 	ListenAddress string
 	StaticDir     string
 	DevOrigin     string
@@ -57,29 +57,42 @@ func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 		registerBoardChat(mux, b)
 		if opts.PersonalPRs != nil {
 			mux.HandleFunc("GET /v1/personal-prs", func(w http.ResponseWriter, r *http.Request) {
-				value, err := opts.PersonalPRs(r.Context())
+				value, err := opts.PersonalPRs(r.Context(), strings.Split(r.URL.Query().Get("collapsed"), ",")...)
 				boardResult(w, 200, value, err)
 			})
 		}
-		mux.HandleFunc("/v1/task-links", func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodGet {
+		mux.HandleFunc("/v1/personal-prs/{id}/move-to-done", func(w http.ResponseWriter, r *http.Request) {
+			id := r.PathValue("id")
+			switch r.Method {
+			case http.MethodGet:
+				backend, ok := b.(interface {
+					PreviewPRDone(context.Context, string) ([]model.PRDoneCard, error)
+				})
+				if !ok {
+					writeError(w, 404, "not found")
+					return
+				}
+				preview, err := backend.PreviewPRDone(r.Context(), id)
+				boardResult(w, 200, preview, err)
+			case http.MethodPost:
+				backend, ok := b.(interface {
+					MovePRDone(context.Context, string, []model.TaskVersion) ([]model.TaskCardDTO, error)
+				})
+				if !ok {
+					writeError(w, 404, "not found")
+					return
+				}
+				var input struct {
+					Cards []model.TaskVersion `json:"cards"`
+				}
+				if !decodeCommand(w, r, &input) {
+					return
+				}
+				moved, err := backend.MovePRDone(r.Context(), id, input.Cards)
+				boardResult(w, 200, moved, err)
+			default:
 				writeError(w, 405, "method not allowed")
-				return
 			}
-			links, ok := b.(interface {
-				TaskLinks(context.Context, string, string) ([]model.TaskReference, error)
-			})
-			if !ok {
-				writeError(w, 404, "not found")
-				return
-			}
-			id, kind := r.URL.Query().Get("task_id"), r.URL.Query().Get("kind")
-			if (id == "") == (kind == "") {
-				writeError(w, 400, "provide task_id or kind")
-				return
-			}
-			result, err := links.TaskLinks(r.Context(), id, kind)
-			boardResult(w, 200, result, err)
 		})
 		mux.HandleFunc("/v1/task-cards", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet {
@@ -178,16 +191,23 @@ func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 				return
 			}
 			switch parts[1] {
-			case "parent":
+			case "pr-link":
 				if r.Method != http.MethodPost {
 					writeError(w, 405, "method not allowed")
 					return
 				}
-				var input model.SetTaskParentInput
+				var input struct {
+					ExpectedVersion int64   `json:"expected_version"`
+					PR              *string `json:"pr"`
+				}
 				if !decodeCommand(w, r, &input) {
 					return
 				}
-				value, err := b.SetTaskParent(r.Context(), id, input)
+				if input.PR == nil {
+					writeError(w, 400, "pr is required; use an empty string to clear it")
+					return
+				}
+				value, err := b.SetTaskPRLink(r.Context(), id, model.SetTaskPRLinkInput{ExpectedVersion: input.ExpectedVersion, PR: *input.PR})
 				boardResult(w, 200, value, err)
 			case "ticket":
 				if r.Method != http.MethodPost {
@@ -435,7 +455,7 @@ func boardStatic(directory string) http.Handler {
 // no notification cursor or duplicate database projection is introduced.
 type boardHub struct {
 	backend     BoardBackend
-	personalPRs func(context.Context) (arcanumreview.PersonalBoard, error)
+	personalPRs func(context.Context, ...string) (arcanumreview.PersonalBoard, error)
 	interval    time.Duration
 	mu          sync.Mutex
 	clients     map[chan string]struct{}

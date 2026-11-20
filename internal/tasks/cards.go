@@ -30,8 +30,8 @@ func (s *Service) SetTaskTicket(ctx context.Context, id string, in model.SetTask
 	return s.store.GetTaskCard(ctx, id)
 }
 
-func (s *Service) SetTaskParent(ctx context.Context, id string, in model.SetTaskParentInput) (*model.TaskCardDTO, error) {
-	if err := s.store.SetTaskParent(ctx, id, in); err != nil {
+func (s *Service) SetTaskPRLink(ctx context.Context, id string, in model.SetTaskPRLinkInput) (*model.TaskCardDTO, error) {
+	if err := s.store.SetTaskPRLink(ctx, id, in); err != nil {
 		return nil, err
 	}
 	return s.store.GetTaskCard(ctx, id)
@@ -41,6 +41,6 @@ func (s *Service) ListDoneTaskCards(ctx context.Context) ([]model.TaskCardDTO, e
 	return s.store.ListDoneTaskCards(ctx)
 }
 
-func (s *Service) TaskLinks(ctx context.Context, id, kind string) ([]model.TaskReference, error) {
-	return s.store.TaskLinks(ctx, id, kind)
+func (s *Service) PreviewPRDone(ctx context.Context, id string) ([]model.PRDoneCard, error) {
+	return s.store.PreviewPRDone(ctx, id)
 }

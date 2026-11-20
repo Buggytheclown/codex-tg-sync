@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, MouseEvent } from "react";
-import type { Task, TaskCard } from "./model";
-import { arcanumReviewLink } from "./model";
+import type { TaskCard } from "./model";
+import { arcanumReviewLink, effectivePRID } from "./model";
 import { Field } from "./forms";
 import { EditIcon, ServiceIcon } from "./ServiceIcons";
 
-type PRTask = Pick<TaskCard, "id" | "version" | "source_url" | "card_type">;
-type SavePR = (url: string, version: number) => Promise<Task>;
+type PRTask = Pick<TaskCard, "id" | "version" | "source_url" | "card_type" | "arcanum_pr_id" | "linked_pr_id">;
+type SavePR = (url: string, version: number) => Promise<PRTask>;
+
+function prURL(task: PRTask) {
+  const id = effectivePRID(task);
+  return id ? `https://a.yandex-team.ru/review/${id}` : "";
+}
 
 function normalizePR(value: string): string | undefined {
   const text = value.trim();
@@ -19,7 +24,7 @@ function normalizePR(value: string): string | undefined {
 
 export function PRControl({ task, busy, onSave }: { task: PRTask; busy: boolean; onSave?: SavePR }) {
   const [editing, setEditing] = useState(false);
-  const pr = arcanumReviewLink(task.source_url);
+  const pr = arcanumReviewLink(prURL(task));
   // Open before the form's autofocus blurs Overview. Its save feedback may
   // move this button between pointer down and click if focus moves earlier.
   const preserveFocus = (e: MouseEvent<HTMLButtonElement>) => { if (e.button === 0) e.preventDefault(); };
@@ -29,7 +34,7 @@ export function PRControl({ task, busy, onSave }: { task: PRTask; busy: boolean;
         <a className="card-footer-link source-pr-link" aria-label={`Arcanum PR #${pr.id}`} href={pr.href} title={`Arcanum PR #${pr.id}`} target="_blank" rel="noreferrer" draggable={false}>
           <ServiceIcon service="arcanum" className="ticket-brand" /><span>#{pr.id}</span>
         </a>
-        <button className="card-footer-link ticket-edit" type="button" aria-label="Edit PR" title="Edit PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><EditIcon /></button>
+        {onSave && <button className="card-footer-link ticket-edit" type="button" aria-label="Edit PR" title="Edit PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><EditIcon /></button>}
       </> : <button className="card-footer-link connection-empty" type="button" title="Add PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><ServiceIcon service="arcanum" className="connection-empty-icon" />Add PR</button>}
     </div>
     {editing && onSave && <PRForm task={task} busy={busy} onSave={onSave} onClose={() => setEditing(false)} />}
@@ -38,24 +43,24 @@ export function PRControl({ task, busy, onSave }: { task: PRTask; busy: boolean;
 
 function PRForm({ task, busy, onSave, onClose }: { task: PRTask; busy: boolean; onSave: SavePR; onClose: () => void }) {
   const [baseline, setBaseline] = useState(task);
-  const [value, setValue] = useState(task.source_url);
+  const [value, setValue] = useState(prURL(task));
   const draft = useRef(value);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (task.version > baseline.version && task.source_url === baseline.source_url) setBaseline(task);
+    if (task.version > baseline.version && prURL(task) === prURL(baseline)) setBaseline(task);
   }, [task, baseline]);
-  const stale = baseline.version !== task.version || baseline.source_url !== task.source_url;
+  const stale = baseline.version !== task.version || prURL(baseline) !== prURL(task);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     if (stale) { setError("The PR changed. Reload latest PR before saving; your draft is preserved."); return; }
     const submitted = normalizePR(value);
-    if (submitted === undefined) { setError("Enter a positive PR ID or an Arcanum review URL without credentials."); return; }
+    if (submitted === undefined || task.card_type === "pr" && !submitted) { setError("Enter a positive PR ID or an Arcanum review URL without credentials."); return; }
     setError("");
     try {
       const saved = await onSave(submitted, baseline.version);
-      if (saved.source_url !== submitted) {
-        setBaseline({ ...baseline, source_url: submitted, version: baseline.version + 1 });
+      if (prURL(saved) !== submitted) {
+        setBaseline(saved);
         setError("The PR changed after saving. Reload latest PR before saving again.");
         return;
       }
@@ -67,7 +72,7 @@ function PRForm({ task, busy, onSave, onClose }: { task: PRTask; busy: boolean; 
     <Field label="PR ID or URL" hint={task.card_type === "pr" ? "PR ID or Arcanum review link." : "PR ID or Arcanum review link. Clear to remove the link."}>
       <input type="text" autoFocus value={value} onChange={e => { draft.current = e.target.value; setValue(e.target.value); }} />
     </Field>
-    {stale && <button type="button" disabled={busy} onClick={() => { setBaseline(task); setValue(task.source_url); draft.current = task.source_url; setError(""); }}>Reload latest PR</button>}
+    {stale && <button type="button" disabled={busy} onClick={() => { setBaseline(task); setValue(prURL(task)); draft.current = prURL(task); setError(""); }}>Reload latest PR</button>}
     {error && <p role="alert" className="error-note">{error}</p>}
     <div className="form-actions">
       <button disabled={busy}>Save PR</button>

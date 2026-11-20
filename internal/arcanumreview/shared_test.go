@@ -237,7 +237,7 @@ func TestOlderStartedMergedWinsAndCannotBeUndoneByDiscoveryReplay(t *testing.T) 
 	r.put(ctx, PRObservation{Snapshot: PRSnapshot{ID: 1, Status: "merged"}, StartedAt: now.Add(-time.Second), FinishedAt: now})
 	r.searches["discovery"] = searchObservation{at: now, result: SearchResult{Items: []SearchItem{{ID: 1, Snapshot: open}}}}
 	_ = r.SetDemand(ctx, d)
-	if !r.terminal[1] || r.facts[1].Snapshot.Status != "merged" || r.pendingGood[1].Snapshot.Status != "merged" {
+	if r.terminal[1] || r.pendingGood[1].Snapshot.Status != "merged" {
 		t.Fatal("terminal overwritten by time fence or replay")
 	}
 }
@@ -269,7 +269,7 @@ func TestPendingTerminalSurvivesDemandRemovalAndReopenBeforePublish(t *testing.T
 	_ = r.SetDemand(ctx, Demand{})
 	_ = r.SetDemand(ctx, d)
 	_ = r.SearchOnce(ctx)
-	if !r.terminal[1] || len(command.calls) != 0 {
+	if r.terminal[1] || !r.pendingMergeLocked(1) || len(command.calls) != 0 {
 		t.Fatal("pending terminal was lost across a temporary scope removal")
 	}
 }
@@ -358,6 +358,9 @@ func TestMissingRowInNextDiscoveryUsesAuthorSearchToConfirmMerged(t *testing.T) 
 	}
 	now = now.Add(31 * time.Second)
 	if err := r.SearchOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PublishOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(command.calls) != 3 || !r.terminal[1] {

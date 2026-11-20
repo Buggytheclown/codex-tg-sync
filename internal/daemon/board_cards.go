@@ -18,8 +18,8 @@ func (s *Service) SetTaskTicket(ctx context.Context, id string, in model.SetTask
 	return s.taskBoard.SetTaskTicket(ctx, id, in)
 }
 
-func (s *Service) SetTaskParent(ctx context.Context, id string, in model.SetTaskParentInput) (*model.TaskCardDTO, error) {
-	return s.taskBoard.SetTaskParent(ctx, id, in)
+func (s *Service) SetTaskPRLink(ctx context.Context, id string, in model.SetTaskPRLinkInput) (*model.TaskCardDTO, error) {
+	return s.taskBoard.SetTaskPRLink(ctx, id, in)
 }
 
 func (s *Service) ListDoneTaskCards(ctx context.Context) ([]model.TaskCardDTO, error) {
@@ -28,9 +28,6 @@ func (s *Service) ListDoneTaskCards(ctx context.Context) ([]model.TaskCardDTO, e
 
 func (s *Service) ListPollingTasks(ctx context.Context) ([]model.Task, error) {
 	return s.store.ListPollingTasks(ctx)
-}
-func (s *Service) ListPRFooterDemand(ctx context.Context) (map[int64]string, error) {
-	return s.store.ListPRFooterDemand(ctx)
 }
 func (s *Service) GetState(ctx context.Context, key string) (string, error) {
 	return s.store.GetState(ctx, key)
@@ -45,9 +42,37 @@ func (s *Service) PublishPRObservation(ctx context.Context, id int64, lifecycle,
 	return s.store.PublishPRObservation(ctx, id, lifecycle, common, started, finished, success)
 }
 
-func (s *Service) TaskLinks(ctx context.Context, id, kind string) ([]model.TaskReference, error) {
-	return s.store.TaskLinks(ctx, id, kind)
+func (s *Service) BoardPRs(ctx context.Context, ids []string, outgoing, assigned string) (map[string]model.BoardPRInfo, error) {
+	return s.store.BoardPRs(ctx, ids, outgoing, assigned)
 }
+
+func (s *Service) SaveBoardPRMembership(ctx context.Context, key string, ids []string) error {
+	return s.store.SaveBoardPRMembership(ctx, key, ids)
+}
+
+func (s *Service) PublishBoardPR(ctx context.Context, info model.BoardPRInfo) error {
+	return s.store.PublishBoardPR(ctx, info)
+}
+
+func (s *Service) RecordBoardPRFailure(ctx context.Context, id string, at time.Time) error {
+	return s.store.RecordBoardPRFailure(ctx, id, at)
+}
+
+func (s *Service) PreviewPRDone(ctx context.Context, id string) ([]model.PRDoneCard, error) {
+	return s.taskBoard.PreviewPRDone(ctx, id)
+}
+
+func (s *Service) MovePRDone(ctx context.Context, id string, cards []model.TaskVersion) ([]model.TaskCardDTO, error) {
+	s.taskLaunchMu.Lock()
+	defer s.taskLaunchMu.Unlock()
+	moved, err := s.store.MovePRDone(ctx, id, cards)
+	if err == nil {
+		s.wakeExternalLaunchRenderer()
+		s.wakeSyncReconcile()
+	}
+	return moved, err
+}
+
 func (s *Service) ListRegisteredTaskPollers(ctx context.Context) ([]string, error) {
 	return s.store.ListRegisteredTaskPollers(ctx)
 }

@@ -88,13 +88,9 @@ func TestUnexpectedChatDirectoryNeverBecomesReadyOnRetry(t *testing.T) {
 	}
 }
 
-func TestFixNameWaitsForParentAndPreservesExistingName(t *testing.T) {
+func TestFixNameWaitsForCandidateAndPreservesExistingName(t *testing.T) {
 	s := newTestService(t)
 	ctx := context.Background()
-	parent, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Project title", TicketURL: "TASK-42"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	pr, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "PR", CardType: model.CardPR, SourceURL: "https://a.yandex-team.ru/review/42"})
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +104,7 @@ func TestFixNameWaitsForParentAndPreservesExistingName(t *testing.T) {
 	if err != nil || r.Name != "" {
 		t.Fatalf("%+v %v", r, err)
 	}
-	if err = s.store.SetTaskParent(ctx, pr.ID, model.SetTaskParentInput{ExpectedVersion: pr.Version, ParentTaskID: parent.ID}); err != nil {
+	if err = s.store.SetState(ctx, "board.fix.candidate."+pr.ID, `{"ticket":"TASK-42","title":"Project title"}`); err != nil {
 		t.Fatal(err)
 	}
 	r, err = s.FixChatName(ctx, pr.ID, false)

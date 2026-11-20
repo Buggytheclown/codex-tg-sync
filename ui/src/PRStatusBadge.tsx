@@ -1,7 +1,7 @@
-import type { TaskCard } from "./model";
+import { effectivePRID, type TaskCard } from "./model";
 
 export function PRStatusBadge({ task }: { task: TaskCard }) {
-  if (task.card_type !== "pr") return null;
+  if (!effectivePRID(task)) return null;
   return <ArcStatusBadge status={task.pr_status} />;
 }
 

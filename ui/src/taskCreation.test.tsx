@@ -101,7 +101,7 @@ it("opens a recovered chat with a plain URL", async () => {
     ),
   ).toBe("codex://threads/chat");
 });
-it("refreshes a naming proposal when the parent ticket is added", async () => {
+it("refreshes a naming proposal on a new PR card version", async () => {
   const fetcher = vi
     .fn()
     .mockResolvedValueOnce({ ok: true, json: async () => ({}) })
@@ -114,11 +114,10 @@ it("refreshes a naming proposal when the parent ticket is added", async () => {
     ...task,
     card_type: "pr" as const,
     thread_id: "chat",
-    parent_task_id: "parent",
   };
-  const view = render(<FixChatName task={pr} parentVersion={1} />);
+  const view = render(<FixChatName task={pr} />);
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  view.rerender(<FixChatName task={pr} parentVersion={2} />);
+  view.rerender(<FixChatName task={{ ...pr, version: pr.version + 1 }} />);
   expect(
     await screen.findByRole("button", { name: "Apply template" }),
   ).toBeTruthy();

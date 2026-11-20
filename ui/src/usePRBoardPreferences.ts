@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { allPRBoardFilters, type PersonalBoard, type PRBoardFilter } from "./PersonalPRBoard";
 
 const filtersKey = "codex-tg.pr-filters";
@@ -32,9 +32,15 @@ function readCollapsedPRs() {
   return collapsed;
 }
 
+export function personalPRSnapshotPath() {
+  const ids = [...readCollapsedPRs()].slice(0, 128);
+  return ids.length ? `/v1/personal-prs?collapsed=${ids.join(",")}` : "/v1/personal-prs";
+}
+
 export function usePRBoardPreferences(board: PersonalBoard) {
   const [filters, setFilters] = useState(readFilters);
   const [collapsed, setCollapsed] = useState(readCollapsedPRs);
+  const terminal = useRef(new Set<string>());
 
   function toggleFilter(filter: PRBoardFilter) {
     const next = filters.includes(filter) ? filters.filter(value => value !== filter) : [...filters, filter];
@@ -62,13 +68,17 @@ export function usePRBoardPreferences(board: PersonalBoard) {
 
   useEffect(() => {
     const { outgoing, assigned } = board;
-    if (outgoing.status !== "current" || assigned.status !== "current") return;
     if (!Array.isArray(outgoing.items) || !Array.isArray(assigned.items)) return;
-    const openPRs = new Set([...outgoing.items, ...assigned.items].map(pr => pr.id));
+    const linked = board.linked || [];
+    const retained = new Set([...outgoing.items, ...assigned.items, ...linked].map(pr => pr.id));
+    for (const pr of linked) if (pr.lifecycle === "merged") terminal.current.add(pr.id);
+    for (const id of board.hidden_merged_ids || []) terminal.current.add(id);
+    const complete = outgoing.status === "current" && assigned.status === "current";
+    const keep = (id: string) => retained.has(id) || !complete && !terminal.current.has(id);
 
     // Read the current keys so removals include preferences saved in other tabs.
     for (const id of readCollapsedPRs()) {
-      if (openPRs.has(id)) continue;
+      if (keep(id)) continue;
       try {
         window.localStorage.removeItem(collapsedPrefix + id);
       } catch {
@@ -76,7 +86,7 @@ export function usePRBoardPreferences(board: PersonalBoard) {
       }
     }
     setCollapsed(current => {
-      const kept = [...current].filter(id => openPRs.has(id));
+      const kept = [...current].filter(keep);
       return kept.length === current.size ? current : new Set(kept);
     });
   }, [board]);

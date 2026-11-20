@@ -66,36 +66,22 @@ func TestOlderStartedTerminalOverridesNewerOpenAndPreciseTimesFenceOrdinaryRows(
 	}
 }
 
-func TestActiveParentKeepsCompactArchivedPRReferenceWithoutFooterDemand(t *testing.T) {
+func TestArchivedPRRetainsCachedStatusWithoutBoardDemand(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	parent, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Development", Column: model.TaskTODO})
-	if err != nil {
-		t.Fatal(err)
-	}
 	pr, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Archived PR", CardType: model.CardPR, SourceURL: "42", Column: model.TaskDone})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetTaskParent(ctx, pr.ID, model.SetTaskParentInput{ExpectedVersion: pr.Version, ParentTaskID: parent.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RecordPRMetadata(ctx, "42", "merged", "merged", true, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	cards, err := s.ListTaskCards(ctx)
-	if err != nil || len(cards) != 1 || len(cards[0].RelatedCards) != 1 || cards[0].RelatedCards[0].ID != pr.ID {
-		t.Fatalf("linked archive reference: %+v %v", cards, err)
+	archived, err := s.ListDoneTaskCards(ctx)
+	if err != nil || len(archived) != 1 || archived[0].ID != pr.ID || archived[0].PRStatus == nil || archived[0].PRStatus.Label != "Merged" {
+		t.Fatalf("archive: %+v %v", archived, err)
 	}
-	if status := cards[0].RelatedCards[0].PRStatus; status == nil || status.Label != "Merged" || status.Stale {
-		t.Fatalf("archived reference lost cached merged status: %+v", status)
-	}
-	demand, err := s.ListPRFooterDemand(ctx)
+	demand, err := s.BoardPRs(ctx, nil, "", "")
 	if err != nil || len(demand) != 0 {
-		t.Fatalf("archived relation created Arc demand: %+v %v", demand, err)
-	}
-	links, err := s.TaskLinks(ctx, parent.ID, "")
-	if err != nil || len(links) != 1 || links[0].ID != pr.ID {
-		t.Fatalf("explicit links: %+v %v", links, err)
+		t.Fatalf("archive demand: %+v %v", demand, err)
 	}
 }
