@@ -656,6 +656,7 @@ body.board-dragging .board .card-with-link { transform: none; transition: border
 .arc-status-info { color: var(--blue-hover); background: var(--blue-soft); }
 .arc-status-success { color: var(--positive); background: var(--positive-soft); }
 .arc-status-warning { color: #fdd72a; background: #fdd72a33; }
+.arc-status-danger { color: var(--danger); background: var(--danger-soft); }
 .arc-status-draft { color: #a0b3c3; background: #60809c59; }
 .arc-status-stale { font-size: 12px; opacity: .75; }
 .linked-pr-list { border-top: 1px solid #ffffff0b; padding: 4px 8px 4px 28px; }

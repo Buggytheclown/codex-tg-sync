@@ -9,7 +9,7 @@ func PRStatusLabel(lifecycle, common string) string {
 		"draft": "Draft", "discarded": "Discarded", "merged": "Merged",
 		"waiting_for_review": "Waiting for review", "waiting_for_changes": "Waiting for changes",
 		"waiting_for_checks": "Waiting for checks", "review_completed": "Review completed",
-		"ready_to_merge": "Ready to merge",
+		"ready_to_merge": "Ready to merge", "conflicts": "Conflicts",
 	}
 	if label := labels[common]; label != "" {
 		return label

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { App, TaskCard } from "./App";
 import { TaskRelations } from "./TaskRelations";
 import { PRControl } from "./PRControl";
-import { personalBoardLayout, type PersonalBoard } from "./PersonalPRBoard";
+import { personalBoardLayout, PRLaneHeader, type PersonalBoard } from "./PersonalPRBoard";
 import { compactTask, emptyConfig, type Task } from "./model";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -39,6 +39,22 @@ it("shows Arc status next to the full PR footer link without Tracker", () => {
   expect(within(footer as HTMLElement).getByText("Waiting for changes")).toBeTruthy();
   expect(within(footer as HTMLElement).getByRole("link", { name: "Arcanum PR #42" })).toBeTruthy();
   expect(screen.getByLabelText("Arc status is stale")).toBeTruthy();
+});
+
+it("renders conflicts as a red status in both PR headers and card footers", () => {
+  const status = {
+    label: "Unknown · conflicts", lifecycle: "open", common_status: "conflicts",
+    stale: false, unavailable: false, last_attempt_at: "", last_success_at: "",
+  };
+  const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", pr_status: status }));
+  render(<>
+    <PRLaneHeader pr={{ id: "42", summary: "PR with conflicts", updated_at: "2026-01-01T12:00:00Z", ...status }} collapsedOnly />
+    <TaskCard task={pr} selected={false} onSelect={vi.fn()} />
+  </>);
+  const badges = screen.getAllByText("Conflicts", { exact: true });
+  expect(badges).toHaveLength(2);
+  expect(badges.every(badge => badge.classList.contains("arc-status-danger"))).toBe(true);
+  expect(screen.queryByText("Unknown · conflicts")).toBeNull();
 });
 
 it("keeps PR rows visible under a searched Task and navigates between the two chats", async () => {
