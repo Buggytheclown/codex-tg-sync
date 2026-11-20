@@ -639,6 +639,11 @@ persistent list and cooldown after restart, partial page retention, independent
 query failure, confirmation of absence, local diagnostic filtering and passive
 PR SSE invalidation. Existing tests cover ordinary card moves and explicit Done.
 
+`ui/src/prBoardPreferences.test.tsx` covers restored filters and collapsed
+lanes, an empty selection, storage errors, and cleanup using two current feeds
+before chip or search filtering. A preference deleted by another tab stays
+deleted when unrelated settings are changed.
+
 ## Tracker task and empty chat
 
 Tracker tests cover strict keys/URLs, matching response identity and tool errors.

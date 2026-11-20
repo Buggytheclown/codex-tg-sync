@@ -155,10 +155,16 @@ export function personalBoardLayout(
   };
 }
 
-export function PRLaneHeader({ pr, collapsedOnly = false }: { pr: PersonalPR; collapsedOnly?: boolean }) {
+export function PRLaneHeader({ pr, collapsedOnly = false, onToggleLane }: {
+  pr: PersonalPR; collapsedOnly?: boolean; onToggleLane?: () => void;
+}) {
   const url = arcanumReviewLink(pr.url || "")?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const Header = collapsedOnly ? "div" : "summary";
-  return <Header className="pr-lane-heading">
+  return <Header className="pr-lane-heading" onClick={onToggleLane && (event => {
+    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest("a"))) return;
+    event.preventDefault();
+    onToggleLane();
+  })}>
     <span className={collapsedOnly ? "" : "pr-lane-chevron"} aria-hidden="true" />
     <a className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</a>
     <strong className="pr-lane-title">{pr.summary}</strong>

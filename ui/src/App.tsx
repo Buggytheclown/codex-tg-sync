@@ -39,8 +39,9 @@ import { ChipSelect } from "./ChipSelect";
 import { CardPollers } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { TaskRelations } from "./TaskRelations";
-import { allPRBoardFilters, loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, PRBoardFilters, PRLaneHeader } from "./PersonalPRBoard";
-import type { PersonalBoard, PRBoardFilter } from "./PersonalPRBoard";
+import { loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, PRBoardFilters, PRLaneHeader } from "./PersonalPRBoard";
+import type { PersonalBoard } from "./PersonalPRBoard";
+import { usePRBoardPreferences } from "./usePRBoardPreferences";
 const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", review: "◇", polling: "◷", done: "✓" };
 const columnOptions = columns.map(value => ({ value, label: labels[value], icon: columnIcons[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
@@ -348,7 +349,6 @@ export function App() {
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [info, setInfo] = useState("");
-  const [prFilters, setPRFilters] = useState<readonly PRBoardFilter[]>(allPRBoardFilters);
   const [editingLanes, setEditingLanes] = useState(new Map<string, string | undefined>());
   const onInlineEditing = useCallback((id: string, lane: string | undefined, open: boolean) => {
     setEditingLanes(previous => {
@@ -359,6 +359,7 @@ export function App() {
     });
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
+  const { filters: prFilters, collapsed: collapsedPRs, toggleFilter, toggleLane } = usePRBoardPreferences(personalPRs);
   const [showDone, setShowDone] = useState(() => {
     try {
       return window.localStorage.getItem("codex-tg.show-done") === "true";
@@ -1060,8 +1061,7 @@ export function App() {
             </h1>
           </div>
           <div className="board-tools">
-            <PRBoardFilters enabled={prFilters} disabled={!!drag} onToggle={filter =>
-              setPRFilters(current => current.includes(filter) ? current.filter(value => value !== filter) : [...current, filter])} />
+            <PRBoardFilters enabled={prFilters} disabled={!!drag} onToggle={toggleFilter} />
             <label className="search">
               <span aria-hidden="true">⌕</span>
               <input
@@ -1118,8 +1118,8 @@ export function App() {
         <PersonalPRStatus board={personalPRs} filters={prFilters} />
         {layout.lanes.map(({ pr, cards, references }) => {
           const hasCards = cards.length > 0 || references.length > 0;
-          return hasCards ? <details className="pr-lane" key={pr.id} open>
-            <PRLaneHeader pr={pr} />
+          return hasCards ? <details className="pr-lane" key={pr.id} open={!collapsedPRs.has(pr.id)}>
+            <PRLaneHeader pr={pr} onToggleLane={() => toggleLane(pr.id)} />
             {references.length > 0 && <div className="pr-lane-references">
               {references.map(card => <button type="button" className="text-button" key={card.id} onClick={() => select(card)}>{card.title}</button>)}
             </div>}

@@ -566,3 +566,8 @@ survive restart, and one failed search cannot replace another list. Absence on
 multiple offset pages requires confirmation in a subsequent complete read. The
 cache is scoped to the configured login and excluded from diagnostic listings.
 The existing explicit Done read and search-only budgets remain in effect.
+
+The browser saves the selected chips and collapsed lanes in localStorage.
+Each collapsed PR has an independent entry. When both personal feeds are
+current, the browser removes entries absent from their unfiltered union.
+This uses the existing local snapshot and adds no Arcanum reads.
