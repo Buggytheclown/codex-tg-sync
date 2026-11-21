@@ -8,8 +8,10 @@ type Callbacks = {
   drop: (position: DropPosition | null) => void;
 };
 type Gesture = { id: string; pointer: number; x: number; y: number; dx: number; dy: number; element: HTMLElement; started: boolean };
-type Layout = { element: HTMLElement; rect: DOMRect; scrollX: number; scrollY: number; animation?: Animation };
+type Layout = { element: HTMLElement; area: HTMLElement | null; x: number; y: number; animation?: Animation };
 const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const liveCards = ".board [data-task-id]:not([inert] *)";
+const landingDuration = 280;
 
 // Owns only the visual gesture. App retains ordering, validation and persistence.
 export class BoardMotion {
@@ -17,7 +19,7 @@ export class BoardMotion {
   private gesture: Gesture | null = null;
   private ghost: HTMLElement | null = null;
   private target: DropPosition | null = null;
-  private landing: { id: string; done: boolean; destination?: DOMRect; animation?: Animation } | null = null;
+  private landing: { id: string; done: boolean; startedAt: number; destination?: DOMRect; animation?: Animation } | null = null;
   private layouts = new Map<string, Layout>();
   private viewportWidth = 0;
   private frame = 0;
@@ -143,11 +145,17 @@ export class BoardMotion {
     this.target = null;
     if (!gesture.started) return;
     this.suppressed = { id: gesture.id, until: performance.now() + 600 };
-    this.landing = { id: gesture.id, done: target?.column === "done" };
+    this.landing = { id: gesture.id, done: target?.column === "done", startedAt: performance.now() };
     this.callbacks.drop(target);
     // React commits the optimistic destination before measuring the landing.
-    this.frame = requestAnimationFrame(() => this.land());
+    if (this.landing) this.frame = requestAnimationFrame(this.followLanding);
   }
+
+  private followLanding = () => {
+    // Lane transitions move the destination between React commits.
+    this.land();
+    if (this.landing) this.frame = requestAnimationFrame(this.followLanding);
+  };
 
   suppressClick(event: MouseEvent) {
     const id = (event.target as Element).closest<HTMLElement>("[data-task-id]")?.dataset.taskId;
@@ -174,18 +182,26 @@ export class BoardMotion {
       this.layouts.clear();
       this.viewportWidth = window.innerWidth;
     }
-    // A scroll changes viewport coordinates without moving a card in the list.
+    // Cards reorder within their column group. Using its origin also cancels
+    // scroll and whole-lane motion, including frames between React renders.
     const board = document.querySelector<HTMLElement>(".board");
     const scrollX = window.scrollX + (board?.scrollLeft || 0);
     const scrollY = window.scrollY + (board?.scrollTop || 0);
+    const origins = new Map<HTMLElement, DOMRect>();
     const seen = new Set<string>();
-    for (const button of document.querySelectorAll<HTMLElement>(".board [data-task-id]")) {
+    for (const button of document.querySelectorAll<HTMLElement>(liveCards)) {
       const id = button.dataset.taskId!;
       const element = button.closest<HTMLElement>(".card-with-link")!;
+      const area = element.closest<HTMLElement>(".board-columns");
+      let origin = area ? origins.get(area) : undefined;
+      if (area && !origin) {
+        origin = area.getBoundingClientRect();
+        origins.set(area, origin);
+      }
       seen.add(id);
       const previous = this.layouts.get(id);
-      let oldX = previous && previous.rect.left + previous.scrollX - scrollX;
-      let oldY = previous && previous.rect.top + previous.scrollY - scrollY;
+      let oldX = previous?.x;
+      let oldY = previous?.y;
       if (previous?.animation) {
         if (previous.element.isConnected) {
           const transform = new DOMMatrix(getComputedStyle(previous.element).transform);
@@ -195,13 +211,15 @@ export class BoardMotion {
         previous.animation.cancel();
       }
       const rect = this.layoutRect(element);
-      const record: Layout = { element, rect, scrollX, scrollY };
+      const x = rect.left - (origin?.left ?? -scrollX);
+      const y = rect.top - (origin?.top ?? -scrollY);
+      const record: Layout = { element, area, x, y };
       this.layouts.set(id, record);
       if (id === this.gesture?.id || id === this.landing?.id) continue;
-      if (oldX !== undefined && oldY !== undefined && !reduced() && element.animate &&
-          (Math.abs(oldX - rect.left) > 1 || Math.abs(oldY - rect.top) > 1)) {
+      if (previous?.area === area && oldX !== undefined && oldY !== undefined && !reduced() && element.animate &&
+          (Math.abs(oldX - x) > 1 || Math.abs(oldY - y) > 1)) {
         record.animation = element.animate([
-          { transform: `translate(${oldX - rect.left}px, ${oldY - rect.top}px)` },
+          { transform: `translate(${oldX - x}px, ${oldY - y}px)` },
           { transform: "translate(0, 0)" },
         ], { duration: 190, easing: "cubic-bezier(.2,.8,.2,1)" });
         record.animation.onfinish = () => { record.animation = undefined; };
@@ -214,7 +232,7 @@ export class BoardMotion {
   private land() {
     const landing = this.landing, ghost = this.ghost;
     if (!landing || !ghost) return;
-    const button = Array.from(document.querySelectorAll<HTMLElement>(".board [data-task-id]"))
+    const button = Array.from(document.querySelectorAll<HTMLElement>(liveCards))
       .find(el => el.dataset.taskId === landing.id);
     const card = button?.closest<HTMLElement>(".card-with-link");
     const destination = card || (landing.done ? document.querySelector<HTMLElement>(".done-toggle") : null);
@@ -234,7 +252,8 @@ export class BoardMotion {
       ? { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, transform: "scale(1) rotate(0deg)", opacity: 1 }
       : { left: `${rect.left + rect.width / 2 - parseFloat(from.width) / 2}px`, top: `${rect.top + rect.height / 2 - parseFloat(from.height) / 2}px`, transform: "scale(.08) rotate(0deg)", opacity: 0 };
     const frames = card ? [from, { ...to, top: `${rect.top + 2}px`, transform: "scale(.997) rotate(0deg)", offset: .82 }, to] : [from, to];
-    const animation = ghost.animate(frames, { duration: 280, easing: "cubic-bezier(.18,.85,.25,1)", fill: "forwards" });
+    const duration = landing.animation ? Math.max(80, landingDuration - (performance.now() - landing.startedAt)) : landingDuration;
+    const animation = ghost.animate(frames, { duration, easing: "cubic-bezier(.18,.85,.25,1)", fill: "forwards" });
     landing.animation = animation;
     animation.onfinish = () => {
       if (this.landing === landing && landing.animation === animation) this.finishLanding();
@@ -242,6 +261,7 @@ export class BoardMotion {
   }
 
   private finishLanding() {
+    cancelAnimationFrame(this.frame);
     this.landing?.animation?.cancel();
     this.landing = null;
     this.ghost?.remove();

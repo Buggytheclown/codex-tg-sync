@@ -154,7 +154,21 @@ small { font-size: 12px; line-height: 1.6; color: var(--muted); }
 .board-columns { display: grid; grid-template-columns: repeat(var(--board-column-count, 4), minmax(180px, 1fr)); gap: 12px; flex: 1 0 auto; min-height: 380px; }
 .board-columns.done-hidden { --board-column-count: 3; }
 .pr-list-notice { margin: 0 0 8px; color: var(--secondary); font-size: 12px; }
+.pr-lane-slot { display: grid; grid-template-rows: 1fr; flex: none; min-width: 0; }
+.pr-lane-slot-inner { display: flow-root; min-height: 0; min-width: 0; }
+.pr-lane-slot-moving { overflow: clip; }
 .pr-lane { flex: none; min-width: 0; margin-bottom: 10px; border: 1px solid #ffffff20; border-radius: 12px; container-type: inline-size; }
+.pr-lane-body { min-height: 0; }
+@supports selector(details::details-content) {
+  .pr-lane::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    content-visibility: visible;
+    overflow: clip;
+    transition: grid-template-rows 220ms cubic-bezier(.2,.75,.25,1);
+  }
+  .pr-lane[open]::details-content { grid-template-rows: 1fr; }
+}
 .pr-lane-heading { display: grid; grid-template-columns: 8px auto minmax(120px, 1fr) auto auto auto auto auto; align-items: center; gap: 8px; padding: 10px 12px; min-height: 42px; list-style: none; background: #ffffff08; border-radius: 11px; }
 summary.pr-lane-heading { cursor: pointer; }
 summary.pr-lane-heading:hover { background: #ffffff0e; }
@@ -174,11 +188,11 @@ summary.pr-lane-heading:hover { background: #ffffff0e; }
 .pr-done-dialog h2 { margin: 0 0 12px; font-size: 17px; }
 .pr-done-dialog li { margin-block: 8px; }
 .pr-done-dialog li span { color: var(--secondary); padding-inline-start: 6px; }
-.pr-lane > .board-columns { grid-template-columns: repeat(var(--board-column-count, 4), minmax(0, 1fr)); gap: 8px; min-height: 0; padding: 8px; }
-.pr-lane > .board-columns .column { padding: 6px; border-radius: 10px; }
-.pr-lane > .board-columns .column-heading { margin: 0 0 6px; min-height: 28px; }
-.pr-lane > .board-columns .column-heading h2 { min-height: 24px; padding: 3px 6px; font-size: 12px; }
-.pr-lane > .board-columns .column-cards { min-height: 18px; }
+.pr-lane-body > .board-columns { grid-template-columns: repeat(var(--board-column-count, 4), minmax(0, 1fr)); gap: 8px; min-height: 0; padding: 8px; }
+.pr-lane-body > .board-columns .column { padding: 6px; border-radius: 10px; }
+.pr-lane-body > .board-columns .column-heading { margin: 0 0 6px; min-height: 28px; }
+.pr-lane-body > .board-columns .column-heading h2 { min-height: 24px; padding: 3px 6px; font-size: 12px; }
+.pr-lane-body > .board-columns .column-cards { min-height: 18px; }
 .pr-lane-unlinked > .pr-lane-heading { display: flex; }
 .pr-lane-unlinked > .pr-lane-heading strong { font-weight: 500; }
 .pr-lane-unlinked > .pr-lane-heading .count { margin-inline-start: auto; }
@@ -192,7 +206,7 @@ summary.pr-lane-heading:hover { background: #ffffff0e; }
   .pr-lane-updated { grid-column: 5; grid-row: 2; }
 }
 @container (max-width: 650px) {
-  .pr-lane > .board-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pr-lane-body > .board-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .board:not(:has(.grabbed)) .pr-lane-columns .column:not(:has(.card-slot)) { display: none; }
 }
 @container (max-width: 390px) {
@@ -200,7 +214,7 @@ summary.pr-lane-heading:hover { background: #ffffff0e; }
   .pr-lane-title { flex-basis: 100%; order: 2; }
   .pr-lane-heading .arc-status { margin-inline-start: auto; }
   .pr-lane-issues, .pr-lane-author, .pr-lane-reviewers, .pr-lane-updated { order: 3; }
-  .pr-lane > .board-columns { grid-template-columns: minmax(0, 1fr); }
+  .pr-lane-body > .board-columns { grid-template-columns: minmax(0, 1fr); }
 }
 .column { display: flex; flex-direction: column; min-width: 0; border: 1px solid #ffffff08; border-radius: 16px; padding: 14px 9px 8px; background: #ffffff04; }
 .column-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; margin: 0 3px 14px; }
@@ -532,7 +546,10 @@ summary.pr-lane-heading:hover { background: #ffffff0e; }
 @container card (max-width: 210px) {
   .card-top { padding-right: 0; padding-top: 28px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .pr-lane::details-content { transition: none; }
+}
 
 /* Compact inspector selects reuse the existing page palette. */
 .chip-select { position: relative; min-width: 0; }

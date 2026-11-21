@@ -331,7 +331,8 @@ handlers retain the same ordering/validation path as a fallback.
 
 Release commits the existing optimistic move immediately while the preview lands
 with a small settling motion. It retargets to the real card position if validation
-or an asynchronous save failure restores the original location. A hidden Done
+or an asynchronous save failure restores the original location, and follows its
+destination while a lane changes height. A hidden Done
 accepts a shrinking preview without revealing the column or changing its slot.
 A same-position release, outside release, Escape, blur or pointer cancellation
 performs no write. The gesture's synthetic click cannot open a task afterward.
@@ -561,6 +562,13 @@ The existing explicit Done read and search-only budgets remain in effect.
 The browser saves the selected chips and collapsed lanes in localStorage.
 The w/o PRs lane starts expanded and has its own preference independent of PR
 list results and cleanup.
+Expanding or collapsing a lane changes the height of its body. Filtering or
+completing a lane changes the height of the entire row, including its spacing.
+Departing rows cease to be interactive immediately and leave the layout when
+their height reaches zero. The following rows move together with their cards.
+Card placement is measured within each group of columns so lane movement
+does not trigger card translations. Reduced motion applies layout changes
+immediately.
 Each collapsed PR has an independent entry. The browser uses the unfiltered union of both feeds and the linked set.
 A confirmed Merged with no active cards permits cleanup while a feed is stale.
 This uses the existing local snapshot and adds no Arcanum reads.

@@ -383,6 +383,38 @@ it("uses a whole-card pointer overlay, ignores tiny motion, and saves one drop w
   expect(rows.find(t => t.id === "c")?.column).toBe("inbox");
 });
 
+it("retargets a landing when a lane moves between React renders", async () => {
+  render(<App />);
+  await screen.findByRole("button", { name: /Task c/ });
+  const frames = new Map<number, FrameRequestCallback>();
+  let frameID = 0;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+    frames.set(++frameID, callback);
+    return frameID;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(id => { frames.delete(id); });
+  const surface = card("c").closest<HTMLElement>(".card-with-link")!;
+  let top = 320;
+  vi.spyOn(surface, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top, 200, 80));
+  fireEvent.pointerDown(card("c"), { pointerId: 7, button: 0, clientX: 20, clientY: 320 });
+  fireEvent.pointerMove(window, { pointerId: 7, clientX: 40, clientY: 340 });
+  const overlay = document.querySelector<HTMLElement>(".drag-preview")!;
+  const animate = vi.fn((_frames: Keyframe[]) => ({ cancel: vi.fn(), onfinish: null as (() => void) | null }));
+  overlay.animate = animate as unknown as typeof overlay.animate;
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(animate.mock.lastCall?.[0].at(-1)?.top).toBe("320px");
+
+  top = 200;
+  const [id, redraw] = [...frames.entries()].at(-1)!;
+  frames.delete(id);
+  act(() => redraw(performance.now()));
+  expect(animate.mock.lastCall?.[0].at(-1)?.top).toBe("200px");
+  act(() => animate.mock.results.at(-1)?.value.onfinish?.());
+  expect(overlay.isConnected).toBe(false);
+  expect(frames.size).toBe(0);
+  expect(writes).toHaveLength(0);
+});
+
 it.each(["pointercancel", "blur", "Escape"])("cancels a pointer gesture on %s without saving or leaving an overlay", async reason => {
   render(<App />);
   await screen.findByRole("button", { name: /Task c/ });

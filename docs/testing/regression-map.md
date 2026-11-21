@@ -647,6 +647,14 @@ deleted when unrelated settings are changed. The w/o PRs lane count follows
 search, and its collapse state survives chip toggles, feed changes and reload
 independently of PR collapse preferences.
 
+`ui/src/BoardLanes.test.tsx` covers inert exit rows, order, and reversal from the
+current height. `ui/src/boardMotion.test.ts` checks that a moving lane leaves
+card placement alone and that cards still animate when reordered within a lane.
+Browser QA checks collapse and expansion, filter changes, and confirmed Done
+with the neighboring lane's heading and cards moving together. Check rapid
+reversal, the Done archive, drag placement during lane motion, and reduced
+motion on fixtures.
+
 ## Tracker task and empty chat
 
 Tracker tests cover strict keys/URLs, matching response identity and tool errors.

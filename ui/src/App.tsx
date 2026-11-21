@@ -5,6 +5,7 @@ import { api, APIError } from "./api";
 import { compareBoardTasks, placeTask } from "./taskOrder";
 import { doneDay, doneDayLabel } from "./doneChronology";
 import { BoardMotion } from "./boardMotion";
+import { BoardLanes } from "./BoardLanes";
 import type { DropPosition } from "./boardMotion";
 import type { Column, Polling, Priority, Task, TaskCard as Card, TaskEvent, SourceKind } from "./model";
 import {
@@ -975,6 +976,32 @@ export function App() {
       })}
     </div>
   );
+  const laneRows = layout.lanes.map(({ pr, cards }) => {
+    const canMove = pr.lifecycle === "merged" && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
+    const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
+    const folded = collapsedPRs.has(pr.id);
+    const content = cards.length > 0 ? <details className="pr-lane" open={!folded}>
+      <PRLaneHeader pr={pr} onToggleLane={() => toggleLane(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
+      <div className="pr-lane-body" inert={folded} aria-hidden={folded || undefined}>{renderColumns(cards, pr.id)}</div>
+    </details> : <div className="pr-lane"><PRLaneHeader pr={pr} collapsedOnly onMoveDone={onMoveDone} busy={busy || !!drag} /></div>;
+    return { id: pr.id, content };
+  });
+  if (showLoose) laneRows.push({
+    id: "unlinked",
+    content: <details className="pr-lane pr-lane-unlinked" open={!unlinkedCollapsed}>
+      <summary className="pr-lane-heading" onClick={event => {
+        event.preventDefault();
+        if (!dragRef.current) toggleUnlinkedLane();
+      }}>
+        <span className="pr-lane-chevron" aria-hidden="true" />
+        <strong>w/o PRs</strong>{" "}
+        <span className="count">{layout.loose.length}</span>
+      </summary>
+      <div className="pr-lane-body" inert={unlinkedCollapsed} aria-hidden={unlinkedCollapsed || undefined}>
+        {renderColumns(layout.loose)}
+      </div>
+    </details>,
+  });
   return (
     <div className={`app ${collapsed ? "sources-collapsed" : ""}`}>
       <header className="app-header">
@@ -1105,25 +1132,7 @@ export function App() {
           </div>
         )}
         <PersonalPRStatus board={personalPRs} filters={prFilters} />
-        {layout.lanes.map(({ pr, cards }) => {
-          const canMove = pr.lifecycle === "merged" && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
-          const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
-          return cards.length > 0 ? <details className="pr-lane" key={pr.id} open={!collapsedPRs.has(pr.id)}>
-            <PRLaneHeader pr={pr} onToggleLane={() => toggleLane(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
-            {renderColumns(cards, pr.id)}
-          </details> : <div className="pr-lane" key={pr.id}><PRLaneHeader pr={pr} collapsedOnly onMoveDone={onMoveDone} busy={busy || !!drag} /></div>;
-        })}
-        {showLoose && <details className="pr-lane pr-lane-unlinked" open={!unlinkedCollapsed}>
-          <summary className="pr-lane-heading" onClick={event => {
-            event.preventDefault();
-            if (!dragRef.current) toggleUnlinkedLane();
-          }}>
-            <span className="pr-lane-chevron" aria-hidden="true" />
-            <strong>w/o PRs</strong>{" "}
-            <span className="count">{layout.loose.length}</span>
-          </summary>
-          {renderColumns(layout.loose)}
-        </details>}
+        <BoardLanes lanes={laneRows} />
         {showDone && renderColumns(doneTasks.filter(card => !isSource(card) && cardMatchesQuery(card, searchNeedle)), undefined, true)}
         {!prFilters.length && <p className="pr-list-notice" role="status">Select at least one category.</p>}
         {onlyPRLists && !layout.lanes.length && selectedListsReady && <p className="pr-list-notice">No matching PRs</p>}
