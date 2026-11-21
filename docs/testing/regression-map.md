@@ -643,7 +643,9 @@ PR SSE invalidation. Existing tests cover ordinary card moves and explicit Done.
 `ui/src/prBoardPreferences.test.tsx` covers restored filters and collapsed
 lanes, an empty selection, storage errors, and cleanup using two current feeds
 before chip or search filtering. A preference deleted by another tab stays
-deleted when unrelated settings are changed.
+deleted when unrelated settings are changed. The w/o PRs lane count follows
+search, and its collapse state survives chip toggles, feed changes and reload
+independently of PR collapse preferences.
 
 ## Tracker task and empty chat
 

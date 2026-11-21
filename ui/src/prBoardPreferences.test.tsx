@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
 import { compactTask, emptyConfig } from "./model";
 import type { PersonalBoard } from "./PersonalPRBoard";
@@ -17,8 +17,9 @@ function mockBoard() {
     outgoing: { status: "current", items: [pr("42"), pr("43")] },
     assigned: { status: "current", items: [pr("52")] },
   };
-  const cards = ["42", "43", "52"].map(id => compactTask({
-    id: `card-${id}`, title: `Work for #${id}`, description: "", card_type: "pr",
+  const cards = ["42", "43", "52", ""].map(id => compactTask({
+    id: id ? `card-${id}` : "local-task", title: id ? `Work for #${id}` : "Local task",
+    description: "", card_type: id ? "pr" : "task",
     arcanum_pr_id: id, column: "inbox", position: 0, thread_id: "", source_url: "",
     source_key: "", config: emptyConfig(), version: 1, created_at: "", updated_at: "", requests: [],
   }));
@@ -77,6 +78,41 @@ it("restores filter combinations and collapsed lanes, including an empty filter 
   fireEvent.click(chip("Outgoing"));
   expect((await lane("42")).open).toBe(false);
   expect(window.localStorage.getItem(collapseKey("43"))).toBeNull();
+});
+
+it("keeps the w/o PRs lane's collapse state independent of PRs, filters and reloads", async () => {
+  const update = mockBoard();
+  const first = render(<App />);
+  const prLane = await lane("42");
+  const header = () => screen.getByText("w/o PRs", { selector: "summary strong" });
+  const unlinked = () => header().closest("details")!;
+  const count = (value: string) => within(unlinked()).getByText(value, { selector: "summary .count" });
+  expect(unlinked().open).toBe(true);
+  expect(count("1")).toBeTruthy();
+  expect(within(unlinked()).getByText("Local task")).toBeTruthy();
+  toggle(unlinked());
+  expect(unlinked().open).toBe(false);
+  expect(prLane.open).toBe(true);
+
+  fireEvent.click(chip("w/o PRs"));
+  expect(screen.queryByText("w/o PRs", { selector: "summary strong" })).toBeNull();
+  fireEvent.click(chip("w/o PRs"));
+  expect(unlinked().open).toBe(false);
+  update({ outgoing: { status: "current", items: [] }, assigned: { status: "current", items: [] } });
+  await waitFor(() => expect(screen.queryByText("Review #42")).toBeNull());
+  expect(unlinked().open).toBe(false);
+  first.unmount();
+
+  render(<App />);
+  await waitFor(() => expect(count("1")).toBeTruthy());
+  expect(unlinked().open).toBe(false);
+  const requests = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  expect(new Set(requests.filter(url => url.startsWith("/v1/personal-prs")))).toEqual(new Set(["/v1/personal-prs"]));
+  toggle(unlinked());
+  expect(unlinked().open).toBe(true);
+  fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "No matching card" } });
+  expect(count("0")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add a task" })).toBeTruthy();
 });
 
 it("cleans up IDs only after both full lists are current, including hidden or cardless PRs", async () => {

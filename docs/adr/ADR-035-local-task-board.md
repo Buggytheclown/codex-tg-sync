@@ -533,7 +533,8 @@ selector. The enabled PR lists combine by PR ID, sorted by Arcanum update time.
 Outgoing includes draft PRs where the configured login is author or coauthor.
 Assigned includes published open PRs awaiting that login. Either list may
 display PRs without a local card. All chips together retain the previous All
-scope, with remaining local cards below.
+scope. Cards without a PR appear in a collapsible w/o PRs lane under the PR
+lanes. Its header counts visible matching cards.
 
 Grouping uses the explicit PR ID. The Tracker ticket can be searched but
 does not determine membership. The local projection supplements the open
@@ -558,6 +559,8 @@ cache is scoped to the configured login and excluded from diagnostic listings.
 The existing explicit Done read and search-only budgets remain in effect.
 
 The browser saves the selected chips and collapsed lanes in localStorage.
+The w/o PRs lane starts expanded and has its own preference independent of PR
+list results and cleanup.
 Each collapsed PR has an independent entry. The browser uses the unfiltered union of both feeds and the linked set.
 A confirmed Merged with no active cards permits cleanup while a feed is stale.
 This uses the existing local snapshot and adds no Arcanum reads.

@@ -342,7 +342,8 @@ export function App() {
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [movingPR, setMovingPR] = useState("");
-  const { filters: prFilters, collapsed: collapsedPRs, toggleFilter, toggleLane } = usePRBoardPreferences(personalPRs);
+  const { filters: prFilters, collapsed: collapsedPRs, toggleFilter, toggleLane, unlinkedCollapsed, toggleUnlinkedLane } =
+    usePRBoardPreferences(personalPRs);
   const [showDone, setShowDone] = useState(() => {
     try {
       return window.localStorage.getItem("codex-tg.show-done") === "true";
@@ -1112,10 +1113,17 @@ export function App() {
             {renderColumns(cards, pr.id)}
           </details> : <div className="pr-lane" key={pr.id}><PRLaneHeader pr={pr} collapsedOnly onMoveDone={onMoveDone} busy={busy || !!drag} /></div>;
         })}
-        {showLoose && <>
-          {layout.lanes.length > 0 && <h2 className="pr-local-heading">Other cards</h2>}
+        {showLoose && <details className="pr-lane pr-lane-unlinked" open={!unlinkedCollapsed}>
+          <summary className="pr-lane-heading" onClick={event => {
+            event.preventDefault();
+            if (!dragRef.current) toggleUnlinkedLane();
+          }}>
+            <span className="pr-lane-chevron" aria-hidden="true" />
+            <strong>w/o PRs</strong>{" "}
+            <span className="count">{layout.loose.length}</span>
+          </summary>
           {renderColumns(layout.loose)}
-        </>}
+        </details>}
         {showDone && renderColumns(doneTasks.filter(card => !isSource(card) && cardMatchesQuery(card, searchNeedle)), undefined, true)}
         {!prFilters.length && <p className="pr-list-notice" role="status">Select at least one category.</p>}
         {onlyPRLists && !layout.lanes.length && selectedListsReady && <p className="pr-list-notice">No matching PRs</p>}

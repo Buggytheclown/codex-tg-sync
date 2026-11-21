@@ -140,7 +140,7 @@ it("groups open PRs across filters and catches up on focus without losing card d
   const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
   fireEvent.dragStart(card, { dataTransfer });
   expect((chip("Outgoing") as HTMLButtonElement).disabled).toBe(true);
-  const otherTodo = screen.getAllByRole("region", { name: "TODO column" }).find(column => !column.closest(".pr-lane"))!;
+  const otherTodo = screen.getAllByRole("region", { name: "TODO column" }).find(column => column.closest(".pr-lane-unlinked"))!;
   fireEvent.dragOver(otherTodo, { dataTransfer });
   fireEvent.drop(otherTodo, { dataTransfer });
   fireEvent.dragEnd(card);

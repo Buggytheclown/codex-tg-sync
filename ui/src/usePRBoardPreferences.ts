@@ -3,6 +3,7 @@ import { allPRBoardFilters, type PersonalBoard, type PRBoardFilter } from "./Per
 
 const filtersKey = "codex-tg.pr-filters";
 const collapsedPrefix = "codex-tg.pr-collapsed.";
+const unlinkedCollapsedKey = "codex-tg.unlinked-lane-collapsed";
 
 function readFilters(): readonly PRBoardFilter[] {
   try {
@@ -40,6 +41,13 @@ export function personalPRSnapshotPath() {
 export function usePRBoardPreferences(board: PersonalBoard) {
   const [filters, setFilters] = useState(readFilters);
   const [collapsed, setCollapsed] = useState(readCollapsedPRs);
+  const [unlinkedCollapsed, setUnlinkedCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(unlinkedCollapsedKey) === "true";
+    } catch {
+      return false;
+    }
+  });
   const terminal = useRef(new Set<string>());
 
   function toggleFilter(filter: PRBoardFilter) {
@@ -63,6 +71,17 @@ export function usePRBoardPreferences(board: PersonalBoard) {
       else window.localStorage.removeItem(key);
     } catch {
       // The in-memory state still reflects the interaction.
+    }
+  }
+
+  function toggleUnlinkedLane() {
+    const next = !unlinkedCollapsed;
+    setUnlinkedCollapsed(next);
+    try {
+      if (next) window.localStorage.setItem(unlinkedCollapsedKey, "true");
+      else window.localStorage.removeItem(unlinkedCollapsedKey);
+    } catch {
+      // Keep the state for the current tab when storage is unavailable.
     }
   }
 
@@ -91,5 +110,5 @@ export function usePRBoardPreferences(board: PersonalBoard) {
     });
   }, [board]);
 
-  return { filters, collapsed, toggleFilter, toggleLane };
+  return { filters, collapsed, toggleFilter, toggleLane, unlinkedCollapsed, toggleUnlinkedLane };
 }
