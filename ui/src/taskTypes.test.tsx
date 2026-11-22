@@ -29,7 +29,7 @@ it("renders conflicts as a red status in both PR headers and card details", () =
   };
   const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", pr_status: status }));
   render(<>
-    <PRLaneHeader pr={{ id: "42", summary: "PR with conflicts", updated_at: "2026-01-01T12:00:00Z", ...status }} collapsedOnly />
+    <PRLaneHeader pr={{ id: "42", summary: "PR with conflicts", updated_at: "2026-01-01T12:00:00Z", ...status }} roles={new Set()} collapsedOnly />
     <PRStatusBadge task={pr} />
   </>);
   const badges = screen.getAllByText("Conflicts", { exact: true });
@@ -50,7 +50,7 @@ it("accepts another supported PR URL format without reporting a false save confl
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("groups open PRs across filters and catches up on focus without losing card drafts", async () => {
+it("groups open PRs across sections and catches up on focus without losing card drafts", async () => {
   const rows = [
     task("development", { title: "Development", column: "todo", linked_pr_id: "42" }),
     task("review-fixes", { title: "Review fixes", card_type: "pr", arcanum_pr_id: "42", source_url: "https://a.yandex-team.ru/review/42", column: "inbox" }),
@@ -82,18 +82,19 @@ it("groups open PRs across filters and catches up on focus without losing card d
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
   await screen.findByRole("button", { name: /TASK Development/ });
-  await screen.findByText("Outgoing · PR list unavailable");
+  await within(screen.getByRole("region", { name: "Outgoing" })).findByText("PR list unavailable");
   listUnavailable = false;
   fireEvent.focus(window);
   await screen.findByRole("link", { name: "Open Arcanum PR #44" });
-  const chip = (label: string) => within(screen.getByRole("group", { name: "PR filter" })).getByRole("button", { name: label });
+  const sectionToggle = (label: string) => screen.getByRole("button", { name: label });
   const toggle = (label: string) => {
-    const control = chip(label);
+    const control = sectionToggle(label);
     fireEvent(control, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     fireEvent.click(control);
   };
-  const headers = () => screen.getAllByRole("link", { name: /Open Arcanum PR/ }).map(link => link.textContent);
-  expect(headers()).toEqual(["#44", "#42"]);
+  const headers = () => screen.queryAllByRole("link", { name: /Open Arcanum PR/ }).map(link => link.textContent);
+  expect(headers()).toEqual(["#42", "#44"]);
+  expect(within(screen.getByRole("region", { name: "Outgoing" })).getByText("Assigned", { selector: ".pr-lane-role" })).toBeTruthy();
   expect(screen.getByText("Updated implementation PR")).toBeTruthy();
   const lane42 = screen.getByRole("link", { name: "Open Arcanum PR #42" }).closest<HTMLElement>(".pr-lane")!;
   expect(within(lane42).getByRole("button", { name: /TASK Development/ })).toBeTruthy();
@@ -101,9 +102,9 @@ it("groups open PRs across filters and catches up on focus without losing card d
   fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
   await screen.findByRole("button", { name: /TASK Finished development/ });
   toggle("Assigned");
-  expect(chip("Assigned").getAttribute("aria-pressed")).toBe("false");
-  expect(chip("Outgoing").getAttribute("aria-pressed")).toBe("true");
-  expect(chip("w/o PRs").getAttribute("aria-pressed")).toBe("true");
+  expect(sectionToggle("Assigned").getAttribute("aria-expanded")).toBe("false");
+  expect(sectionToggle("Outgoing").getAttribute("aria-expanded")).toBe("true");
+  expect(sectionToggle("w/o PRs").getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
   toggle("w/o PRs");
   expect(headers()).toEqual(["#42"]);
@@ -113,7 +114,8 @@ it("groups open PRs across filters and catches up on focus without losing card d
   expect((title as HTMLInputElement).value).toBe("Review fixes");
   fireEvent.change(title, { target: { value: "Unsaved review notes" } });
   toggle("Outgoing");
-  expect(screen.getByText("Select at least one category.")).toBeTruthy();
+  expect(sectionToggle("Outgoing").getAttribute("aria-expanded")).toBe("false");
+  expect(headers()).toEqual([]);
   toggle("w/o PRs");
   expect(new URLSearchParams(window.location.search).get("task")).toBe("review-fixes");
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Unsaved review notes");
@@ -135,22 +137,25 @@ it("groups open PRs across filters and catches up on focus without losing card d
   lists = { ...lists, outgoing: { status: "current", items: [outbound, pr("45", "Opened during absence", "2026-01-03T10:00:00Z")] } };
   fireEvent.focus(window);
   await screen.findByRole("link", { name: "Open Arcanum PR #45" });
-  expect(headers()).toEqual(["#45", "#44", "#42"]);
+  expect(headers()).toEqual(["#45", "#42", "#44"]);
+  lists = { ...lists, assigned: { status: "current", items: [onlyAssigned] } };
+  fireEvent.focus(window);
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Outgoing" })).queryByText("Assigned", { selector: ".pr-lane-role" })).toBeNull());
   const card = screen.getByRole("button", { name: /PR Review fixes/ });
   const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
   fireEvent.dragStart(card, { dataTransfer });
-  expect((chip("Outgoing") as HTMLButtonElement).disabled).toBe(true);
+  expect((sectionToggle("Outgoing") as HTMLButtonElement).disabled).toBe(true);
   const otherTodo = screen.getAllByRole("region", { name: "TODO column" }).find(column => column.closest(".pr-lane-unlinked"))!;
   fireEvent.dragOver(otherTodo, { dataTransfer });
   fireEvent.drop(otherTodo, { dataTransfer });
   fireEvent.dragEnd(card);
-  expect((chip("Outgoing") as HTMLButtonElement).disabled).toBe(false);
+  expect((sectionToggle("Outgoing") as HTMLButtonElement).disabled).toBe(false);
   const taskWrites = fetchMock.mock.calls.filter(([path, ...rest]) => String(path).startsWith("/v1/tasks") && (rest[0] as RequestInit | undefined)?.method && (rest[0] as RequestInit).method !== "GET");
   expect(taskWrites).toHaveLength(0);
 });
 
 
-it("groups only by explicit PR ID before applying the selected chips", () => {
+it("groups only by explicit PR ID independently of collapsed sections", () => {
   const header = (id: string) => ({ id, issues: ["TEAM-42"], summary: "PR", label: "Merged", common_status: "merged" });
   const board: PersonalBoard = {
     outgoing: { status: "current", items: [header("42")] },
@@ -162,12 +167,14 @@ it("groups only by explicit PR ID before applying the selected chips", () => {
     compactTask(task("same ticket assigned", { ticket_url: "https://st.yandex-team.ru/TEAM-42", linked_pr_id: "41" })),
     compactTask(task("same ticket outgoing", { ticket_url: "https://st.yandex-team.ru/TEAM-42", linked_pr_id: "42" })),
   ];
-  const layout = personalBoardLayout(board, ["outgoing", "assigned", "unlinked"], cards, "");
+  const layout = personalBoardLayout(board, new Set(), cards, "", new Map());
   expect(layout.laneByCard.get("same ticket assigned")).toBe("41");
   expect(layout.laneByCard.get("same ticket outgoing")).toBe("42");
   expect(layout.loose.map(card => card.id)).toEqual(["same ticket unlinked"]);
-  expect(personalBoardLayout(board, ["unlinked"], cards, "").loose).toEqual(layout.loose);
-  expect(personalBoardLayout(board, ["outgoing", "unlinked"], cards, "").lanes.map(lane => lane.pr.id)).toEqual(["42"]);
+  const collapsed = personalBoardLayout(board, new Set(["outgoing", "assigned"]), cards, "", new Map());
+  expect(collapsed.loose).toEqual(layout.loose);
+  expect(collapsed.groups.outgoing.map(lane => lane.pr.id)).toEqual(["42"]);
+  expect(collapsed.groups.assigned.map(lane => lane.pr.id)).toEqual(["41"]);
 });
 
 it("confirms the full merged PR group and keeps moved cards in the explicit archive", async () => {

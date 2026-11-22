@@ -6,6 +6,7 @@ import { compareBoardTasks, placeTask } from "./taskOrder";
 import { doneDay, doneDayLabel } from "./doneChronology";
 import { BoardMotion } from "./boardMotion";
 import { BoardLanes } from "./BoardLanes";
+import { BoardSection } from "./BoardSection";
 import type { DropPosition } from "./boardMotion";
 import type { Column, Polling, Priority, Task, TaskCard as Card, TaskEvent, SourceKind } from "./model";
 import {
@@ -40,7 +41,10 @@ import { ChipSelect } from "./ChipSelect";
 import { CardPollers } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRDoneDialog } from "./PRDoneDialog";
-import { cardMatchesQuery, loadingPersonalBoard, personalBoardLayout, PersonalPRStatus, PRBoardFilters, PRLaneHeader } from "./PersonalPRBoard";
+import {
+  acceptPersonalBoard, cardMatchesQuery, loadingPersonalBoard, personalBoardLayout,
+  personalListNotice, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
+} from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
 import { personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
 const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", polling: "◷", done: "✓" };
@@ -201,6 +205,8 @@ export function TaskCard({
   onDragEnd,
   onPointerDown,
   boardLane,
+  boardSection,
+  boardRoles,
   onInlineEditing,
 }: {
   task: Card;
@@ -218,17 +224,23 @@ export function TaskCard({
   onDragEnd?: () => void;
   onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
   boardLane?: string;
-  onInlineEditing?: (id: string, lane: string | undefined, open: boolean) => void;
+  boardSection?: BoardSectionID;
+  boardRoles?: string;
+  onInlineEditing?: (id: string, location: InlineEditLocation) => () => void;
 }) {
   const [linking, setLinking] = useState(false);
   const [editingTicket, setEditingTicket] = useState(false);
   const [controlError, setControlError] = useState("");
   const editingInline = linking || editingTicket;
+  const rolesAtEdit = useRef({ initial: boardRoles, changed: false });
+  useLayoutEffect(() => {
+    if (!editingInline) rolesAtEdit.current = { initial: boardRoles, changed: false };
+    else if (rolesAtEdit.current.initial !== boardRoles) rolesAtEdit.current.changed = true;
+  }, [boardRoles, editingInline]);
   useLayoutEffect(() => {
     if (!editingInline || !onInlineEditing) return;
-    onInlineEditing(task.id, boardLane, true);
-    return () => onInlineEditing(task.id, boardLane, false);
-  }, [editingInline, onInlineEditing, boardLane, task.id]);
+    return onInlineEditing(task.id, { lane: boardLane, section: boardSection, roles: rolesAtEdit.current });
+  }, [editingInline, onInlineEditing, boardLane, boardSection, task.id]);
   return (
     <div className={`card-with-link${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
     <button
@@ -332,19 +344,20 @@ export function App() {
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [info, setInfo] = useState("");
-  const [editingLanes, setEditingLanes] = useState(new Map<string, string | undefined>());
-  const onInlineEditing = useCallback((id: string, lane: string | undefined, open: boolean) => {
-    setEditingLanes(previous => {
+  const [inlineEdits, setInlineEdits] = useState(new Map<string, InlineEditLocation>());
+  const onInlineEditing = useCallback((id: string, location: InlineEditLocation) => {
+    setInlineEdits(previous => new Map(previous).set(id, location));
+    return () => setInlineEdits(previous => {
+      if (previous.get(id) !== location) return previous;
       const next = new Map(previous);
-      if (open) next.set(id, lane);
-      else next.delete(id);
+      next.delete(id);
       return next;
     });
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [movingPR, setMovingPR] = useState("");
-  const { filters: prFilters, collapsed: collapsedPRs, toggleFilter, toggleLane, unlinkedCollapsed, toggleUnlinkedLane } =
-    usePRBoardPreferences(personalPRs);
+  const { collapsedSections, collapsed: collapsedPRs, toggleSection, toggleLane } = usePRBoardPreferences(personalPRs);
+  const lastLinkedIDs = useRef<string[]>([]);
   const [showDone, setShowDone] = useState(() => {
     try {
       return window.localStorage.getItem("codex-tg.show-done") === "true";
@@ -375,14 +388,14 @@ export function App() {
     const id = ++refreshID.current;
     void api<PersonalBoard>(personalPRSnapshotPath()).then(snapshot => {
       if (mounted.current && id === refreshID.current && snapshot?.outgoing && snapshot?.assigned) {
-        setPersonalPRs(snapshot);
+        setPersonalPRs(previous => acceptPersonalBoard(previous, snapshot));
       }
     }).catch(() => {
       if (!mounted.current || id !== refreshID.current) return;
-      setPersonalPRs(previous => ({
+      setPersonalPRs(previous => acceptPersonalBoard(previous, {
         ...previous,
-        outgoing: { ...previous.outgoing, status: previous.outgoing.last_success_at ? "stale" : "error" },
-        assigned: { ...previous.assigned, status: previous.assigned.last_success_at ? "stale" : "error" },
+        outgoing: { items: [], status: "error" },
+        assigned: { items: [], status: "error" },
       }));
     });
     try {
@@ -537,7 +550,7 @@ export function App() {
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .pr-filters")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
     window.addEventListener("keydown", escape);
@@ -856,10 +869,10 @@ export function App() {
   const searchPR = arcanumReviewLink(query.trim());
   const searchNeedle = searchPR?.id || (/^#[1-9]\d*$/.test(searchText) ? searchText.slice(1) : searchText);
   const sources = tasks.filter(isSource);
-  const layout = personalBoardLayout(personalPRs, prFilters, activeTasks.filter(t => !isSource(t)), searchNeedle, editingLanes);
-  const showLoose = prFilters.includes("unlinked");
-  const onlyPRLists = prFilters.length > 0 && !showLoose;
-  const selectedListsReady = prFilters.every(filter => filter === "unlinked" || personalPRs[filter].status === "current");
+  const layout = personalBoardLayout(personalPRs, collapsedSections, activeTasks.filter(t => !isSource(t)), searchNeedle, inlineEdits);
+  useLayoutEffect(() => {
+    if (layout.groups.linked.length) lastLinkedIDs.current = layout.groups.linked.map(({ pr }) => pr.id);
+  }, [layout.groups.linked]);
   const activeLaneFor = (card: Card) => card.column === "done"
     ? layout.lanes.find(group => group.pr.id === effectivePRID(card))?.pr.id
     : layout.laneByCard.get(card.id);
@@ -888,7 +901,7 @@ export function App() {
     drop: finishDrag,
   };
   const selectedSourceKind = selected ? taskSourceKind(selected, sources.find(source => source.id === selected.source_task_id)) : undefined;
-  const renderColumns = (cards: Card[], lane?: string, archive = false) => (
+  const renderColumns = (cards: Card[], lane?: string, archive = false, section?: BoardSectionID, roles?: string) => (
     <div className={`board-columns${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
       {columns.filter(column => archive ? column === "done" : column !== "done").map((column) => {
         const list = cards
@@ -944,8 +957,10 @@ export function App() {
                     {insertion?.beforeID === task.id && placeholder}
                     <TaskCard
                       task={task}
-                        boardLane={lane}
-                        onInlineEditing={onInlineEditing}
+                      boardLane={lane}
+                      boardSection={section}
+                      boardRoles={roles}
+                      onInlineEditing={onInlineEditing}
                       sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
                       selected={visibleSelection === task.id}
                       grabbed={drag?.id === task.id}
@@ -976,31 +991,29 @@ export function App() {
       })}
     </div>
   );
-  const laneRows = layout.lanes.map(({ pr, cards }) => {
+  const renderPRLanes = (section: "outgoing" | "assigned" | "linked") => layout.groups[section].map(({ pr, roles, cards }) => {
     const canMove = pr.lifecycle === "merged" && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
     const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
     const folded = collapsedPRs.has(pr.id);
     const content = cards.length > 0 ? <details className="pr-lane" open={!folded}>
-      <PRLaneHeader pr={pr} onToggleLane={() => toggleLane(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
-      <div className="pr-lane-body" inert={folded} aria-hidden={folded || undefined}>{renderColumns(cards, pr.id)}</div>
-    </details> : <div className="pr-lane"><PRLaneHeader pr={pr} collapsedOnly onMoveDone={onMoveDone} busy={busy || !!drag} /></div>;
+      <PRLaneHeader pr={pr} roles={roles} onToggleLane={() => toggleLane(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
+      <div className="pr-lane-body" inert={folded} aria-hidden={folded || undefined}>
+        {renderColumns(cards, pr.id, false, section, [...roles].join(","))}
+      </div>
+    </details> : <div className="pr-lane"><PRLaneHeader pr={pr} roles={roles} collapsedOnly onMoveDone={onMoveDone} busy={busy || !!drag} /></div>;
     return { id: pr.id, content };
   });
-  if (showLoose) laneRows.push({
-    id: "unlinked",
-    content: <details className="pr-lane pr-lane-unlinked" open={!unlinkedCollapsed}>
-      <summary className="pr-lane-heading" onClick={event => {
-        event.preventDefault();
-        if (!dragRef.current) toggleUnlinkedLane();
-      }}>
-        <span className="pr-lane-chevron" aria-hidden="true" />
-        <strong>w/o PRs</strong>{" "}
-        <span className="count">{layout.loose.length}</span>
-      </summary>
-      <div className="pr-lane-body" inert={unlinkedCollapsed} aria-hidden={unlinkedCollapsed || undefined}>
-        {renderColumns(layout.loose)}
-      </div>
-    </details>,
+  const renderSection = (id: BoardSectionID) => <BoardSection id={id}
+    count={layout.counts[id]} notice={personalListNotice(personalPRs, id)}
+    collapsed={collapsedSections.has(id)} disabled={!!drag} onToggle={() => {
+      if (!dragRef.current) toggleSection(id);
+    }}>
+    {id === "unlinked" ? <div className="pr-lane-body">{renderColumns(layout.loose, undefined, false, id)}</div>
+      : <BoardLanes lanes={renderPRLanes(id)} moved={prID => layout.sectionsByPR.has(prID)} />}
+  </BoardSection>;
+  const linkedMoved = lastLinkedIDs.current.some(id => {
+    const section = layout.sectionsByPR.get(id);
+    return section && section !== "linked";
   });
   return (
     <div className={`app ${collapsed ? "sources-collapsed" : ""}`}>
@@ -1077,7 +1090,6 @@ export function App() {
             </h1>
           </div>
           <div className="board-tools">
-            <PRBoardFilters enabled={prFilters} disabled={!!drag} onToggle={toggleFilter} />
             <label className="search">
               <span aria-hidden="true">⌕</span>
               <input
@@ -1131,11 +1143,12 @@ export function App() {
             <button onClick={() => void refresh()}>Refresh</button>
           </div>
         )}
-        <PersonalPRStatus board={personalPRs} filters={prFilters} />
-        <BoardLanes lanes={laneRows} />
+        {renderSection("outgoing")}
+        {renderSection("assigned")}
+        {renderSection("unlinked")}
+        <BoardLanes lanes={layout.counts.linked ? [{ id: "linked", content: renderSection("linked") }] : []}
+          moved={() => linkedMoved} />
         {showDone && renderColumns(doneTasks.filter(card => !isSource(card) && cardMatchesQuery(card, searchNeedle)), undefined, true)}
-        {!prFilters.length && <p className="pr-list-notice" role="status">Select at least one category.</p>}
-        {onlyPRLists && !layout.lanes.length && selectedListsReady && <p className="pr-list-notice">No matching PRs</p>}
       </main>
       {movingPR && <PRDoneDialog key={movingPR} id={movingPR} onClose={() => setMovingPR("")}
         onConflict={() => void refresh()} onMoved={cards => {

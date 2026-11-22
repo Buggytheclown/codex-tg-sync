@@ -1,29 +1,20 @@
 import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
 import { ArcStatusBadge } from "./PRStatusBadge";
 
-const prBoardOptions = [
-  { value: "outgoing", label: "Outgoing" },
-  { value: "assigned", label: "Assigned" },
-  { value: "unlinked", label: "w/o PRs" },
-] as const;
-export type PRBoardFilter = typeof prBoardOptions[number]["value"];
-export const allPRBoardFilters = prBoardOptions.map(option => option.value);
+const personalLists = ["outgoing", "assigned"] as const;
+type PersonalListID = typeof personalLists[number];
+export const boardSections = [...personalLists, "unlinked", "linked"] as const;
+export type BoardSectionID = typeof boardSections[number];
+type PRSectionID = Exclude<BoardSectionID, "unlinked">;
+export const boardSectionLabels: Record<BoardSectionID, string> = {
+  outgoing: "Outgoing", assigned: "Assigned", unlinked: "w/o PRs", linked: "Linked PRs",
+};
 
-export function PRBoardFilters({ enabled, onToggle, disabled }: {
-  enabled: readonly PRBoardFilter[];
-  onToggle: (filter: PRBoardFilter) => void;
-  disabled: boolean;
-}) {
-  return <div className="pr-filters" role="group" aria-label="PR filter">
-    {prBoardOptions.map(({ value, label }) => {
-      const active = enabled.includes(value);
-      return <button key={value} className="pr-filter" type="button" aria-pressed={active}
-        disabled={disabled} onClick={() => onToggle(value)}>
-        <span className="pr-filter-mark" aria-hidden="true">{active ? "✓" : "+"}</span>{label}
-      </button>;
-    })}
-  </div>;
-}
+export type InlineEditLocation = {
+  lane?: string;
+  section?: BoardSectionID;
+  roles: { initial?: string; changed: boolean };
+};
 
 type PersonalPR = {
   id: string;
@@ -64,83 +55,139 @@ export function cardMatchesQuery(card: TaskCard, needle: string) {
     .join(" ").toLowerCase().includes(needle);
 }
 
+function hasListSnapshot(list: PersonalPRList) {
+  return list.status === "current" || list.status === "stale";
+}
+
+function acceptPersonalPRList(previous: PersonalPRList, next: PersonalPRList): PersonalPRList {
+  return next.status === "error" && !next.last_success_at && hasListSnapshot(previous)
+    ? { ...previous, status: "stale" }
+    : next;
+}
+
+export function acceptPersonalBoard(previous: PersonalBoard, next: PersonalBoard): PersonalBoard {
+  const outgoing = acceptPersonalPRList(previous.outgoing, next.outgoing);
+  const assigned = acceptPersonalPRList(previous.assigned, next.assigned);
+  // A successful local response can confirm Merged while one open list is
+  // unavailable. Its cached rows must not revive that PR after Done.
+  const merged = new Set([
+    ...(previous.hidden_merged_ids || []),
+    ...(previous.linked || []).filter(pr => pr.lifecycle === "merged").map(pr => pr.id),
+  ]);
+  const hidden = new Set(next.hidden_merged_ids);
+  for (const list of [outgoing, assigned]) {
+    if (list.status !== "stale") continue;
+    for (const pr of list.items) if (merged.has(pr.id)) hidden.add(pr.id);
+  }
+  return { ...next, outgoing, assigned, hidden_merged_ids: [...hidden] };
+}
+export function personalListNotice(board: PersonalBoard, section: BoardSectionID) {
+  if (section !== "outgoing" && section !== "assigned") return;
+  const list = board[section];
+  if (hasListSnapshot(list)) return;
+  if (list.status === "loading") return "Loading PRs…";
+  if (list.status === "disabled") return "Arcanum login unavailable";
+  return "PR list unavailable";
+}
+
 export function personalBoardLayout(
   board: PersonalBoard,
-  filters: readonly PRBoardFilter[],
+  collapsed: ReadonlySet<BoardSectionID>,
   cards: TaskCard[],
   needle: string,
-  editingLanes?: ReadonlyMap<string, string | undefined>,
+  inlineEdits: ReadonlyMap<string, InlineEditLocation>,
 ) {
-  const unique = new Map<string, { pr: PersonalPR; observedAt?: string }>();
-  const visiblePRs = new Set<string>();
-  for (const key of ["outgoing", "assigned"] as const) {
-    const feed = board[key];
+  type Entry = { pr: PersonalPR; observedAt?: string; roles: Set<PersonalListID> };
+  const unique = new Map<string, Entry>();
+  const hidden = new Set(board.hidden_merged_ids);
+  for (const role of personalLists) {
+    const feed = board[role];
     for (const pr of feed.items) {
-      if (filters.includes(key)) visiblePRs.add(pr.id);
+      if (hidden.has(pr.id)) continue;
       const previous = unique.get(pr.id);
+      const roles = previous?.roles || new Set<PersonalListID>();
+      roles.add(role);
       const updated = previous ? compareUpdated(pr.updated_at, previous.pr.updated_at) : 1;
       if (updated > 0 || updated === 0 && compareUpdated(feed.last_success_at, previous?.observedAt) > 0) {
-        unique.set(pr.id, { pr, observedAt: feed.last_success_at });
+        unique.set(pr.id, { pr, roles, observedAt: feed.last_success_at });
       }
     }
   }
-  const showLoose = filters.includes("unlinked");
-  const showAll = allPRBoardFilters.every(filter => filters.includes(filter));
-  const linkedVisible = (pr: PersonalPR) =>
-    pr.outgoing && filters.includes("outgoing") || pr.assigned && filters.includes("assigned") ||
-    !pr.outgoing && !pr.assigned && showAll;
   for (const pr of board.linked || []) {
-    unique.set(pr.id, { pr });
-    visiblePRs.delete(pr.id);
-    if (linkedVisible(pr)) visiblePRs.add(pr.id);
+    const roles = new Set(personalLists.filter(role => pr[role]));
+    unique.set(pr.id, { pr, roles });
   }
 
   // A card response can arrive before the corresponding board response.
   for (const card of cards) {
     const id = effectivePRID(card);
     if (!id || unique.has(id)) continue;
-    unique.set(id, { pr: { id, summary: "", common_status: "", label: "Status pending" } });
-    if (showAll) visiblePRs.add(id);
+    unique.set(id, { pr: { id, summary: "", common_status: "", label: "Status pending" }, roles: new Set() });
   }
 
-  type Lane = { pr: PersonalPR; cards: TaskCard[]; matches: boolean };
-  const lanes = new Map<string, Lane>();
-  for (const { pr } of unique.values()) {
-    if (!visiblePRs.has(pr.id)) continue;
-    lanes.set(pr.id, { pr, cards: [], matches:
+  type Lane = Entry & { cards: TaskCard[]; matches: boolean; editingSection?: PRSectionID };
+  const byID = new Map<string, Lane>();
+  for (const [id, entry] of unique) {
+    const pr = entry.pr;
+    byID.set(id, { ...entry, cards: [], matches:
       [pr.id, pr.url, pr.summary, pr.author, ...(pr.issues || [])].join(" ").toLowerCase().includes(needle) });
   }
+
   const loose: TaskCard[] = [];
   const laneByCard = new Map<string, string>();
   for (const card of cards) {
     const id = effectivePRID(card);
     const matches = cardMatchesQuery(card, needle);
-    const editingID = editingLanes?.get(card.id);
-    if (editingLanes?.has(card.id) && !editingID && showLoose && matches) {
+    const edit = inlineEdits.get(card.id);
+    if (edit && !edit.lane && matches) {
       loose.push(card);
       continue;
     }
-    const lane = (editingID && lanes.get(editingID)) || (id && lanes.get(id));
+    const lane = (edit?.lane && byID.get(edit.lane)) || (id && byID.get(id));
     if (lane && (lane.matches || matches)) {
       lane.cards.push(card);
       laneByCard.set(card.id, lane.pr.id);
-    } else if (!id && showLoose && matches) {
+      const section = edit?.section;
+      const rolesChanged = edit && (edit.roles.changed || edit.roles.initial !== [...lane.roles].join(","));
+      if (section && section !== "unlinked" && (!collapsed.has(section) || rolesChanged)) {
+        lane.editingSection = section;
+      }
+    } else if (!id && matches) {
       loose.push(card);
     }
   }
+
   const linkedOnly = new Set((board.linked || []).map(pr => pr.id));
   const activeIDs = new Set(cards.map(effectivePRID));
-  return {
-    lanes: [...lanes.values()].filter(lane =>
-      (lane.matches || lane.cards.length) && (!linkedOnly.has(lane.pr.id) || activeIDs.has(lane.pr.id) || lane.cards.length)
-    ).sort((a, b) => compareUpdated(b.pr.updated_at, a.pr.updated_at) || a.pr.id.localeCompare(b.pr.id, "en", { numeric: true })),
-    loose,
-    laneByCard,
+  const lanes = [...byID.values()].filter(lane =>
+    (lane.matches || lane.cards.length) && (!linkedOnly.has(lane.pr.id) || activeIDs.has(lane.pr.id) || lane.cards.length)
+  ).sort((a, b) => compareUpdated(b.pr.updated_at, a.pr.updated_at) || a.pr.id.localeCompare(b.pr.id, "en", { numeric: true }));
+
+  function sectionFor(lane: Lane, opening?: PRSectionID): PRSectionID {
+    if (lane.editingSection) return lane.editingSection;
+    if (!lane.roles.has("outgoing")) return lane.roles.has("assigned") ? "assigned" : "linked";
+    return lane.roles.has("assigned") && collapsed.has("outgoing") && opening !== "outgoing"
+      && (!collapsed.has("assigned") || opening === "assigned") ? "assigned" : "outgoing";
+  }
+
+  const groups: Record<PRSectionID, Lane[]> = { outgoing: [], assigned: [], linked: [] };
+  const sectionsByPR = new Map<string, PRSectionID>();
+  for (const lane of lanes) {
+    const section = sectionFor(lane);
+    groups[section].push(lane);
+    sectionsByPR.set(lane.pr.id, section);
+  }
+  const counts = {
+    outgoing: lanes.filter(lane => sectionFor(lane, "outgoing") === "outgoing").length,
+    assigned: lanes.filter(lane => sectionFor(lane, "assigned") === "assigned").length,
+    linked: groups.linked.length,
+    unlinked: loose.length,
   };
+  return { lanes, groups, counts, sectionsByPR, loose, laneByCard };
 }
 
-export function PRLaneHeader({ pr, collapsedOnly = false, onToggleLane, onMoveDone, busy }: {
-  pr: PersonalPR; collapsedOnly?: boolean; onToggleLane?: () => void; onMoveDone?: () => void; busy?: boolean;
+export function PRLaneHeader({ pr, roles, collapsedOnly = false, onToggleLane, onMoveDone, busy }: {
+  pr: PersonalPR; roles: ReadonlySet<PersonalListID>; collapsedOnly?: boolean; onToggleLane?: () => void; onMoveDone?: () => void; busy?: boolean;
 }) {
   const url = arcanumReviewLink(pr.url || "")?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const Header = collapsedOnly ? "div" : "summary";
@@ -151,7 +198,12 @@ export function PRLaneHeader({ pr, collapsedOnly = false, onToggleLane, onMoveDo
   })}>
     <span className={collapsedOnly ? "" : "pr-lane-chevron"} aria-hidden="true" />
     <a className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</a>
-    <strong className="pr-lane-title">{pr.summary}</strong>
+    <span className="pr-lane-title">
+      <strong>{pr.summary}</strong>
+      {!!roles.size && <span className="pr-lane-roles">{personalLists.filter(role => roles.has(role)).map(role =>
+        <span key={role} className={`pr-lane-role ${role}`}>{boardSectionLabels[role]}</span>
+      )}</span>}
+    </span>
     {pr.issues?.length ? <span className="pr-lane-issues">{pr.issues.join(", ")}</span> : null}
     {pr.author && <span className="pr-lane-author">{pr.author}</span>}
     {pr.reviewers?.length ? <span className="pr-lane-reviewers">
@@ -163,20 +215,4 @@ export function PRLaneHeader({ pr, collapsedOnly = false, onToggleLane, onMoveDo
     })}</time>}
     {onMoveDone && <button className="pr-done-button" type="button" onClick={event => { event.preventDefault(); onMoveDone(); }} disabled={busy}>Move all to Done</button>}
   </Header>;
-}
-
-export function PersonalPRStatus({ board, filters }: { board: PersonalBoard; filters: readonly PRBoardFilter[] }) {
-  const includeUnlinked = filters.includes("unlinked");
-  const feeds = [
-    ...(includeUnlinked || filters.includes("outgoing") ? [{ name: "Outgoing", feed: board.outgoing }] : []),
-    ...(includeUnlinked || filters.includes("assigned") ? [{ name: "Assigned", feed: board.assigned }] : []),
-  ];
-  return <>{feeds.map(({ name, feed }) => {
-    if (feed.status === "current" || feed.status === "stale") return null;
-    const label = feed.status === "loading" ? "Loading PRs…"
-      : feed.status === "disabled" ? "Arcanum login unavailable" : "PR list unavailable";
-    return <p className="pr-list-notice" role="status" key={name}>
-      {name} · {label}
-    </p>;
-  })}</>;
 }

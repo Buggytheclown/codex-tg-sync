@@ -1,21 +1,35 @@
 import { useEffect, useRef, useState } from "react";
-import { allPRBoardFilters, type PersonalBoard, type PRBoardFilter } from "./PersonalPRBoard";
+import { boardSections, type BoardSectionID, type PersonalBoard } from "./PersonalPRBoard";
 
 const filtersKey = "codex-tg.pr-filters";
+const sectionsKey = "codex-tg.pr-sections.v1";
 const collapsedPrefix = "codex-tg.pr-collapsed.";
 const unlinkedCollapsedKey = "codex-tg.unlinked-lane-collapsed";
 
-function readFilters(): readonly PRBoardFilter[] {
+function readSections(): ReadonlySet<BoardSectionID> {
+  const primary = boardSections.filter(section => section !== "linked");
   try {
-    const raw = window.localStorage.getItem(filtersKey);
-    const saved: unknown = raw === null ? null : JSON.parse(raw);
-    if (Array.isArray(saved) && saved.every(value => allPRBoardFilters.includes(value))) {
-      return allPRBoardFilters.filter(filter => saved.includes(filter));
+    const storage = window.localStorage;
+    const raw = storage.getItem(sectionsKey);
+    if (raw !== null) {
+      const saved: unknown = JSON.parse(raw);
+      return new Set(Array.isArray(saved) && saved.every(value => boardSections.includes(value)) ? saved : []);
     }
+    const collapsed = new Set<BoardSectionID>();
+    try {
+      const legacy: unknown = JSON.parse(storage.getItem(filtersKey) || "null");
+      if (Array.isArray(legacy) && legacy.every(value => primary.some(section => section === value))) {
+        for (const section of primary) if (!legacy.includes(section)) collapsed.add(section);
+      }
+    } catch {
+      // The old w/o PRs preference is independent of the chip list.
+    }
+    if (storage.getItem(unlinkedCollapsedKey) === "true") collapsed.add("unlinked");
+    return collapsed;
   } catch {
     // Use the defaults when storage or its contents are unavailable.
+    return new Set();
   }
-  return allPRBoardFilters;
 }
 
 function readCollapsedPRs() {
@@ -39,22 +53,28 @@ export function personalPRSnapshotPath() {
 }
 
 export function usePRBoardPreferences(board: PersonalBoard) {
-  const [filters, setFilters] = useState(readFilters);
+  const [collapsedSections, setCollapsedSections] = useState(readSections);
   const [collapsed, setCollapsed] = useState(readCollapsedPRs);
-  const [unlinkedCollapsed, setUnlinkedCollapsed] = useState(() => {
-    try {
-      return window.localStorage.getItem(unlinkedCollapsedKey) === "true";
-    } catch {
-      return false;
-    }
-  });
   const terminal = useRef(new Set<string>());
 
-  function toggleFilter(filter: PRBoardFilter) {
-    const next = filters.includes(filter) ? filters.filter(value => value !== filter) : [...filters, filter];
-    setFilters(next);
+  useEffect(() => {
     try {
-      window.localStorage.setItem(filtersKey, JSON.stringify(next));
+      const storage = window.localStorage;
+      if (storage.getItem(sectionsKey) === null) {
+        storage.setItem(sectionsKey, JSON.stringify([...collapsedSections]));
+      }
+    } catch {
+      // Nothing to migrate when storage is unavailable.
+    }
+  }, [collapsedSections]);
+
+  function toggleSection(section: BoardSectionID) {
+    const next = new Set(collapsedSections);
+    if (next.has(section)) next.delete(section);
+    else next.add(section);
+    setCollapsedSections(next);
+    try {
+      window.localStorage.setItem(sectionsKey, JSON.stringify([...next]));
     } catch {
       // Keep the current tab usable with storage disabled or full.
     }
@@ -71,17 +91,6 @@ export function usePRBoardPreferences(board: PersonalBoard) {
       else window.localStorage.removeItem(key);
     } catch {
       // The in-memory state still reflects the interaction.
-    }
-  }
-
-  function toggleUnlinkedLane() {
-    const next = !unlinkedCollapsed;
-    setUnlinkedCollapsed(next);
-    try {
-      if (next) window.localStorage.setItem(unlinkedCollapsedKey, "true");
-      else window.localStorage.removeItem(unlinkedCollapsedKey);
-    } catch {
-      // Keep the state for the current tab when storage is unavailable.
     }
   }
 
@@ -110,5 +119,5 @@ export function usePRBoardPreferences(board: PersonalBoard) {
     });
   }, [board]);
 
-  return { filters, collapsed, toggleFilter, toggleLane, unlinkedCollapsed, toggleUnlinkedLane };
+  return { collapsedSections, collapsed, toggleSection, toggleLane };
 }

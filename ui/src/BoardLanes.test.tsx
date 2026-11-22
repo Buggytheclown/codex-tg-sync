@@ -25,7 +25,8 @@ it("keeps a departing lane inert in order and reverses from its current height i
   try {
     const a = { id: "42", content: <button>First lane</button> };
     const b = { id: "43", content: <button>Second lane</button> };
-    const tree = (lanes: typeof a[]) => <StrictMode><BoardLanes lanes={lanes} /></StrictMode>;
+    const tree = (lanes: typeof a[], moved?: (id: string) => boolean) =>
+      <StrictMode><BoardLanes lanes={lanes} moved={moved} /></StrictMode>;
     const { rerender } = render(tree([a, b]));
     const first = screen.getByRole("button", { name: "First lane" });
     const slot = first.closest(".pr-lane-slot")!;
@@ -49,6 +50,15 @@ it("keeps a departing lane inert in order and reverses from its current height i
     rerender(tree([a, b]));
     expect(animations.at(-1)).toMatchObject({ from: "0fr", to: "1fr" });
     expect(animations.at(-1)?.cancel).not.toHaveBeenCalled();
+
+    animations.at(-1)!.progress = 0.5;
+    rerender(tree([b], id => id === "42"));
+    const footprint = screen.getByText("First lane").closest(".pr-lane-slot")!;
+    expect(footprint.hasAttribute("data-moved")).toBe(true);
+    rerender(tree([b]));
+    expect(footprint.hasAttribute("data-moved")).toBe(true);
+    rerender(tree([a, b]));
+    expect(footprint.hasAttribute("data-moved")).toBe(false);
   } finally {
     Reflect.deleteProperty(HTMLElement.prototype, "animate");
   }

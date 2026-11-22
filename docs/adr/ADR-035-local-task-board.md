@@ -529,13 +529,18 @@ migrated from stored data and retries never create another chat or turn.
 
 ## Personal PR lists on the board
 
-The independent Outgoing, Assigned and w/o PRs chips replace the single PR
-selector. The enabled PR lists combine by PR ID, sorted by Arcanum update time.
+The board stacks independent collapsible Outgoing, Assigned and w/o PRs
+sections. Each PR section sorts lanes by Arcanum update time.
 Outgoing includes draft PRs where the configured login is author or coauthor.
 Assigned includes published open PRs awaiting that login. Either list may
-display PRs without a local card. All chips together retain the previous All
-scope. Cards without a PR appear in a collapsible w/o PRs lane under the PR
-lanes. Its header counts visible matching cards.
+display PRs without a local card. A PR in both lists has two role tags and
+one lane, in Outgoing when expanded or in the expanded Assigned section
+otherwise. Supplemental linked PRs use their last known roles. A linked PR
+without a known role has a lane in the conditional Linked PRs section.
+The heading sticks to the scrollport within its expanded section. The count
+predicts matching lanes with that section expanded. The w/o PRs count
+tracks matching active cards. An unavailable first result has an unknown
+count. Cached successful counts remain available after feed failures.
 
 Grouping uses the explicit PR ID. The Tracker ticket can be searched but
 does not determine membership. The local projection supplements the open
@@ -559,13 +564,16 @@ multiple offset pages requires confirmation in a subsequent complete read. The
 cache is scoped to the configured login and excluded from diagnostic listings.
 The existing explicit Done read and search-only budgets remain in effect.
 
-The browser saves the selected chips and collapsed lanes in localStorage.
-The w/o PRs lane starts expanded and has its own preference independent of PR
-list results and cleanup.
-Expanding or collapsing a lane changes the height of its body. Filtering or
-completing a lane changes the height of the entire row, including its spacing.
+The browser saves collapsed sections and collapsed PR lanes independently
+in localStorage. The first visit migrates unchecked chips and the former
+w/o PRs lane preference.
+Expanding or collapsing a section or lane changes the height of its body.
+Searching or completing a lane changes the height of the entire row,
+including its spacing.
 Departing rows cease to be interactive immediately and leave the layout when
-their height reaches zero. The following rows move together with their cards.
+their height reaches zero. If a PR changes sections, its old row is hidden
+while its footprint shrinks. A live inline editor defers an incoming role's
+relocation until the edit closes. The following rows move with their cards.
 Card placement is measured within each group of columns so lane movement
 does not trigger card translations. Reduced motion applies layout changes
 immediately.

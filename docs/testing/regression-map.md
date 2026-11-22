@@ -629,7 +629,7 @@ For live Telegram QA, verify:
 
 ### Personal PR board
 
-`ui/src/taskTypes.test.tsx` covers filter combinations, overlap and sorting,
+`ui/src/taskTypes.test.tsx` covers section combinations, role overlap and sorting,
 passive PR rows, linked cards and archive, focus catch-up without events,
 initial failure, preserved details drafts and rejected cross-lane writes.
 Explicit grouping tests distinguish a shared Tracker ticket from a shared PR ID.
@@ -640,20 +640,23 @@ persistent list and cooldown after restart, partial page retention, independent
 query failure, confirmation of absence, local diagnostic filtering and passive
 PR SSE invalidation. Existing tests cover ordinary card moves and explicit Done.
 
-`ui/src/prBoardPreferences.test.tsx` covers restored filters and collapsed
-lanes, an empty selection, storage errors, and cleanup using two current feeds
-before chip or search filtering. A preference deleted by another tab stays
-deleted when unrelated settings are changed. The w/o PRs lane count follows
-search, and its collapse state survives chip toggles, feed changes and reload
-independently of PR collapse preferences.
+`ui/src/prBoardPreferences.test.tsx` covers migrated chip choices, restored
+section and PR collapse, all sections folded or open, storage errors and
+cleanup using two current feeds before grouping or search. A preference
+deleted by another tab stays deleted when unrelated settings are changed.
+Counts follow matching lanes or unlinked cards while collapsed, using
+incoming or cached snapshots independently by PR feed. A stale open row
+stays hidden after a confirmed merge and Done. A folded inline draft
+survives successive background role changes.
 
-`ui/src/BoardLanes.test.tsx` covers inert exit rows, order, and reversal from the
-current height. `ui/src/boardMotion.test.ts` checks that a moving lane leaves
+`ui/src/BoardLanes.test.tsx` covers inert exit rows, order, concealment after a
+move and reversal from the current height. `ui/src/boardMotion.test.ts` checks that a moving lane leaves
 card placement alone and that cards still animate when reordered within a lane.
-Browser QA checks collapse and expansion, filter changes, and confirmed Done
-with the neighboring lane's heading and cards moving together. Check rapid
-reversal, the Done archive, drag placement during lane motion, and reduced
-motion on fixtures.
+Browser QA checks sticky handoff, focus visibility and collapse from the
+middle of a long section in the desktop board scrollport and mobile page.
+Check rapid reversal, role changes with an inline draft, one visible copy
+of a PR when it moves, the Done archive, drag placement during lane motion,
+and reduced motion on fixtures.
 
 ## Tracker task and empty chat
 
