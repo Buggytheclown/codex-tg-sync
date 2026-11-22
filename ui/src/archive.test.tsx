@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {App} from "./App";
 import {compactTask,emptyConfig,type Task} from "./model";
@@ -15,7 +15,12 @@ it("loads Done explicitly and never refetches its list or selected detail on bac
  vi.stubGlobal("fetch",fetchMock);render(<App/>);await screen.findByRole("button",{name:/TASK active/});
  const count=(path:string)=>fetchMock.mock.calls.filter(([p])=>p===path).length;
  expect(count("/v1/task-cards?column=done")).toBe(0);
- fireEvent.click(screen.getByRole("button",{name:"Show Done"}));
+ const header=within(screen.getByRole("banner"));
+ const showDone=header.getByRole("button",{name:"Show Done"});
+ const search=header.getByRole("textbox",{name:"Search tasks"});
+ expect(showDone.compareDocumentPosition(search)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(screen.queryByRole("heading",{name:/^Task board/})).toBeNull();
+ fireEvent.click(showDone);
  fireEvent.click(await screen.findByRole("button",{name:/TASK archived/}));await screen.findByLabelText("Title");
  const listCount=count("/v1/task-cards?column=done"),detailCount=count("/v1/tasks/archived");
  await act(async()=>{invalidate();fireEvent.focus(window);stream.onerror?.();stream.onopen?.()});

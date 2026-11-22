@@ -1034,6 +1034,49 @@ export function App() {
         <button className="primary" onClick={() => open("new-task")}>
           ＋ New task
         </button>
+        <div className="header-board-tools">
+          <span className="done-toggle-slot">
+            <span className="done-toggle-size" aria-hidden="true">{showDone ? "Hide Done" : "Show Done"}</span>
+            <button
+              className={`done-toggle${drag && !showDone ? " done-drop-target" : ""}${insertion?.column === "done" && !showDone ? " drop-active" : ""}`}
+              aria-label={drag && !showDone ? "Drop task in Done" : showDone ? "Hide Done" : "Show Done"}
+              aria-pressed={showDone}
+              onDragOver={e => {
+                if (showDone || !dragRef.current || pendingMove.current) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                setInsertion({ column: "done", beforeID: "" });
+              }}
+              onDragLeave={e => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInsertion(null);
+              }}
+              onDrop={e => { if (!showDone && dragRef.current) drop(e, "done"); }}
+              onClick={() => {
+                if (dragRef.current) return;
+                const visible = !showDone;
+                setShowDone(visible);
+                try {
+                  window.localStorage.setItem("codex-tg.show-done", String(visible));
+                } catch {
+                  // The toggle still works when browser storage is unavailable.
+                }
+              }}
+            >
+              {drag && !showDone ? <><span className="done-drop-icon" aria-hidden="true">✓</span><span>Done</span><small>Drop here</small></> : showDone ? "Hide Done" : "Show Done"}
+            </button>
+          </span>
+          <label className="search">
+            <span aria-hidden="true">⌕</span>
+            <input
+              aria-label="Search tasks"
+              placeholder="Find a task…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              disabled={!!drag}
+            />
+            <kbd>⌕</kbd>
+          </label>
+        </div>
       </header>
       <aside className="sources">
         <div className="sources-heading">
@@ -1074,65 +1117,9 @@ export function App() {
           {!collapsed && !sources.length && <p className="empty-sources">Connect a PR inbox or a schedule.</p>}
         </div>
       </aside>
-      <main className="board" onClickCapture={e => {
+      <main className="board" aria-label="Task board" onClickCapture={e => {
         if (motion.current!.suppressClick(e.nativeEvent)) { e.preventDefault(); e.stopPropagation(); }
       }}>
-        <div className="board-heading">
-          <div>
-            <h1>
-              Task board{" "}
-              <span>
-                {
-                  tasks.filter((t) => !isSource(t) && t.column !== "done")
-                    .length
-                }
-              </span>
-            </h1>
-          </div>
-          <div className="board-tools">
-            <label className="search">
-              <span aria-hidden="true">⌕</span>
-              <input
-                aria-label="Search tasks"
-                placeholder="Find a task…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                disabled={!!drag}
-              />
-              <kbd>⌕</kbd>
-            </label>
-            <span className="done-toggle-slot">
-              <span className="done-toggle-size" aria-hidden="true">{showDone ? "Hide Done" : "Show Done"}</span>
-              <button
-                className={`done-toggle${drag && !showDone ? " done-drop-target" : ""}${insertion?.column === "done" && !showDone ? " drop-active" : ""}`}
-                aria-label={drag && !showDone ? "Drop task in Done" : showDone ? "Hide Done" : "Show Done"}
-                aria-pressed={showDone}
-                onDragOver={e => {
-                  if (showDone || !dragRef.current || pendingMove.current) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  setInsertion({ column: "done", beforeID: "" });
-                }}
-                onDragLeave={e => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInsertion(null);
-                }}
-                onDrop={e => { if (!showDone && dragRef.current) drop(e, "done"); }}
-                onClick={() => {
-                  if (dragRef.current) return;
-                  const visible = !showDone;
-                  setShowDone(visible);
-                  try {
-                    window.localStorage.setItem("codex-tg.show-done", String(visible));
-                  } catch {
-                    // The toggle still works when browser storage is unavailable.
-                  }
-                }}
-              >
-                {drag && !showDone ? <><span className="done-drop-icon" aria-hidden="true">✓</span><span>Done</span><small>Drop here</small></> : showDone ? "Hide Done" : "Show Done"}
-              </button>
-            </span>
-          </div>
-        </div>
         {error && (
           <div role="alert" className="error-banner">
             <span>{error}</span>

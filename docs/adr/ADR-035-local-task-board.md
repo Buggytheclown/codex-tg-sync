@@ -529,6 +529,10 @@ migrated from stored data and retries never create another chat or turn.
 
 ## Personal PR lists on the board
 
+Show Done and task search appear in that order in the app header. The
+board starts with the first section. When the archive is hidden, the
+header's Done control also serves as the drop target.
+
 The board stacks independent collapsible Outgoing, Assigned and w/o PRs
 sections. Each PR section sorts lanes by Arcanum update time.
 Outgoing includes draft PRs where the configured login is author or coauthor.

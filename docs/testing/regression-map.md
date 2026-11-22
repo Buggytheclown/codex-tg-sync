@@ -654,6 +654,8 @@ move and reversal from the current height. `ui/src/boardMotion.test.ts` checks t
 card placement alone and that cards still animate when reordered within a lane.
 Browser QA checks sticky handoff, focus visibility and collapse from the
 middle of a long section in the desktop board scrollport and mobile page.
+Verify that Show Done precedes search in the app header, and that the
+hidden Done drop target reaches above the board scrollport.
 Check that the divider and count stay aligned above the indented content
 at desktop, narrow board, and mobile widths.
 Check rapid reversal, role changes with an inline draft, one visible copy
