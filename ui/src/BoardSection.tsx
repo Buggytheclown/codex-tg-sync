@@ -43,6 +43,7 @@ export function BoardSection({ id, count, notice, collapsed, disabled, onToggle,
         <span className="pr-lane-chevron" aria-hidden="true" />
         <span id={titleID}>{label}</span>
         {notice && <span className="board-section-notice">{notice}</span>}
+        <span className="board-section-divider" aria-hidden="true" />
         <span className="count board-section-count" aria-hidden="true">{notice ? "—" : count}</span>
         <span id={countID} hidden>{notice ? `Count unknown. ${notice}` : `${count} ${unit}${count === 1 ? "" : "s"}`}</span>
       </button>

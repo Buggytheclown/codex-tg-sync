@@ -537,8 +537,10 @@ display PRs without a local card. A PR in both lists has two role tags and
 one lane, in Outgoing when expanded or in the expanded Assigned section
 otherwise. Supplemental linked PRs use their last known roles. A linked PR
 without a known role has a lane in the conditional Linked PRs section.
-The heading sticks to the scrollport within its expanded section. The count
-predicts matching lanes with that section expanded. The w/o PRs count
+The frame-free section heading uses a divider before the count and indents its
+lanes and unlinked cards. The heading sticks to the scrollport within its
+expanded section. The count predicts matching lanes with that section
+expanded. The w/o PRs count
 tracks matching active cards. An unavailable first result has an unknown
 count. Cached successful counts remain available after feed failures.
 
