@@ -6,18 +6,26 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "storybook:worker": "node -e \"require('node:fs').mkdirSync('.storybook/static', { recursive: true })\" && msw init .storybook/static --no-save",
+    "storybook": "npm run storybook:worker && storybook dev --host 127.0.0.1 --port 6006 --exact-port --no-open --disable-telemetry",
+    "build-storybook": "npm run storybook:worker && storybook build --disable-telemetry"
   },
   "dependencies": {
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@storybook/addon-docs": "10.6.0",
+    "@storybook/react-vite": "10.6.0",
+    "@testing-library/react": "^16.3.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.5.0",
-    "@testing-library/react": "^16.3.0",
     "jsdom": "^26.1.0",
+    "msw": "2.15.0",
+    "msw-storybook-addon": "3.0.3",
+    "storybook": "10.6.0",
     "typescript": "~5.8.3",
     "vite": "^6.3.0",
     "vitest": "^3.2.0"

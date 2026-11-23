@@ -25,6 +25,7 @@ The repository is public. Never commit private paths, tokens, Telegram ids, loca
 - Telegram routing, topics, approvals, input, lifecycle, or rendering: read `docs/testing/regression-map.md` and ADR-032.
 - Public commands or product behavior: read `docs/research/contract-matrix.md`.
 - Feature planning or review handoff: read `docs/process/agent-workflow.md` and the related brief.
+- Task board visual work: start with [the UI catalog](ui/README.md#storybook). Reuse the nearest existing pattern and update its story when adding a visible state or variant.
 - Releases or public positioning: read README plus the active wiki pages.
 - Historical ADRs and release notes document earlier behavior. ADR-032 supersedes their direct-message observer contracts.
 

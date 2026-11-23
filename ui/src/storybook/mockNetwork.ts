@@ -1,0 +1,191 @@
+import { http, HttpResponse, sse } from "msw";
+import { setupWorker } from "msw/browser";
+import { mswLoader } from "msw-storybook-addon/csf3";
+import { createBoardFixture, exampleCard } from "./boardFixture";
+import type { Column, Priority, Task } from "../model";
+import type { BoardViewStorage } from "../usePRBoardPreferences";
+
+const readinessPath = "/v1/storybook-ready";
+const readinessHeader = "x-storybook-fixture";
+
+const loadMSW = mswLoader(async () => {
+  const worker = setupWorker(http.get(readinessPath, () =>
+    new HttpResponse(null, { status: 204, headers: { [readinessHeader]: "ready" } })));
+  await worker.start({
+    quiet: true,
+    onUnhandledRequest(request, print) {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/v1" || pathname.startsWith("/v1/") || pathname === "/health") print.error();
+    },
+  });
+  return worker;
+});
+
+type LoaderContext = Parameters<typeof loadMSW>[0];
+let activeNetwork: symbol | undefined;
+
+export async function loadMockNetwork(context: Pick<LoaderContext, "parameters" | "abortSignal">) {
+  // The addon uses parameters and attaches its worker to the story context.
+  const loaderContext = context as LoaderContext & { msw: ReturnType<typeof setupWorker> };
+  await loadMSW(loaderContext);
+  const owner = Symbol();
+  activeNetwork = owner;
+  const releaseNetwork = () => {
+    context.abortSignal.removeEventListener("abort", releaseNetwork);
+    if (activeNetwork !== owner) return;
+    activeNetwork = undefined;
+    loaderContext.msw.resetHandlers();
+  };
+  context.abortSignal.addEventListener("abort", releaseNetwork, { once: true });
+  try {
+    const response = await fetch(readinessPath, { signal: context.abortSignal });
+    if (response.headers.get(readinessHeader) !== "ready") {
+      throw new Error("Storybook API mocks did not respond. Reload the preview to restart the test worker.");
+    }
+  } catch (error) {
+    releaseNetwork();
+    throw error;
+  }
+  return { releaseNetwork };
+}
+
+export const trackerLookup = http.post("/v1/tracker/lookup", () =>
+  HttpResponse.json({ summary: "Add a retry regression test", url: "https://st.yandex-team.ru/DEMO-42" }));
+
+export type BoardOptions = {
+  details?: "empty" | "loading" | "failOnce";
+  slowOverview?: boolean;
+  refresh?: boolean;
+  dense?: boolean;
+};
+
+function wait(signal: AbortSignal, duration?: number) {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>(resolve => {
+    const timeout = duration === undefined ? undefined : setTimeout(finish, duration);
+    signal.addEventListener("abort", finish, { once: true });
+    function finish() {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+  });
+}
+
+type SaveBody = Partial<Pick<Task, "title" | "description" | "priority" | "config" | "source_url" | "polling">> & {
+  expected_version: number;
+};
+
+const failure = (status: number, error: string) => HttpResponse.json({ error }, { status });
+
+export function createBoardSession(options: BoardOptions) {
+  const board = createBoardFixture(undefined, options.dense);
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  const preferences = new Map<string, string>();
+  if (options.dense) {
+    preferences.set("codex-tg.pr-sections.v1", JSON.stringify(["assigned"]));
+    preferences.set("codex-tg.pr-collapsed.9112", "true");
+  }
+  const viewStorage: BoardViewStorage = {
+    getItem: key => preferences.get(key) ?? null,
+    setItem: (key, value) => { preferences.set(key, value); },
+    removeItem: key => { preferences.delete(key); },
+    key: index => [...preferences.keys()][index] ?? null,
+    get length() { return preferences.size; },
+  };
+  let rejectDetailsOnce = options.details === "failOnce";
+  const handlers = [
+    http.get("/v1/task-cards", ({ request }) =>
+      HttpResponse.json(board.cards(new URL(request.url).searchParams.get("column") === "done"))),
+    http.get("/v1/personal-prs", () => HttpResponse.json(board.personalPRs())),
+    sse<{ invalidate: string }>("/v1/task-events", ({ client, request }) => {
+      if (!options.refresh) return;
+      void wait(AbortSignal.any([signal, request.signal]), 1200).then(() => {
+        if (signal.aborted || request.signal.aborted) return;
+        board.refreshPRs();
+        client.send({ event: "invalidate", data: "{}" });
+      });
+    }),
+    http.get<{ id: string }>("/v1/tasks/:id", async ({ params }) => {
+      if (options.details === "loading" && params.id === board.selectedID) await wait(signal);
+      if (signal.aborted) return failure(410, "Example closed.");
+      if (rejectDetailsOnce && params.id === board.selectedID) {
+        // Initial card reads and the event stream can trigger overlapping detail requests.
+        await wait(signal, 500);
+        if (signal.aborted) return failure(410, "Example closed.");
+        rejectDetailsOnce = false;
+        return failure(503, "Could not load task details.");
+      }
+      const task = board.details(params.id);
+      return task ? HttpResponse.json(task) : failure(404, "Unknown demo task.");
+    }),
+    http.get<{ id: string }>("/v1/tasks/:id/events", ({ params }) => HttpResponse.json(board.events(params.id))),
+    http.get("/v1/tasks/:id/chat-name", () => HttpResponse.json({ name: "Review payment retries" })),
+    http.patch<{ id: string }, SaveBody>("/v1/tasks/:id", async ({ params, request }) => {
+      const { expected_version, ...fields } = await request.json();
+      await wait(signal, options.slowOverview ? 1800 : 350);
+      if (signal.aborted) return failure(410, "Example closed.");
+      const saved = board.save(params.id, expected_version, fields);
+      return saved ? HttpResponse.json(saved) : failure(409, "Demo task or version changed.");
+    }),
+    http.post<{ id: string }, { expected_version: number; priority: Priority }>(
+      "/v1/tasks/:id/priority", async ({ params, request }) => {
+        const { expected_version, priority } = await request.json();
+        if (signal.aborted) return failure(410, "Example closed.");
+        const updated = board.save(params.id, expected_version, { priority });
+        return updated ? HttpResponse.json(exampleCard(updated)) : failure(409, "Demo task or version changed.");
+      },
+    ),
+    http.post<{ id: string }, { expected_version: number; ticket_url: string }>(
+      "/v1/tasks/:id/ticket", async ({ params, request }) => {
+        const { expected_version, ticket_url } = await request.json();
+        if (signal.aborted) return failure(410, "Example closed.");
+        const updated = board.save(params.id, expected_version, { ticket_url });
+        return updated ? HttpResponse.json(exampleCard(updated)) : failure(409, "Demo task or version changed.");
+      },
+    ),
+    http.post<{ id: string; operation: string }, { expected_version: number; column: Column; before_task_id?: string }>(
+      "/v1/tasks/:id/:operation", async ({ params, request }) => {
+        if (params.operation !== "move" && params.operation !== "reorder") {
+          return failure(501, "This action is outside the board example.");
+        }
+        const { expected_version, column, before_task_id } = await request.json();
+        if (signal.aborted) return failure(410, "Example closed.");
+        const saved = board.move(params.id, expected_version, column, before_task_id);
+        return saved ? HttpResponse.json(saved) : failure(409, "Demo task or version changed.");
+      },
+    ),
+    http.get<{ id: string }>("/v1/personal-prs/:id/move-to-done", ({ params }) =>
+      HttpResponse.json(board.preview(params.id))),
+    http.post<{ id: string }, { cards: Pick<Task, "id" | "version">[] }>(
+      "/v1/personal-prs/:id/move-to-done", async ({ params, request }) => {
+        const { cards } = await request.json();
+        if (signal.aborted) return failure(410, "Example closed.");
+        const moved = board.completePR(params.id, cards);
+        return moved ? HttpResponse.json(moved) : failure(409, "Demo cards changed.");
+      },
+    ),
+  ];
+  return {
+    id: board.selectedID,
+    selectedID: options.details === "empty" ? null : board.selectedID,
+    getViewStorage: () => viewStorage,
+    handlers,
+    stop: () => lifetime.abort(),
+  };
+}
+
+export function setBoardStorySelection(selectedID: string | null) {
+  // Preserve Storybook's routing parameters when the product sets its task deep link.
+  const url = new URL(window.location.href);
+  const previousTask = url.searchParams.get("task");
+  function selectTask(taskID: string | null) {
+    const current = new URL(window.location.href);
+    if (taskID) current.searchParams.set("task", taskID);
+    else current.searchParams.delete("task");
+    window.history.replaceState(window.history.state, "", current);
+  }
+  selectTask(selectedID);
+  return () => selectTask(previousTask);
+}

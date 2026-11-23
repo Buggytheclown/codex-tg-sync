@@ -1,0 +1,195 @@
+import { compactTask, defaultPolling, effectivePRID, emptyConfig } from "../model";
+import type { CardPollingRule, Polling, Task, TaskEvent } from "../model";
+import type { PersonalBoard } from "../PersonalPRBoard";
+import { placeTask } from "../taskOrder";
+
+export const demoPR = { review: "9101", conflicts: "9102", merged: "9103" } as const;
+const stamp = "2026-01-15T09:00:00Z";
+
+export function exampleTask(changes: Partial<Task> = {}): Task {
+  return {
+    id: "example-task", card_type: "task", title: "Write release notes", description: "",
+    column: "todo", priority: "normal", position: 1, thread_id: "", source_url: "",
+    source_key: "", config: emptyConfig(), version: 1, created_at: stamp, updated_at: stamp,
+    requests: [], ...changes,
+  };
+}
+
+export function exampleWaiting(): Polling {
+  return {
+    type: "rules", mode: "once", action: { type: "return_task" },
+    config: { rules: [{
+      id: "demo-rule", title: "Review feedback",
+      type: "pr_wait", config: { pr_id: demoPR.review, interval_seconds: 60, condition_groups: [["request_changes"], ["pr_merged"]] },
+      action: { type: "return_task", column: "inbox" },
+    }] },
+  };
+}
+
+export function exampleSource(type: "pr_review_source" | "pr_changes_source" | "cron" = "pr_review_source"): Task {
+  const source = {
+    pr_review_source: { name: "Incoming review requests", title: "Review {{pr_title}}", description: "Open the changes and leave feedback." },
+    pr_changes_source: { name: "Feedback on my PRs", title: "Address feedback on {{pr_title}}", description: "Review the requested changes." },
+    cron: { name: "Weekly release checklist", title: "Check the weekly release", description: "Review the outstanding rollout tasks." },
+  }[type];
+  return exampleTask({
+    title: source.name, column: "polling",
+    polling: {
+      ...defaultPolling(type),
+      config: type === "cron" ? { cron: "0 9 * * 1", timezone: "UTC" } : {
+        login: "demo-user", interval_seconds: 60,
+        ...(type === "pr_changes_source" ? { condition_groups: [["request_changes"], ["merge_checks_failed"]] } : {}),
+      },
+      action: {
+        type: "create_task", column: "inbox", initial_launch: { mode: "none" },
+        child_definition: { title: source.title, description: source.description, config: emptyConfig() },
+      },
+    },
+  });
+}
+
+export function examplePR() {
+  return exampleTask({
+    card_type: "pr", arcanum_pr_id: demoPR.review, source_key: `arcanum_changes:${demoPR.review}`,
+    title: "Review payment retry behaviour",
+    description: "Check the retry path and make sure a duplicate request leaves the balance unchanged.",
+    column: "polling", priority: "high", thread_id: "storybook-example-thread",
+    polling: exampleWaiting(),
+    pr_status: {
+      lifecycle: "open", common_status: "review_completed", label: "Review completed",
+      last_attempt_at: stamp, last_success_at: stamp, stale: false, unavailable: false,
+    },
+  });
+}
+
+export function exampleSchedule(): Task {
+  return exampleTask({
+    card_type: "schedule", title: "Check the weekly report", column: "todo",
+    polling: {
+      ...defaultPolling("cron"), mode: "once", config: { cron: "0 9 * * 1", timezone: "UTC" },
+      action: { type: "return_task", column: "inbox" },
+    },
+  });
+}
+
+function cardRules(task: Task): CardPollingRule[] | undefined {
+  return task.polling?.config.rules?.map(rule => ({
+    type: rule.type, title: rule.title, pr_id: rule.config.pr_id, condition_groups: rule.config.condition_groups,
+  }));
+}
+
+export function exampleCard(task: Task) {
+  return compactTask(task, cardRules(task));
+}
+
+type SavedFields = Partial<Pick<Task, "title" | "description" | "priority" | "config" | "source_url" | "polling" | "column" | "position" | "ticket_url">>;
+type CardVersion = Pick<Task, "id" | "version">;
+type PersonalPR = PersonalBoard["outgoing"]["items"][number];
+
+const densePRs = {
+  outgoing: [
+    { id: "9111", summary: "Support monthly reconciliation when a partial refund arrives after the statement cutoff", common_status: "waiting_for_review", label: "Waiting for review" },
+    { id: "9112", summary: "Retain request IDs across regional failover", common_status: "waiting_for_changes", label: "Waiting for changes" },
+    { id: "9113", summary: "Document the migration for delayed settlements", common_status: "draft", label: "Draft" },
+  ],
+  assigned: [
+    { id: "9114", summary: "Audit data exports for accounts with multiple settlement currencies", common_status: "waiting_for_checks", label: "Waiting for checks" },
+    { id: "9115", summary: "Remove expired callbacks from the onboarding flow", common_status: "ready_to_merge", label: "Ready to merge" },
+  ],
+  linked: [
+    { id: "9116", summary: "Backfill the invoice timeline for imported accounts", common_status: "waiting_for_review", label: "Waiting for review" },
+  ],
+} satisfies Record<"outgoing" | "assigned" | "linked", PersonalPR[]>;
+
+export function createBoardFixture(visitID: string = crypto.randomUUID(), dense = false) {
+  const id = (key: string) => `storybook-${visitID}-${key}`;
+  const sample: Task[] = [
+    { ...examplePR(), id: id("review") },
+    exampleTask({
+      id: id("tests"), linked_pr_id: demoPR.review, title: "Add a retry regression test",
+      description: "Keep the test case focused on a single payment.", ticket_url: "https://st.yandex-team.ru/DEMO-42",
+      thread_id: "storybook-example-test-thread", column: "todo",
+    }),
+    { ...exampleSchedule(), id: id("schedule") },
+    { ...exampleSource(), id: id("source") },
+    exampleTask({ id: id("merged-inbox"), linked_pr_id: demoPR.merged, title: "Verify merged changes", column: "inbox" }),
+    exampleTask({ id: id("merged-todo"), linked_pr_id: demoPR.merged, title: "Close the rollout checklist" }),
+    exampleTask({ id: id("done"), title: "Record the previous rollout", column: "done", done_at: stamp }),
+  ];
+  const tasks = new Map(sample.map(task => [task.id, task]));
+  let refreshed = false;
+  const selectedID = id("review");
+  if (dense) {
+    const selected = tasks.get(selectedID)!;
+    tasks.set(selectedID, {
+      ...selected,
+      title: "Review payment retries when the provider confirms a duplicate after the original request timed out",
+    });
+    for (const pr of [...densePRs.outgoing, ...densePRs.assigned, ...densePRs.linked]) {
+      const card = exampleTask({ id: id(pr.id), linked_pr_id: pr.id, title: pr.summary, column: "inbox" });
+      tasks.set(card.id, card);
+    }
+  }
+  const related = (pr: string) => [...tasks.values()].filter(task => task.column !== "done" && effectivePRID(task) === pr);
+  function extraPRs(section: keyof typeof densePRs): PersonalPR[] {
+    return dense ? densePRs[section].filter(pr => section !== "linked" || related(pr.id).length > 0)
+      .map(pr => ({ lifecycle: "open", author: "demo-author", updated_at: "2026-01-14T09:00:00Z", ...pr })) : [];
+  }
+  function save(taskID: string, version: number, fields: SavedFields) {
+    const task = tasks.get(taskID);
+    if (!task || task.version !== version) return;
+    const updated = {
+      ...task, ...fields, version: task.version + 1, updated_at: stamp,
+      done_at: fields.column === "done" ? stamp : task.done_at,
+    };
+    tasks.set(taskID, updated);
+    return updated;
+  }
+  return {
+    selectedID,
+    details: (taskID: string) => tasks.get(taskID),
+    cards: (archive: boolean) => [...tasks.values()]
+      .filter(task => (task.column === "done") === archive).map(exampleCard),
+    events: (taskID: string): TaskEvent[] => tasks.has(taskID) ? [{
+      id: id("event"), task_id: taskID, kind: "created", event_key: id("created"),
+      created_at: stamp, result_task_id: "", payload: { title: "Demo task created" },
+    }] : [],
+    personalPRs: (): PersonalBoard => ({
+      outgoing: { status: "current", items: [{
+        id: demoPR.review, summary: "Payment retries · clarify duplicate handling", lifecycle: "open",
+        author: "demo-user", reviewers: [{ name: "demo-reviewer" }], issues: ["DEMO-42"],
+        updated_at: stamp, common_status: "review_completed", label: "Review completed",
+      }, ...extraPRs("outgoing")] },
+      assigned: { status: "current", items: [{
+        id: demoPR.conflicts, summary: refreshed ? "Currency rounding · refreshed snapshot" : "Currency rounding",
+        lifecycle: "open", author: "demo-reviewer", common_status: "conflicts", label: "Conflicts",
+      }, ...extraPRs("assigned")] },
+      linked: [...(related(demoPR.merged).length ? [{
+        id: demoPR.merged, summary: "Rollout checklist", lifecycle: "merged",
+        common_status: "merged", label: "Merged", outgoing: true,
+      }] : []), ...extraPRs("linked")],
+    }),
+    refreshPRs() { refreshed = true; },
+    save,
+    move(taskID: string, version: number, column: Task["column"], beforeID = "") {
+      const task = tasks.get(taskID);
+      if (!task || task.version !== version) return;
+      const lane = [...tasks.values()].filter(item => effectivePRID(item) === effectivePRID(task));
+      for (const item of placeTask(lane, task, column, beforeID, stamp)) {
+        tasks.set(item.id, item.id === taskID
+          ? { ...item, version: version + 1, updated_at: stamp }
+          : item);
+      }
+      return tasks.get(taskID);
+    },
+    preview: (pr: string) => pr === demoPR.merged
+      ? related(pr).map(({ id, version, title, column }) => ({ id, version, title, column }))
+      : [],
+    completePR(pr: string, submitted: CardVersion[]) {
+      const active = related(pr);
+      if (pr !== demoPR.merged || !active.length || active.length !== submitted.length ||
+        !active.every(task => submitted.some(card => card.id === task.id && card.version === task.version))) return;
+      return active.map(task => exampleCard(save(task.id, task.version, { column: "done" })!));
+    },
+  };
+}

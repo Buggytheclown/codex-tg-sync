@@ -6,10 +6,13 @@ const sectionsKey = "codex-tg.pr-sections.v1";
 const collapsedPrefix = "codex-tg.pr-collapsed.";
 const unlinkedCollapsedKey = "codex-tg.unlinked-lane-collapsed";
 
-function readSections(): ReadonlySet<BoardSectionID> {
+export type BoardViewStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+export const browserViewStorage = (): BoardViewStorage => window.localStorage;
+
+function readSections(getStorage: () => BoardViewStorage): ReadonlySet<BoardSectionID> {
   const primary = boardSections.filter(section => section !== "linked");
   try {
-    const storage = window.localStorage;
+    const storage = getStorage();
     const raw = storage.getItem(sectionsKey);
     if (raw !== null) {
       const saved: unknown = JSON.parse(raw);
@@ -32,12 +35,13 @@ function readSections(): ReadonlySet<BoardSectionID> {
   }
 }
 
-function readCollapsedPRs() {
+function readCollapsedPRs(getStorage: () => BoardViewStorage) {
   const collapsed = new Set<string>();
   try {
-    const storage = window.localStorage;
-    for (const key of Object.keys(storage)) {
-      if (!key.startsWith(collapsedPrefix)) continue;
+    const storage = getStorage();
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (!key?.startsWith(collapsedPrefix)) continue;
       const id = key.slice(collapsedPrefix.length);
       if (/^[1-9]\d*$/.test(id) && storage.getItem(key) === "true") collapsed.add(id);
     }
@@ -47,26 +51,26 @@ function readCollapsedPRs() {
   return collapsed;
 }
 
-export function personalPRSnapshotPath() {
-  const ids = [...readCollapsedPRs()].slice(0, 128);
+export function personalPRSnapshotPath(getStorage = browserViewStorage) {
+  const ids = [...readCollapsedPRs(getStorage)].slice(0, 128);
   return ids.length ? `/v1/personal-prs?collapsed=${ids.join(",")}` : "/v1/personal-prs";
 }
 
-export function usePRBoardPreferences(board: PersonalBoard) {
-  const [collapsedSections, setCollapsedSections] = useState(readSections);
-  const [collapsed, setCollapsed] = useState(readCollapsedPRs);
+export function usePRBoardPreferences(board: PersonalBoard, getStorage: () => BoardViewStorage) {
+  const [collapsedSections, setCollapsedSections] = useState(() => readSections(getStorage));
+  const [collapsed, setCollapsed] = useState(() => readCollapsedPRs(getStorage));
   const terminal = useRef(new Set<string>());
 
   useEffect(() => {
     try {
-      const storage = window.localStorage;
+      const storage = getStorage();
       if (storage.getItem(sectionsKey) === null) {
         storage.setItem(sectionsKey, JSON.stringify([...collapsedSections]));
       }
     } catch {
       // Nothing to migrate when storage is unavailable.
     }
-  }, [collapsedSections]);
+  }, [collapsedSections, getStorage]);
 
   function toggleSection(section: BoardSectionID) {
     const next = new Set(collapsedSections);
@@ -74,7 +78,7 @@ export function usePRBoardPreferences(board: PersonalBoard) {
     else next.add(section);
     setCollapsedSections(next);
     try {
-      window.localStorage.setItem(sectionsKey, JSON.stringify([...next]));
+      getStorage().setItem(sectionsKey, JSON.stringify([...next]));
     } catch {
       // Keep the current tab usable with storage disabled or full.
     }
@@ -87,8 +91,8 @@ export function usePRBoardPreferences(board: PersonalBoard) {
     setCollapsed(next);
     try {
       const key = collapsedPrefix + id;
-      if (next.has(id)) window.localStorage.setItem(key, "true");
-      else window.localStorage.removeItem(key);
+      if (next.has(id)) getStorage().setItem(key, "true");
+      else getStorage().removeItem(key);
     } catch {
       // The in-memory state still reflects the interaction.
     }
@@ -105,10 +109,10 @@ export function usePRBoardPreferences(board: PersonalBoard) {
     const keep = (id: string) => retained.has(id) || !complete && !terminal.current.has(id);
 
     // Read the current keys so removals include preferences saved in other tabs.
-    for (const id of readCollapsedPRs()) {
+    for (const id of readCollapsedPRs(getStorage)) {
       if (keep(id)) continue;
       try {
-        window.localStorage.removeItem(collapsedPrefix + id);
+        getStorage().removeItem(collapsedPrefix + id);
       } catch {
         // The in-memory state is still pruned below.
       }
@@ -117,7 +121,7 @@ export function usePRBoardPreferences(board: PersonalBoard) {
       const kept = [...current].filter(keep);
       return kept.length === current.size ? current : new Set(kept);
     });
-  }, [board]);
+  }, [board, getStorage]);
 
   return { collapsedSections, collapsed, toggleSection, toggleLane };
 }

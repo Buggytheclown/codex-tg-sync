@@ -662,6 +662,40 @@ Check rapid reversal, role changes with an inline draft, one visible copy
 of a PR when it moves, the Done archive, drag placement during lane motion,
 and reduced motion on fixtures.
 
+### Task board Storybook
+
+- Run `npm test`, `npm run build`, and `npm run build-storybook` from
+  `ui/`. The fixture tests cover version checks, isolation between visits,
+  and exact-snapshot completion with archive readback.
+- Open every Canvas and Docs entry and check for rendering errors. With
+  the browser set to a light color scheme, verify that the Manager and
+  Docs remain dark. Check the measured values in Visual foundations →
+  Spacing in both Canvas and Docs, including after a viewport resize.
+- Compare the real board and the composed Canvas at desktop and narrow
+  viewport sizes with identical synthetic responses. Check the shared card
+  and inspector geometry, PR status colors, keyboard footer actions, search,
+  and the pointer drop target in the header.
+- In Storybook, verify a failed Overview save in Task Inspector followed by retry,
+  a failed detail load followed by Retry details, Polling save and readback, and completion of a merged PR followed by archive readback.
+  Change a card priority and ticket on the composed board and reopen its details
+  to verify readback. Check the change to a PR row after an SSE invalidation in
+  dev and static preview. Use only synthetic tasks for write checks.
+- Open the standalone inspector's tabs and expand a frozen prompt in History.
+  Try failed saves and retries for PR, ticket and chat links, clear a PR link,
+  and exercise both the recent-chat selector and pasted Codex URL. Review the
+  Cron and PR feedback sources and submit the blank source form with sample
+  values. In the dense board, expand Assigned and check Linked PRs, wrapped
+  titles and the selected inspector at desktop and phone widths.
+- Switch stories during a delayed save. Check that the old event stream
+  closed, the new fixture rejects the old card ID, and its settings and
+  initial selection are independent. Leave the board for a field story
+  and check that the closed board's API handlers are gone.
+- Confirm a separate Vite configuration and zero requests to the product
+  proxy target. A failed worker load should show a preview error for
+  network-backed stories while a local field story remains available. The
+  production bundle contains the shared styles, while the worker and
+  fixtures are available in the Storybook output.
+
 ## Tracker task and empty chat
 
 Tracker tests cover strict keys/URLs, matching response identity and tool errors.

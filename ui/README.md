@@ -46,6 +46,42 @@ when needed. Configure `CTR_GO_UI_DEV_ORIGIN=http://127.0.0.1:5173` explicitly
 for development: the proxy changes Host while retaining the browser's Origin.
 Open the dev server using that exact origin. No wildcard CORS is used.
 
+## Storybook
+
+Use Node 22.13 or later in the Node 22 line, or Node 24. From `ui/`:
+
+```sh
+npm ci
+npm run storybook
+```
+
+Open [the composed task board](http://127.0.0.1:6006/?path=/story/board-task-board--with-details).
+Storybook uses the shipped React components and dark CSS. Its dev server
+and its `npm run build-storybook` output use synthetic task, PR and polling
+data. Serve the `storybook-static` output on its own localhost port for
+static preview. Each board example has its own in-memory preferences.
+Service links are inspectable in the examples.
+
+| To change… | Start with… | Product code |
+| --- | --- | --- |
+| A primary or secondary form action | [Form actions](http://127.0.0.1:6006/?path=/story/elements-board-controls--form-actions). Use the primary treatment for the main submit and the default treatment for its companion. | [Workflow footer](src/Workflow.tsx), [control styles](src/style.css) |
+| A label, hint or validation message | [Fields](http://127.0.0.1:6006/?path=/docs/elements-fields--docs). Use `Field` for a persistent label and help, then place feedback next to the form. | [Field](src/forms.tsx), [PR editor](src/PRControl.tsx) |
+| A task card, footer or status | [Task cards](http://127.0.0.1:6006/?path=/docs/cards-task-card--docs), [footer overview](http://127.0.0.1:6006/?path=/story/cards-card-parts--footer-overview), [status overview](http://127.0.0.1:6006/?path=/story/elements-statuses--status-overview). | [TaskCard and its parts](src/App.tsx), [ArcStatusBadge](src/PRStatusBadge.tsx) |
+| A connection editor | [PR link](http://127.0.0.1:6006/?path=/docs/details-pr-link--docs), [ticket and Codex save errors](http://127.0.0.1:6006/?path=/story/cards-card-parts--footer-edit-errors), [Add chat](http://127.0.0.1:6006/?path=/story/details-add-chat--form). | [PRControl](src/PRControl.tsx), [TicketControl](src/TicketControl.tsx), [TaskChatForm](src/forms.tsx), [AddChat](src/App.tsx) |
+| A poller or its editor | [Card pollers](http://127.0.0.1:6006/?path=/docs/polling-card-pollers--docs), [task rules](http://127.0.0.1:6006/?path=/docs/polling-task-rules--docs), [source settings and creation](http://127.0.0.1:6006/?path=/docs/polling-source-settings--docs). | [CardPollers](src/CardPollers.tsx), [PollingRules](src/PollingRules.tsx), [SourceEditor](src/SourceEditor.tsx) |
+| Details and workflow feedback | [Task inspector](http://127.0.0.1:6006/?path=/story/details-task-inspector--overview), [retry Overview](http://127.0.0.1:6006/?path=/story/details-task-inspector--retry-save), [History with requests](http://127.0.0.1:6006/?path=/story/details-task-inspector--history), [confirm Done](http://127.0.0.1:6006/?path=/story/details-move-pr-to-done--confirmation). | [TaskInspector](src/App.tsx), [PRDoneDialog](src/PRDoneDialog.tsx) |
+| Feedback, errors and retry | [Feedback overview](http://127.0.0.1:6006/?path=/docs/elements-feedback--docs) and [Retry details](http://127.0.0.1:6006/?path=/story/board-task-board--retry-details). | [App](src/App.tsx), [feedback styles](src/style.css) |
+| Surfaces, text, spacing and focus | [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs). | [Shared stylesheet](src/style.css) |
+| Board layout and density | [Dense board](http://127.0.0.1:6006/?path=/story/board-task-board--dense-board). Use the same story at desktop and phone widths to compare wrapping, sticky section headings and collapsed lanes. | [App](src/App.tsx), [BoardSection](src/BoardSection.tsx) |
+
+Find reusable examples in `src/*.stories.tsx`. Each named example describes
+when to choose its pattern. Use a separate story when layout, available actions
+or recovery behavior changes. Show variations in color, label and icon side
+by side. Link to an existing composed example when it already shows the
+behavior. Render the product component for interactive examples. Verify the
+result in Canvas at a width where the UI actually displays it. Keep mocks and reusable synthetic
+data in [the Storybook fixture directory](src/storybook).
+
 ## Operator behavior
 
 - Sources stay in the left list, including paused sources. A source is a task
@@ -95,16 +131,16 @@ the board, inspector, forms, diagnostics and workflow states. YS Text loads from
 keeps the board usable. Native controls also follow the dark color scheme.
 
 Task details use a compact shared header: editable column, independent execution
-state and priority on one row above the tabs. Overview starts with Description;
-PR, ticket and Codex shortcuts remain on the card. Descriptions grow to their full
-content height while staying editable; the
-inspector scrolls when the content exceeds the window.
+state and priority on one row above the tabs. Overview starts with Description and holds the PR link and status.
+Tracker and Codex shortcuts live in the card footer, with Tracker editing
+available on Task and Schedule cards. Descriptions grow to their full
+content height while staying editable. The inspector scrolls when the content
+exceeds the window.
 Review/feedback icons follow the existing source classification and appear inline
 at the beginning of the task title, including wrapped card titles.
-Linked PR rows are indented beneath the Task footer, with a feedback icon,
-an Arcanum-colored status badge and the board column label beside its trailing
-dot. Narrow cards wrap these fields. Archived links show cached PR metadata
-without creating Arcanum polling demand.
+The PR lane header shows Arcanum metadata and its status badge. The board
+groups associated cards underneath it by task column. The detail panel can show
+cached PR metadata for an archived card without creating Arcanum polling demand.
 
 ## Failed PR merge checks
 

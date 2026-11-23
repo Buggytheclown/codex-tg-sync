@@ -1,0 +1,103 @@
+import { useRef, useState } from "react";
+import type { ComponentProps } from "react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { http, HttpResponse } from "msw";
+import { TaskInspector } from "./App";
+import { arcanumReviewLink, taskSourceKind } from "./model";
+import type { Task, TaskEvent } from "./model";
+import { exampleTask, exampleWaiting } from "./storybook/boardFixture";
+import { loadMockNetwork } from "./storybook/mockNetwork";
+
+type InspectorProps = ComponentProps<typeof TaskInspector>;
+const sample = exampleTask({
+  id: "storybook-inspector-task",
+  title: "Verify reconciliation after a duplicate payment retry",
+  description: "Compare the captured amount and the settlement ledger after sending the same retry twice.",
+  column: "polling",
+  priority: "high",
+  linked_pr_id: "9101",
+  source_key: "arcanum_changes:9101",
+  thread_id: "storybook-inspector-thread",
+  execution: { last_seen_turn_status: "completed" },
+  polling: exampleWaiting(),
+  requests: [
+    { id: "demo-request-completed", status: "session_completed", prompt: "Check the settlement ledger after the retry.", created_at: "2026-01-15T10:08:00Z" },
+    { id: "demo-request-failed", status: "session_failed", prompt: "Continue the reconciliation check in the same chat.",
+      target_thread_id: "storybook-inspector-thread", error_summary: "The demo chat disconnected before the check finished.", created_at: "2026-01-15T10:02:00Z" },
+  ],
+});
+const events: TaskEvent[] = [
+  ["created", "2026-01-15T09:00:00Z"],
+  ["moved", "2026-01-15T10:04:00Z"],
+  ["polling_event", "2026-01-15T10:08:00Z"],
+].map(([kind, created_at]) => ({
+  id: kind, task_id: sample.id, kind, event_key: kind, created_at, result_task_id: "", payload: {},
+}));
+
+type SaveInput = Partial<Pick<Task, "title" | "description" | "priority" | "source_url" | "config" | "polling">> & {
+  expected_version: number;
+};
+
+function InspectorExample({ initialTab = "overview", failOnce = false, signal }: {
+  initialTab?: InspectorProps["tab"];
+  failOnce?: boolean;
+  signal: AbortSignal;
+}) {
+  const [tab, setTab] = useState(initialTab);
+  const [task, setTask] = useState(sample);
+  const current = useRef(sample);
+  const failNext = useRef(failOnce);
+  const drafts = useRef<InspectorProps["drafts"]>(new Map());
+  function update(changes: Partial<Task>, version: number) {
+    if (signal.aborted) throw new Error("The example was closed.");
+    if (version !== current.current.version) throw new Error("The example task changed. Reload latest settings.");
+    const next = { ...current.current, ...changes, version: version + 1, updated_at: new Date().toISOString() };
+    current.current = next;
+    setTask(next);
+    return next;
+  }
+  async function save(input: unknown) {
+    const { expected_version, ...changes } = input as SaveInput;
+    return update(changes, expected_version);
+  }
+  return <aside className="detail-panel" aria-label="Task details and settings" style={{ width: 480, maxWidth: "100%" }}>
+    <TaskInspector task={task} busy={false} drafts={drafts.current} tab={tab} sourceKind={taskSourceKind(task)}
+      onTabChange={setTab} onFailure={() => {}}
+      onSaveOverview={async input => {
+        await new Promise(resolve => setTimeout(resolve, 700));
+        if (failNext.current) {
+          failNext.current = false;
+          throw new Error("Demo save failed. Your draft is still here.");
+        }
+        return save(input);
+      }}
+      onSavePolling={save} onMove={column => { update({ column }, current.current.version); }}
+      onSavePR={async (url, version) => update({ linked_pr_id: arcanumReviewLink(url)?.id || "" }, version)}
+      onActivate={async saved => update({ column: "polling" }, saved.version)}
+      onLink={async (thread_id, version) => update({ thread_id }, version)} />
+  </aside>;
+}
+
+const meta = {
+  title: "Details/Task inspector",
+  tags: ["!autodocs"],
+  loaders: [loadMockNetwork],
+  beforeEach: ({ loaded }) => loaded.releaseNetwork,
+  parameters: { msw: { handlers: [
+    http.get(`/v1/tasks/${sample.id}/events`, () => HttpResponse.json(events)),
+  ] } },
+} satisfies Meta;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** The real inspector on its own. Switch between tabs and edit the title to see autosave. See ui/src/App.tsx. */
+export const Overview: Story = { render: (_args, { abortSignal }) => <InspectorExample signal={abortSignal} /> };
+
+/** Edit the title and move focus away. Retry the first failed write to save the retained draft. */
+export const RetrySave: Story = { render: (_args, { abortSignal }) => <InspectorExample failOnce signal={abortSignal} /> };
+
+/** Review and edit a configured Polling workflow. */
+export const Polling: Story = { render: (_args, { abortSignal }) => <InspectorExample initialTab="polling" signal={abortSignal} /> };
+
+/** Check the timeline, request states, error message and frozen prompts together. */
+export const History: Story = { render: (_args, { abortSignal }) => <InspectorExample initialTab="history" signal={abortSignal} /> };

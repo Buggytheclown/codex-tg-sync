@@ -32,3 +32,5 @@ tmp/
 # Local task board frontend dependencies and compiler cache.
 ui/node_modules/
 ui/*.tsbuildinfo
+ui/storybook-static/
+ui/.storybook/static/

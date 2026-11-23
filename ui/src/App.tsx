@@ -1,6 +1,6 @@
 import { FixChatName } from "./CreateChat";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent, ReactNode, Ref } from "react";
 import { api, APIError } from "./api";
 import { compareBoardTasks, placeTask } from "./taskOrder";
 import { doneDay, doneDayLabel } from "./doneChronology";
@@ -46,7 +46,8 @@ import {
   personalListNotice, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
 } from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
-import { personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
+import { browserViewStorage, personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
+import type { BoardViewStorage } from "./usePRBoardPreferences";
 const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", polling: "◷", done: "✓" };
 const columnOptions = columns.map(value => ({ value, label: labels[value], icon: columnIcons[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
@@ -189,6 +190,47 @@ class OverviewDraft {
     this.notify();
   }
 }
+export function CardHeading({ task, sourceKind }: {
+  task: Pick<Card, "card_type" | "title">;
+  sourceKind?: SourceKind;
+}) {
+  return <>
+    <span className="card-top">
+      <span className="card-grip" aria-hidden="true">⠿</span>
+      <span className="eyebrow">{(task.card_type || "task").toUpperCase()}</span>
+    </span>
+    <span className="card-title">
+      <strong>{sourceKind && <><SourceIcon kind={sourceKind} />{" "}</>}{task.title}</strong>
+    </span>
+  </>;
+}
+
+export function CardPriority({ task, disabled, onChange }: {
+  task: Pick<Card, "priority" | "title">;
+  disabled?: boolean;
+  onChange: (priority: Priority) => void;
+}) {
+  return <select className={`card-priority ${task.priority || "normal"}`} aria-label={`Priority for ${task.title}`}
+    title={`${task.priority || "normal"} priority`} value={task.priority || "normal"} disabled={disabled}
+    onChange={event => onChange(event.target.value as Priority)}>
+    <option value="low">↓ Low</option><option value="normal">— Normal</option><option value="high">↑ High</option>
+  </select>;
+}
+
+export function CardFooter({ task, disabled, linking, onTicket, onTicketEdit, onToggleChat }: {
+  task: Card;
+  disabled: boolean;
+  linking: boolean;
+  onTicket?: (url: string, version: number) => Promise<Card>;
+  onTicketEdit: (editing: boolean) => void;
+  onToggleChat?: () => void;
+}) {
+  return <div className="card-controls">
+    {onTicket && task.card_type !== "pr" && <TicketControl task={task} busy={disabled} onSave={onTicket} onEditingChange={onTicketEdit} />}
+    <CodexConnection task={task} linking={linking} disabled={disabled || !onToggleChat} onToggle={() => onToggleChat?.()} />
+  </div>;
+}
+
 export function TaskCard({
   task,
   sourceKind,
@@ -263,15 +305,7 @@ export function TaskCard({
           Saving position…
         </span>
       )}
-      <span className="card-top">
-        <span className="card-grip" aria-hidden="true">⠿</span>
-        <span className="eyebrow">
-          {(task.card_type || "task").toUpperCase()}
-        </span>
-      </span>
-      <span className="card-title">
-        <strong>{sourceKind && <><SourceIcon kind={sourceKind} />{" "}</>}{task.title}</strong>
-      </span>
+      <CardHeading task={task} sourceKind={sourceKind} />
       {task.description && (
         <span className="card-description">{task.description}</span>
       )}
@@ -280,18 +314,13 @@ export function TaskCard({
         ["pending_approval", "starting"].includes(r.status),
       ) && <span className="request-hint">Launch request · Telegram</span>}
     </button>
-      <select className={`card-priority ${task.priority || "normal"}`} aria-label={`Priority for ${task.title}`}
-        title={`${task.priority || "normal"} priority`} value={task.priority || "normal"} disabled={controlsDisabled || !onPriority}
-        onChange={(e) => {
+      <CardPriority task={task} disabled={controlsDisabled || !onPriority}
+        onChange={priority => {
           setControlError("");
-          void onPriority?.(e.target.value as Priority).catch(err => setControlError(err.message));
-        }}>
-        <option value="low">↓ Low</option><option value="normal">— Normal</option><option value="high">↑ High</option>
-      </select>
-    <div className="card-controls">
-    {onTicket && task.card_type !== "pr" && <TicketControl task={task} busy={controlsDisabled} onSave={onTicket} onEditingChange={setEditingTicket} />}
-      <CodexConnection task={task} linking={linking} disabled={controlsDisabled || !onLink} onToggle={() => setLinking(!linking)} />
-    </div>
+          void onPriority?.(priority).catch(err => setControlError(err.message));
+        }} />
+    <CardFooter task={task} disabled={controlsDisabled} linking={linking} onTicket={onTicket}
+      onTicketEdit={setEditingTicket} onToggleChat={onLink ? () => setLinking(!linking) : undefined} />
     {linking && onLink && <div className="card-chat-form">
       <TaskChatForm task={task} busy={controlsDisabled} onLink={onLink} inline submitLabel={task.thread_id ? "Save chat" : "Link chat"} onSaved={() => setLinking(false)} onCancel={() => setLinking(false)} />
     </div>}
@@ -299,7 +328,7 @@ export function TaskCard({
     </div>
   );
 }
-export function App() {
+export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: () => BoardViewStorage } = {}) {
   const motion = useRef<BoardMotion | null>(null);
   if (!motion.current) motion.current = new BoardMotion();
   useLayoutEffect(() => { motion.current!.layout(); });
@@ -356,11 +385,11 @@ export function App() {
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [movingPR, setMovingPR] = useState("");
-  const { collapsedSections, collapsed: collapsedPRs, toggleSection, toggleLane } = usePRBoardPreferences(personalPRs);
+  const { collapsedSections, collapsed: collapsedPRs, toggleSection, toggleLane } = usePRBoardPreferences(personalPRs, getViewStorage);
   const lastLinkedIDs = useRef<string[]>([]);
   const [showDone, setShowDone] = useState(() => {
     try {
-      return window.localStorage.getItem("codex-tg.show-done") === "true";
+      return getViewStorage().getItem("codex-tg.show-done") === "true";
     } catch {
       return false;
     }
@@ -386,7 +415,7 @@ export function App() {
     }
     queuedRefresh.current = false;
     const id = ++refreshID.current;
-    void api<PersonalBoard>(personalPRSnapshotPath()).then(snapshot => {
+    void api<PersonalBoard>(personalPRSnapshotPath(getViewStorage)).then(snapshot => {
       if (mounted.current && id === refreshID.current && snapshot?.outgoing && snapshot?.assigned) {
         setPersonalPRs(previous => acceptPersonalBoard(previous, snapshot));
       }
@@ -426,7 +455,7 @@ export function App() {
         setConnection("Disconnected");
       }
     }
-  }, []);
+  }, [getViewStorage]);
   useEffect(() => {
     mounted.current = true;
     void refresh();
@@ -1060,7 +1089,7 @@ export function App() {
                 const visible = !showDone;
                 setShowDone(visible);
                 try {
-                  window.localStorage.setItem("codex-tg.show-done", String(visible));
+                  getViewStorage().setItem("codex-tg.show-done", String(visible));
                 } catch {
                   // The toggle still works when browser storage is unavailable.
                 }
@@ -1232,8 +1261,8 @@ export function App() {
             </div>
           </>
         ) : panel === "details" && selected ? (
-          <OverviewForm key={selected.id} task={selected} busy={busy}
-            drafts={overviewDrafts.current}
+          <TaskInspector key={selected.id} task={selected} sourceKind={selectedSourceKind} busy={busy} drag={!!drag}
+            drafts={overviewDrafts.current} tab={tab} tabStage={tabStage} info={info} activationRequested={activationRequested}
             onFailure={message => {
               if (message) { setOverviewFailureID(selected.id); setError(`${selected.title}: ${message}`); }
               else {
@@ -1241,80 +1270,24 @@ export function App() {
                 setError(current => current.startsWith(`${selected.title}: `) ? "" : current);
               }
             }}
-            onSave={input => mutate<Task>(`/v1/tasks/${selected.id}`, "PATCH", input, true)}>
-          {({ title, priority, form, feedback, titleText }) => <>
-            <div className="detail-heading">
-              <h2 className={`detail-title${selectedSourceKind ? " has-origin" : ""}`} aria-label={titleText}>
-                {selectedSourceKind && <SourceIcon kind={selectedSourceKind} />}
-                {tab === "overview" ? title : <span className="detail-title-text">{titleText}</span>}
-              </h2>
-              <div className="detail-badges">
-                <ChipSelect className="column-select" label="Move task" value={selected.column} options={columnOptions} disabled={busy}
-                  onChange={column => void move(compactTask(selected, tasks.find(task => task.id === selected.id)?.polling?.rules), column)} />
-                {executionLabel(selected) && (
-                  <span className={`pill execution ${executionLabel(selected).toLowerCase()}`}>{executionLabel(selected)}</span>
-                )}
-                {priority}
-              </div>
-            </div>
-            <div className="tabs" role="tablist" data-active={tab}>
-              {(["overview", "polling", "history"] as Tab[]).map(
-                (t) => (
-                  <button
-                    key={t}
-                    role="tab"
-                    aria-selected={tab === t}
-                    onClick={() => {
-                      if (tab !== t) captureTab();
-                      setTab(t);
-                      setInfo("");
-                      setActivationRequested(false);
-                    }}
-                  >
-                    {t[0].toUpperCase() + t.slice(1)}
-                  </button>
-                ),
-              )}
-            </div>
-            {info && (
-              <p className="info-note" role="status">
-                {info}
-              </p>
-            )}
-            <div ref={tabStage} className="detail-tab-stage">
-            <div className="panel-body">
-              {feedback}
-              <div hidden={tab !== "overview"}>
-                <div className="overview">
-                  {form}
-                  {!isSource(selected) && <div className="pr-connection">
-                    <PRControl key={selected.id} task={selected} busy={busy || !!drag}
-                      onSave={selected.card_type === "pr" && /^(arcanum_changes|arcanum_review):/.test(selected.source_key)
-                        ? undefined : (url, version) => savePR(selected, url, version)} />
-                    <PRStatusBadge task={compactTask(selected)} />
-                  </div>}
-                  {selected.card_type === "pr" && selected.thread_id && <FixChatName key={`fix-name:${selected.id}`} task={selected} />}
-                  <TaskReferences task={selected} />
-                </div>
-              </div>
-              {tab === "polling" ? (
-                <WorkflowForm key={`workflow-${selected.id}`} task={selected} busy={busy} configure={activationRequested}
-                  onSave={input => mutate<Task>(`/v1/tasks/${selected.id}`, "PATCH", input)}
-                  onActivate={async task => {
-                    const moved = await mutate<Task>(`/v1/tasks/${task.id}/move`, "POST", {
-                      expected_version: task.version, column: "polling", position: task.position,
-                    });
-                    setActivationRequested(false);
-                    return moved;
-                  }}
-                  onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${selected.id}/chat`, "POST", { expected_version, thread_id })} />
-              ) : tab === "history" ? (
-                <History task={selected} />
-              ) : null}
-            </div>
-            </div>
-          </>}
-          </OverviewForm>
+            onSaveOverview={input => mutate<Task>(`/v1/tasks/${selected.id}`, "PATCH", input, true)}
+            onTabChange={next => {
+              if (tab !== next) captureTab();
+              setTab(next);
+              setInfo("");
+              setActivationRequested(false);
+            }}
+            onMove={column => void move(compactTask(selected, tasks.find(task => task.id === selected.id)?.polling?.rules), column)}
+            onSavePR={(url, version) => savePR(selected, url, version)}
+            onSavePolling={input => mutate<Task>(`/v1/tasks/${selected.id}`, "PATCH", input)}
+            onActivate={async task => {
+              const moved = await mutate<Task>(`/v1/tasks/${task.id}/move`, "POST", {
+                expected_version: task.version, column: "polling", position: task.position,
+              });
+              setActivationRequested(false);
+              return moved;
+            }}
+            onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${selected.id}/chat`, "POST", { expected_version, thread_id })} />
         ) : panel === "details" ? null : panel === "new-task" ? (
           <NewTask
             busy={busy}
@@ -1349,6 +1322,94 @@ export function App() {
     </div>
   );
 }
+export function TaskExecutionBadge({ task }: { task: Pick<Task, "execution"> }) {
+  const label = executionLabel(task);
+  return label ? <span className={`pill execution ${label.toLowerCase()}`}>{label}</span> : null;
+}
+
+export function TaskInspector({
+  task, sourceKind, busy, drag, drafts, tab, tabStage, info, activationRequested,
+  onFailure, onSaveOverview, onTabChange, onMove, onSavePR, onSavePolling, onActivate, onLink,
+}: {
+  task: Task;
+  sourceKind?: SourceKind;
+  busy: boolean;
+  drag?: boolean;
+  drafts: Map<string, OverviewDraft>;
+  tab: Tab;
+  tabStage?: Ref<HTMLDivElement>;
+  info?: string;
+  activationRequested?: boolean;
+  onFailure: (message: string) => void;
+  onSaveOverview: (input: unknown) => Promise<Task>;
+  onTabChange: (tab: Tab) => void;
+  onMove: (column: Column) => void;
+  onSavePR: (url: string, version: number) => Promise<Task | Card>;
+  onSavePolling: (input: unknown) => Promise<Task>;
+  onActivate: (task: Task) => Promise<Task>;
+  onLink: (threadID: string, version: number) => Promise<Task>;
+}) {
+  return <OverviewForm task={task} busy={busy} drafts={drafts} onFailure={onFailure} onSave={onSaveOverview}>
+    {({ title, priority, form, feedback, titleText }) => <>
+      <div className="detail-heading">
+        <h2 className={`detail-title${sourceKind ? " has-origin" : ""}`} aria-label={titleText}>
+          {sourceKind && <SourceIcon kind={sourceKind} />}
+          {tab === "overview" ? title : <span className="detail-title-text">{titleText}</span>}
+        </h2>
+        <div className="detail-badges">
+          <ChipSelect className="column-select" label="Move task" value={task.column} options={columnOptions} disabled={busy}
+            onChange={onMove} />
+          <TaskExecutionBadge task={task} />
+          {priority}
+        </div>
+      </div>
+      <div className="tabs" role="tablist" data-active={tab}>
+        {(["overview", "polling", "history"] as Tab[]).map(
+          (t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => onTabChange(t)}
+            >
+              {t[0].toUpperCase() + t.slice(1)}
+            </button>
+          ),
+        )}
+      </div>
+      {info && (
+        <p className="info-note" role="status">
+          {info}
+        </p>
+      )}
+      <div ref={tabStage} className="detail-tab-stage">
+        <div className="panel-body">
+          {feedback}
+          <div hidden={tab !== "overview"}>
+            <div className="overview">
+              {form}
+              <div className="pr-connection">
+                <PRControl key={task.id} task={task} busy={busy || !!drag}
+                  onSave={task.card_type === "pr" && /^(arcanum_changes|arcanum_review):/.test(task.source_key)
+                    ? undefined : onSavePR} />
+                <PRStatusBadge task={compactTask(task)} />
+              </div>
+              {task.card_type === "pr" && task.thread_id && <FixChatName key={`fix-name:${task.id}`} task={task} />}
+              <TaskReferences task={task} />
+            </div>
+          </div>
+          {tab === "polling" ? (
+            <WorkflowForm key={`workflow-${task.id}`} task={task} busy={busy} configure={activationRequested}
+              onSave={onSavePolling} onActivate={onActivate} onLink={onLink} />
+          ) : tab === "history" ? (
+            <History task={task} />
+          ) : null}
+        </div>
+      </div>
+    </>}
+  </OverviewForm>;
+}
+
 function ExternalLink({ url, label }: { url: string; label: string }) {
   const safe = safeExternalURL(url);
   return safe ? (
@@ -1689,12 +1750,12 @@ export function NewTask({
     </div>
   );
 }
-function NewSource({
+export function NewSource({
   busy,
   onSave,
 }: {
   busy: boolean;
-  onSave: (input: unknown) => Promise<Task>;
+  onSave: (input: Pick<Task, "title" | "column" | "config" | "polling">) => Promise<Task>;
 }) {
   return (
     <div className="panel-body">
@@ -1713,7 +1774,7 @@ function NewSource({
     </div>
   );
 }
-function AddChat({
+export function AddChat({
   busy,
   onSave,
 }: {
