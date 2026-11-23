@@ -89,6 +89,7 @@ type SharedReader struct {
 	personalOutgoing string
 	personalAssigned string
 	personalFailures map[string]bool
+	prTicketNotice   string
 	personalLogin    string
 	personalStarted  time.Time
 	authors          map[int64]string
@@ -325,6 +326,7 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 	r.mu.Unlock()
 	// Discovery runs first. Positive rows can cover known PRs without author IO.
 	covered := map[int64]bool{}
+	personalSearches := map[string]bool{}
 	var failures []error
 	run := func(q string, wanted map[int64]bool) {
 		if ctx.Err() != nil {
@@ -379,6 +381,7 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 					failures = append(failures, personalErr)
 				}
 			}
+			personalSearches[q] = personalErr == nil
 		}
 		r.mu.Lock()
 		if personal {
@@ -423,6 +426,11 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 	}
 	for _, q := range queries {
 		run(q, nil)
+	}
+	if len(personalSearches) > 0 {
+		if err := r.reconcilePersonalTickets(ctx, personalSearches); err != nil {
+			failures = append(failures, err)
+		}
 	}
 	if err := r.refresh(ctx); err != nil {
 		return err

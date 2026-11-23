@@ -58,6 +58,10 @@ func (s *Service) RecordBoardPRFailure(ctx context.Context, id string, at time.T
 	return s.store.RecordBoardPRFailure(ctx, id, at)
 }
 
+func (s *Service) ReconcilePRTickets(ctx context.Context, observations []model.PRTicketObservation) error {
+	return s.store.ReconcilePRTickets(ctx, observations)
+}
+
 func (s *Service) PreviewPRDone(ctx context.Context, id string) ([]model.PRDoneCard, error) {
 	return s.taskBoard.PreviewPRDone(ctx, id)
 }

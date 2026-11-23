@@ -291,9 +291,32 @@ it("shows the branded ticket link in the compact footer without loading details"
   fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-789" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await screen.findByRole("link", { name: "TASK-789" });
-  expect(rows[0].linked_pr_id).toBe("123");
+  expect(rows[0].linked_pr_id).toBe("");
   expect(screen.queryByLabelText("Title")).toBeNull();
   expect(calls.some(c => c.path === "/v1/tasks/task-1" && c.method === "GET")).toBe(false);
+});
+it("updates the open inspector when saving a different ticket clears the PR", async () => {
+  rows = [makeTask({ linked_pr_id: "123", ticket_url: "https://st.yandex-team.ru/TASK-456" })];
+  window.history.replaceState(null, "", "/?task=task-1");
+  render(<App />);
+  const detail = within(await screen.findByRole("complementary", { name: "Task details and settings" }));
+  await detail.findByRole("link", { name: "Arcanum PR #123" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit ticket" }));
+  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-789" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
+  await detail.findByRole("button", { name: "Add PR" });
+  expect(detail.queryByRole("link", { name: "Arcanum PR #123" })).toBeNull();
+});
+it("shows why the board paused PR auto-linking", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  const notice = "PR auto-linking paused while the personal PR lists are incomplete.";
+  vi.mocked(fetch).mockImplementation(async (path, options) => path === "/v1/personal-prs"
+    ? { ok: true, status: 200, json: async () => ({
+      outgoing: { status: "current", items: [] }, assigned: { status: "error", items: [] }, ticket_match_notice: notice,
+    }) } as Response
+    : original(path, options));
+  render(<App />);
+  expect((await screen.findByText(notice)).getAttribute("role")).toBe("status");
 });
 it.each(["inProgress", "in_progress", "running", "completed", "failed", "interrupted", ""])("moves %s execution feedback to the Codex icon", status => {
   const task = compactTask(makeTask({ execution: { last_seen_turn_status: status } }));
@@ -1004,7 +1027,9 @@ beforeEach(() => {
       }
       if (method === "POST" && path.endsWith("/ticket")) {
         const task = rows.find(t => path === `/v1/tasks/${t.id}/ticket`)!;
-        const saved = { ...task, ticket_url: body.ticket_url, version: task.version + 1 };
+        const prChanged = (task.ticket_url || "") !== body.ticket_url;
+        const saved = { ...task, ticket_url: body.ticket_url, linked_pr_id: prChanged ? "" : task.linked_pr_id,
+          pr_status: prChanged ? undefined : task.pr_status, version: task.version + 1 };
         rows = rows.map(t => t.id === task.id ? saved : t);
         payload = compactTask(saved);
       }

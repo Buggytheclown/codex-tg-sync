@@ -25,7 +25,7 @@ type PersonalPR = {
   lifecycle?: string;
   outgoing?: boolean;
   assigned?: boolean;
-  issues?: string[];
+  issues?: string[] | null;
   reviewers?: { name: string; action?: string }[];
   common_status: string;
   label: string;
@@ -35,7 +35,13 @@ type PersonalPRList = {
   status: "loading" | "current" | "stale" | "error" | "disabled";
   last_success_at?: string;
 };
-export type PersonalBoard = { outgoing: PersonalPRList; assigned: PersonalPRList; linked?: PersonalPR[]; hidden_merged_ids?: string[] };
+export type PersonalBoard = {
+  outgoing: PersonalPRList;
+  assigned: PersonalPRList;
+  linked?: PersonalPR[];
+  hidden_merged_ids?: string[];
+  ticket_match_notice?: string;
+};
 export const loadingPersonalBoard: PersonalBoard = {
   outgoing: { status: "loading", items: [] },
   assigned: { status: "loading", items: [] },

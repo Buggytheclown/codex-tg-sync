@@ -43,14 +43,26 @@ func (s *Store) SetTaskPRLink(ctx context.Context, id string, in model.SetTaskPR
 	if err := checkTaskVersion(task, in.ExpectedVersion); err != nil {
 		return err
 	}
-	if task.LinkedPRID == pr {
+	if pr != "" && task.LinkedPRID == pr {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET linked_pr_id=?,version=version+1,updated_at=? WHERE id=?`, pr, model.NowString(), id); err != nil {
+	match := prTicketUnconfirmed
+	if pr == "" {
+		match = prTicketDisabled
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE tasks SET linked_pr_id=?,pr_ticket_match=?,version=version+1,updated_at=?
+ WHERE id=? AND (linked_pr_id<>? OR pr_ticket_match<>?)`, pr, match, model.NowString(), id, pr, match)
+	if err != nil {
 		return err
 	}
-	if err := addTaskEventTx(ctx, tx, id, "pr_link_changed", map[string]string{"from": task.LinkedPRID, "to": pr}); err != nil {
+	changed, err := result.RowsAffected()
+	if err != nil {
 		return err
+	}
+	if changed != 0 {
+		if err := recordPRLinkChangeTx(ctx, tx, id, task.LinkedPRID, pr, "manual"); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

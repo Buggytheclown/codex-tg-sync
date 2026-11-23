@@ -548,8 +548,14 @@ expanded. The w/o PRs count
 tracks matching active cards. An unavailable first result has an unknown
 count. Cached successful counts remain available after feed failures.
 
-Grouping uses the explicit PR ID. The Tracker ticket can be searched but
-does not determine membership. The local projection supplements the open
+Grouping uses the stored PR ID. Active Task and Schedule cards can acquire it
+from a unique Tracker key match in the current Outgoing and Assigned lists,
+including a visible draft. A different ticket clears the old PR, and the
+next successful personal refresh applies automatic matching. Manual clearing
+pauses matching for that card until its ticket changes. An incomplete refresh
+keeps saved links and reports the pause. A fresh row that confirms removal
+of a matched ticket allows the link to change. A PR that leaves the lists or
+merges retains its link. The local projection supplements the open
 lists with linked PRs while at least one active card references them.
 An exact, cache-backed `pr get` discovers lifecycle after a PR leaves the
 open lists. Each ID has a ten-minute budget. Board-only starts have a

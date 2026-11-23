@@ -2,6 +2,13 @@ package model
 
 import "time"
 
+// PRTicketObservation describes a PR in the current personal lists.
+type PRTicketObservation struct {
+	ID      string
+	Tickets []string
+	Fresh   bool
+}
+
 // BoardPRInfo is display metadata from a positive identity-checked read.
 type BoardPRInfo struct {
 	ID              string

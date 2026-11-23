@@ -664,17 +664,21 @@ export function App() {
         expected_version: expectedVersion, ticket_url: ticketURL,
       });
       if (!mounted.current) return saved;
+      const changed = {
+        ticket_url: saved.ticket_url, linked_pr_id: saved.linked_pr_id, pr_status: saved.pr_status,
+        version: saved.version, updated_at: saved.updated_at, done_at: saved.done_at,
+      };
       const knownSettings = latestDetail.current?.id === saved.id &&
         latestDetail.current.version === expectedVersion &&
         saved.version === expectedVersion + 1 && (saved.ticket_url || "") === ticketURL;
       if (draft && draft.baseline.version === expectedVersion && saved.version === expectedVersion + 1 && (saved.ticket_url || "") === ticketURL) {
-        draft.receive({ ...draft.baseline, ticket_url: saved.ticket_url, version: saved.version, updated_at: saved.updated_at, done_at: saved.done_at });
+        draft.receive({ ...draft.baseline, ...changed });
       }
       if (detailSelection.current === saved.id && knownSettings) detailVersion.current = saved.version;
       setDetail(old => {
         if (old?.id !== saved.id || old.version !== expectedVersion ||
           saved.version !== expectedVersion + 1 || (saved.ticket_url || "") !== ticketURL) return old;
-        return { ...old, ticket_url: saved.ticket_url, version: saved.version, updated_at: saved.updated_at, done_at: saved.done_at };
+        return { ...old, ...changed };
       });
       acceptCard(saved);
       await refresh();
@@ -1130,6 +1134,7 @@ export function App() {
             <button onClick={() => void refresh()}>Refresh</button>
           </div>
         )}
+        {personalPRs.ticket_match_notice && <div role="status" className="error-banner">{personalPRs.ticket_match_notice}</div>}
         {renderSection("outgoing")}
         {renderSection("assigned")}
         {renderSection("unlinked")}

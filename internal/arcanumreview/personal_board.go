@@ -19,7 +19,7 @@ type PersonalPR struct {
 	Summary      string             `json:"summary"`
 	Author       string             `json:"author,omitempty"`
 	UpdatedAt    *time.Time         `json:"updated_at,omitempty"`
-	Issues       []string           `json:"issues,omitempty"`
+	Issues       []string           `json:"issues"`
 	Reviewers    []PersonalReviewer `json:"reviewers,omitempty"`
 	CommonStatus string             `json:"common_status"`
 	Label        string             `json:"label"`
@@ -40,10 +40,11 @@ type PersonalPRList struct {
 }
 
 type PersonalBoard struct {
-	Outgoing        PersonalPRList `json:"outgoing"`
-	Assigned        PersonalPRList `json:"assigned"`
-	Linked          []PersonalPR   `json:"linked"`
-	HiddenMergedIDs []string       `json:"hidden_merged_ids,omitempty"`
+	Outgoing          PersonalPRList `json:"outgoing"`
+	Assigned          PersonalPRList `json:"assigned"`
+	Linked            []PersonalPR   `json:"linked"`
+	HiddenMergedIDs   []string       `json:"hidden_merged_ids,omitempty"`
+	TicketMatchNotice string         `json:"ticket_match_notice,omitempty"`
 }
 
 type savedPersonalSearch struct {
@@ -200,6 +201,14 @@ func (r *SharedReader) PersonalBoard(ctx context.Context, tracked ...string) (Pe
 		return PersonalBoard{}, errors.Join(outgoingErr, assignedErr)
 	}
 	snapshot := PersonalBoard{Outgoing: outgoing, Assigned: assigned, Linked: []PersonalPR{}}
+	r.mu.Lock()
+	snapshot.TicketMatchNotice = r.prTicketNotice
+	r.mu.Unlock()
+	if _, supported := r.store.(prTicketStore); supported && r.personalOutgoing != "" && snapshot.TicketMatchNotice == "" {
+		if outgoing.Status == "stale" || assigned.Status == "stale" || outgoing.Status == "error" || assigned.Status == "error" {
+			snapshot.TicketMatchNotice = incompletePRListsNotice
+		}
+	}
 	if storage, ok := r.store.(linkedBoardStore); ok {
 		if err := r.addLinkedRows(ctx, storage, &snapshot, tracked); err != nil {
 			return PersonalBoard{}, err

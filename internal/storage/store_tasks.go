@@ -51,6 +51,9 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if err := s.ensureColumn(ctx, "tasks", "linked_pr_id", `ALTER TABLE tasks ADD COLUMN linked_pr_id TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
+	if err := s.ensureColumn(ctx, "tasks", "pr_ticket_match", `ALTER TABLE tasks ADD COLUMN pr_ticket_match INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
 	if err := s.migrateOwnedSourceDefinitions(ctx); err != nil {
 		return err
 	}
@@ -483,6 +486,9 @@ func (s *Store) UpdateTask(ctx context.Context, id string, in model.UpdateTaskIn
 		return nil, err
 	}
 	if in.TicketURL != nil {
+		if err := resetPRForTicketChangeTx(ctx, tx, id, t.TicketURL, *in.TicketURL, t.LinkedPRID); err != nil {
+			return nil, err
+		}
 		t.TicketURL = *in.TicketURL
 	}
 	if in.Priority != nil {

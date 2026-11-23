@@ -96,3 +96,41 @@ func TestSharedSearchUpdatesFooterAndWakesFutureRulesWithoutOptionalReads(t *tes
 		t.Fatalf("commands=%d, expected one search", command.calls)
 	}
 }
+
+type ticketSearchRunner struct {
+	calls int
+}
+
+func (r *ticketSearchRunner) Run(_ context.Context, _ string, args ...string) ([]byte, error) {
+	r.calls++
+	if !slices.Contains(args, "search") {
+		return nil, fmt.Errorf("unexpected optional read")
+	}
+	return []byte(`{"review_requests":[{"id":42,"summary":"Draft","updated_at":"2026-01-02T10:00:00Z","status":"draft","full_status":"open","issues":["EXAMPLE-42"]}],"total_count":1}`), nil
+}
+
+func TestPersonalSearchLinksExistingCardThroughStorage(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	task, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Task", TicketURL: "EXAMPLE-42"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &ticketSearchRunner{}
+	reader := arcanumreview.NewSharedReader(arcanumreview.NewCLIClient("ya", runner), s)
+	reader.ConfigurePersonalBoard("reviewer")
+	if err := reader.SetDemand(ctx, arcanumreview.Demand{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.SearchOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	card, err := s.GetTaskCard(ctx, task.ID)
+	if err != nil || card.LinkedPRID != "42" || card.Column != task.Column || runner.calls != 2 {
+		t.Fatalf("card: %+v, %v, calls=%d", card, err, runner.calls)
+	}
+	board, err := reader.PersonalBoard(ctx)
+	if err != nil || board.TicketMatchNotice != "" || board.Outgoing.Items[0].Label != "Draft" {
+		t.Fatalf("board: %+v, %v", board, err)
+	}
+}

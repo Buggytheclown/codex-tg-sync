@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mideco-tech/codex-tg/internal/model"
 )
 
 func TestPersonalBoardSearchSurvivesRestartAndPartialFailure(t *testing.T) {
@@ -119,5 +121,76 @@ func TestPersonalBoardConfirmAbsenceOnlyAfterCompleteScans(t *testing.T) {
 	}
 	if err := r.savePersonalSearch(ctx, query, SearchResult{Complete: true, Items: []SearchItem{{ID: 5}}}, now); err == nil || errors.Is(err, context.Canceled) {
 		t.Fatalf("missing timestamp was not rejected: %v", err)
+	}
+}
+
+type ticketMatchStore struct {
+	memoryReadStore
+	matches  [][]model.PRTicketObservation
+	matchErr error
+}
+
+func (s *ticketMatchStore) ReconcilePRTickets(_ context.Context, rows []model.PRTicketObservation) error {
+	s.matches = append(s.matches, rows)
+	return s.matchErr
+}
+
+func TestPersonalSearchReconcilesTicketsOnCompletePass(t *testing.T) {
+	ctx := context.Background()
+	store := &ticketMatchStore{memoryReadStore: memoryReadStore{state: map[string]string{}}}
+	command := &pageRunner{}
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	r := NewSharedReader(NewCLIClient("ya", command), store)
+	r.now = func() time.Time { return now }
+	r.ConfigurePersonalBoard("reviewer")
+	if err := r.SetDemand(ctx, Demand{}); err != nil {
+		t.Fatal(err)
+	}
+	page := func(issues string) string {
+		return `{"review_requests":[{"id":42,"summary":"Draft","updated_at":"2026-01-02T10:00:00Z","status":"draft","full_status":"open"` + issues + `}],"total_count":1}`
+	}
+	empty := `{"review_requests":[],"total_count":0}`
+	refresh := func(outgoing, assigned string) error {
+		t.Helper()
+		command.pages = []string{outgoing, assigned}
+		err := r.SearchOnce(ctx)
+		now = now.Add(SearchInterval)
+		return err
+	}
+	if err := refresh(page(`,"issues":["DEMO-42"]`), page(`,"issues":["DEMO-42"]`)); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.matches) != 1 || len(store.matches[0]) != 1 || store.matches[0][0].ID != "42" || !store.matches[0][0].Fresh {
+		t.Fatalf("initial matches: %+v", store.matches)
+	}
+	restarted := NewSharedReader(NewCLIClient("ya", command), store)
+	restarted.now = r.now
+	restarted.ConfigurePersonalBoard("reviewer")
+	board, err := restarted.PersonalBoard(ctx)
+	if err != nil || board.TicketMatchNotice != incompletePRListsNotice {
+		t.Fatalf("stale on restart: %+v, %v", board, err)
+	}
+	if err := refresh(page(``), empty); err != nil {
+		t.Fatal(err)
+	}
+	board, err = r.PersonalBoard(ctx)
+	if err != nil || board.TicketMatchNotice == "" || len(store.matches) != 1 {
+		t.Fatalf("missing issues: %+v, %v, matches %+v", board, err, store.matches)
+	}
+	store.matchErr = errors.New("write failed")
+	if err := refresh(page(`,"issues":[]`), empty); !errors.Is(err, store.matchErr) {
+		t.Fatalf("storage failure: %v", err)
+	}
+	board, err = r.PersonalBoard(ctx)
+	if err != nil || board.TicketMatchNotice == "" {
+		t.Fatalf("storage notice: %+v, %v", board, err)
+	}
+	store.matchErr = nil
+	if err := refresh(page(`,"issues":[]`), empty); err != nil {
+		t.Fatal(err)
+	}
+	board, err = r.PersonalBoard(ctx)
+	if err != nil || board.TicketMatchNotice != "" || len(store.matches) != 3 || store.matches[2][0].Tickets == nil || len(store.matches[2][0].Tickets) != 0 {
+		t.Fatalf("verified empty and recovery: %+v, %v, matches %+v", board, err, store.matches)
 	}
 }

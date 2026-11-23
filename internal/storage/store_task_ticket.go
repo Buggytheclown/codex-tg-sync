@@ -25,8 +25,9 @@ func (s *Store) SetTaskTicket(ctx context.Context, id string, in model.SetTaskTi
 	}
 	defer tx.Rollback()
 	var version int64
-	var kind string
-	if err := tx.QueryRowContext(ctx, `SELECT version,card_type FROM tasks WHERE id=?`, id).Scan(&version, &kind); err != nil {
+	var kind, ticket, pr string
+	if err := tx.QueryRowContext(ctx, `SELECT version,card_type,ticket_url,linked_pr_id FROM tasks WHERE id=?`, id).
+		Scan(&version, &kind, &ticket, &pr); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrTaskNotFound
 		}
@@ -37,6 +38,9 @@ func (s *Store) SetTaskTicket(ctx context.Context, id string, in model.SetTaskTi
 	}
 	if version != in.ExpectedVersion {
 		return ErrTaskConflict
+	}
+	if err := resetPRForTicketChangeTx(ctx, tx, id, ticket, in.TicketURL, pr); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET ticket_url=?,version=version+1,updated_at=? WHERE id=?`, in.TicketURL, model.NowString(), id); err != nil {
 		return err

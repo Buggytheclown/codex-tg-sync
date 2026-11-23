@@ -23,7 +23,7 @@ func TestTaskTicketDefaultsUpgradeReopenAndLegacyUpdate(t *testing.T) {
 	if task.TicketURL != "" {
 		t.Fatal(task.TicketURL)
 	}
-	if _, err := s.db.Exec(`ALTER TABLE tasks DROP COLUMN ticket_url`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE tasks DROP COLUMN ticket_url; ALTER TABLE tasks DROP COLUMN pr_ticket_match`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

@@ -19,6 +19,7 @@ const taskSchemaSQL = `CREATE TABLE IF NOT EXISTS tasks (
  card_type TEXT NOT NULL DEFAULT 'task' CHECK(card_type IN ('','task','pr','schedule')),
  arcanum_pr_id TEXT NOT NULL DEFAULT '', parent_task_id TEXT REFERENCES tasks(id),
  linked_pr_id TEXT NOT NULL DEFAULT '',
+ pr_ticket_match INTEGER NOT NULL DEFAULT 0,
  CHECK(card_type='pr' OR (arcanum_pr_id='' AND parent_task_id IS NULL)),
  CHECK(card_type<>'pr' OR arcanum_pr_id<>''));
 `
