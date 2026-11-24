@@ -1,3 +1,4 @@
+import { screen, within } from "storybook/test";
 import { withInspectorBody } from "./storybook/inspectorBody";
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -32,7 +33,12 @@ function PRLinkExample({ linked = false, failOnce = false }: { linked?: boolean;
 }
 
 /** Attach a PR to a Task using its number or an Arcanum review URL. */
-export const Empty: Story = { args: { task: exampleTask(), busy: false }, render: () => <PRLinkExample /> };
+export const Empty: Story = { args: { task: exampleTask(), busy: false }, render: () => <PRLinkExample />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add PR" }));
+    await screen.findByRole("dialog", { name: "Add PR" });
+  },
+};
 
 /** Edit the PR number or clear the input to unlink it. */
 export const Linked: Story = { args: Empty.args, render: () => <PRLinkExample linked /> };
@@ -41,14 +47,15 @@ export const Linked: Story = { args: Empty.args, render: () => <PRLinkExample li
 export const SaveError: Story = {
   args: Empty.args,
   render: () => <PRLinkExample linked failOnce />,
-  parameters: { docs: { description: { story: "Open the [PR link save error](?path=/story/details-pr-link--save-error) to inspect the retained draft and retry. In this inline example, edit the link and save to exercise the failure." } } },
+  parameters: { docs: { description: { story: "Open the [PR link save error](?path=/story/details-pr-link--save-error) to inspect the retained draft and retry. Edit the link and save to exercise the failure." } } },
   play: async ({ canvas, userEvent }) => {
     canvas.getByRole("button", { name: "Edit PR" }).focus({ preventScroll: true });
     await userEvent.keyboard("{Enter}");
-    const field = canvas.getByRole("textbox", { name: "PR ID or URL" });
+    const dialog = within(await screen.findByRole("dialog"));
+    const field = dialog.getByRole("textbox", { name: "PR ID or URL" });
     await userEvent.clear(field);
     await userEvent.type(field, "9102");
-    await userEvent.click(canvas.getByRole("button", { name: "Save PR" }));
-    await canvas.findByRole("alert");
+    await userEvent.click(dialog.getByRole("button", { name: "Save PR" }));
+    await dialog.findByRole("alert");
   },
 };

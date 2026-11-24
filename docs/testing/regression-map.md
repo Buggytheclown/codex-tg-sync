@@ -290,7 +290,7 @@ For live Telegram QA, verify:
 
 - `internal/storage/store_task_priority_command_test.go`: priority-only versioned updates preserve order, configuration, polling runtime and requests; invalid/stale/missing commands do not mutate.
 - `internal/controlapi/board_priority_chat_test.go` and `internal/daemon/board_lock_test.go`: compact priority responses, command guards and no Sync/launch-gate dependency.
-- `ui/src/App.test.tsx` and `ui/src/drag.test.tsx`: direct card priority editing, safe full-detail version advancement, priority/draft conflicts, inline chat attachment/cancellation/errors and separate Codex controls without drag/selection regressions. Native visual/drag QA still requires an enabled browser surface.
+- `ui/src/App.test.tsx` and `ui/src/drag.test.tsx`: direct card priority editing, safe full-detail version advancement, priority/draft conflicts, modal chat, ticket and PR attachment, cancellation and save errors and separate Codex controls without drag/selection regressions. Native visual/drag QA still requires an enabled browser surface.
 
 ## External ticket links
 
@@ -333,7 +333,7 @@ For live Telegram QA, verify:
 - Hold saves to prove later blurred edits serialize and survive navigation; preserve failed/stale drafts on return with explicit retry/reload, never certify an unseen newer version or discard typing.
 - Verify the first destination click, same-task mutation coordination, separate Ticket/Codex forms and explicit Polling save/activation. Browser tests use isolated tasks, delayed/failing requests and the real local API; live installation readback is GET-only.
 - The title stays in one shared heading across Overview/Polling/History. UI integration covers the header textarea's native form association and blur/Enter/Cmd+Enter saves. Browser QA compares title, badges and tab positions for short, multiline and unbroken long titles at desktop/narrow widths, and checks validation plus pending/failed draft text across switches.
-- Shared inspector acceptance covers tabs directly below badges and Overview-only Priority above Move, compact ticket/Codex actions and Description below the tabs. Optional provenance links form a list after Description. Connections heading/autosave instruction remain omitted, and priority blur/Cmd+Enter uses the same native form owner. Inline chat attachment opens on demand; Cancel discards only that draft, while tab switches/dismissal retain it. Browser QA checks content switching, native saves, attachment/ticket keyboard actions, visible failures, flat selectors, underline tabs and narrow wrapping with isolated fixture data.
+- Shared inspector acceptance covers tabs directly below badges and Overview-only Priority above Move, compact ticket/Codex actions and Description below the tabs. Optional provenance links form a list after Description. Connections heading/autosave instruction remain omitted, and priority blur/Cmd+Enter uses the same native form owner. Connection dialogs focus the field. Cancel or Escape discards the connection draft and preserves the underlying inspector. Browser QA checks content switching, native saves, attachment/ticket keyboard actions, visible failures, flat selectors, underline tabs and narrow wrapping with isolated fixture data.
 
 ## Dismissed inspector
 

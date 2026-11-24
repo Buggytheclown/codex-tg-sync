@@ -168,7 +168,7 @@ it("never reopens a confirmed merge from the cached feed after Done", () => {
   expect(personalBoardLayout(again, new Set(), [], "", new Map()).groups.outgoing.map(lane => lane.pr.id)).toEqual(["43"]);
 });
 
-it("preserves an inline draft through a folded section and successive role changes", async () => {
+it("preserves the modal chat draft across successive PR role updates", async () => {
   const update = mockBoard();
   const outgoing = { status: "current" as const, items: [pr("42"), pr("43")] };
   const shared = { status: "current" as const, items: [pr("42"), pr("52")] };
@@ -177,17 +177,15 @@ it("preserves an inline draft through a folded section and successive role chang
   const row = await lane("42");
   await within(row).findByText("Assigned", { selector: ".pr-lane-roles *" });
   fireEvent.click(within(row).getByRole("button", { name: "Link Codex: no chat linked" }));
-  const editor = within(row).getByRole("textbox", { name: /Codex chat for/ });
+  const editor = screen.getByRole("textbox", { name: "Chat ID or link" });
   fireEvent.change(editor, { target: { value: "Unsubmitted chat reference" } });
   update({ outgoing, assigned: { status: "current", items: [pr("52")] } });
   await waitFor(() => expect(within(row).queryByText("Assigned", { selector: ".pr-lane-roles *" })).toBeNull());
-  fireEvent.click(disclosure("Outgoing"));
   update({ outgoing, assigned: shared });
   await within(row).findByText("Assigned", { selector: ".pr-lane-roles *" });
   expect(count("Assigned")).toBe("1");
   expect(within(section("Assigned")).queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull();
-  fireEvent.click(disclosure("Outgoing"));
-  expect(within(row).getByRole<HTMLInputElement>("textbox", { name: /Codex chat for/ }).value).toBe("Unsubmitted chat reference");
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Chat ID or link" }).value).toBe("Unsubmitted chat reference");
 });
 
 it("cleans up IDs only after both full lists are current, including hidden or cardless PRs", async () => {

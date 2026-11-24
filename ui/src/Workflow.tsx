@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Polling, Task } from './model';
 import { pollingProblem, asRules, promptRules, newRules } from './model';
-import { ExecutionFields, Field, TaskChatForm } from './forms';
+import { ExecutionFields, Field, TaskChatDialog } from './forms';
 import { PollingDiagnostics } from './PollingDiagnostics';
 import { PollingRules } from './PollingRules';
 import { BoardInput, BoardTextArea, Feedback } from "./controls";
@@ -81,7 +81,7 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
       {!waiting && <h2>Polling</h2>}
       {waiting ? <PollingRules value={waiting} onChange={setWaiting} promptSettings={executionSettings} /> : <><p className="note">No waiting configured.</p><Button type="button" disabled={disabled} onClick={() => setWaiting(newRules())}>Configure waiting</Button></>}
       {missingChat && <Feedback role="status" theme="warning" title="Codex chat required" className="readiness-notice"
-        actions={<Button type="button" disabled={disabled} onClick={() => setShowChat(true)}>Link chat</Button>}>
+        actions={<Button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => setShowChat(true)}>Link chat</Button>}>
         Prompt rules continue this task’s linked chat.
       </Feedback>}
       <Disclosure className="form-section initial-launch" summary="Initial launch · prompt and source">
@@ -100,6 +100,6 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
         <Button type="button" disabled={disabled || stale || dirty || !!readiness || task.column === 'polling'} title={dirty ? 'Save settings before activating waiting.' : readiness || undefined} onClick={() => void activate()}>Activate waiting</Button></div>
       <Disclosure className="form-section" summary="Polling status"><PollingDiagnostics task={task} /></Disclosure>
     </form>
-    {showChat && !task.thread_id && <div className="workflow-chat"><TaskChatForm task={task} busy={disabled} onLink={onLink} inline onCancel={() => setShowChat(false)} submitLabel="Attach chat" /></div>}
+    {showChat && <TaskChatDialog task={task} busy={disabled} onLink={onLink} onClose={() => setShowChat(false)} submitLabel="Attach chat" />}
   </>;
 }

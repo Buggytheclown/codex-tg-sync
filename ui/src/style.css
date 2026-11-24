@@ -141,6 +141,8 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 /* Keep a disabled action from passing its click through to the lane. */
 .pr-done-button:disabled { pointer-events: auto; cursor: default; }
 .board-columns.done-archive { grid-template-columns: minmax(0, 1fr); min-height: 0; flex: none; }
+.connection-task { color: var(--secondary); overflow-wrap: anywhere; margin-bottom: var(--space-16); }
+.connection-dialog .form-actions { justify-content: flex-end; }
 .pr-done-dialog li { margin-block: var(--space-8); }
 .pr-done-dialog li span { color: var(--secondary); padding-inline-start: var(--space-6); }
 .pr-lane-body > .board-columns { grid-template-columns: repeat(var(--board-column-count, 4), minmax(0, 1fr)); gap: var(--space-8); min-height: 0; padding: var(--space-8); }
@@ -229,7 +231,6 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .codex-connection:hover .codex-edit, .codex-edit:focus-visible { opacity: 1; pointer-events: auto; }
 .ticket-actions .connection-empty { --g-button-text-color: var(--muted); --g-button-icon-space: var(--icon-medium); }
 .connection-empty-icon { filter: grayscale(1); opacity: var(--opacity-subdued); }
-.card-controls .ticket-form { flex: 1 0 100%; width: 100%; order: 3; }
 .card-footer-link { display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-height); padding: var(--space-4) 0; font-size: var(--type-caption); line-height: var(--leading-compact); text-align: left; color: var(--blue); background: transparent; border: 0; border-radius: var(--radius-small); box-shadow: none; text-decoration: none; overflow-wrap: anywhere; }
 .card-footer-link:hover { background: var(--blue-soft); text-decoration: none; }
 .ticket-actions { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); min-width: 0; }
@@ -256,10 +257,6 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
   .codex-connection .codex-edit { position: static; width: var(--control-compact); height: var(--control-height); opacity: 1; pointer-events: auto; }
   .codex-connection .codex-logo { opacity: 1; }
 }
-.card-chat-form, .ticket-form { padding: var(--space-8); border: var(--stroke) solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 0; }
-.card-chat-form { margin: 0 var(--space-8) var(--space-8); }
-.card-chat-form .field, .ticket-form .field { margin-bottom: var(--space-8); }
-.card-chat-form .form-actions, .ticket-form .form-actions { margin: var(--space-8) 0 0; }
 .card-with-link > .error-note { margin: 0 var(--space-8) var(--space-8); }
 .save-badge { color: var(--blue); font-size: var(--type-meta); font-weight: var(--weight-medium); padding-right: var(--priority-width); }
 .drop-placeholder { display: grid; place-items: center; border: var(--stroke) solid var(--action-line); border-radius: var(--card-radius); background: var(--action-tint); pointer-events: none; }
@@ -394,7 +391,6 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .approval-path { margin: 0; color: var(--secondary); font-size: var(--type-caption); line-height: var(--leading-prose); }
 .workflow-footer { position: sticky; bottom: -1px; z-index: 3; background: var(--background); backdrop-filter: blur(8px); padding: var(--space-12) 0; border-top: var(--stroke) solid var(--border); margin: var(--space-16) 0 0; justify-content: flex-end; }
 .future-notice { color: var(--action-hover); background: var(--utility-soft); padding: var(--space-8) var(--space-12); border-radius: var(--radius); margin: var(--space-12) 0; font-size: var(--type-caption); line-height: var(--leading-body); }
-.workflow-chat { background: var(--amber-soft); border: var(--stroke) solid var(--amber-border); border-radius: var(--radius); padding: var(--space-12); margin-top: var(--space-12); }
 .pr-id-row { display: flex; gap: var(--space-8); align-items: center; flex-wrap: wrap; }
 .pr-id-row > .field { flex: 1; min-width: 120px; }
 .pr-id-row > .pr-target-link { margin-top: var(--space-16); white-space: nowrap; }

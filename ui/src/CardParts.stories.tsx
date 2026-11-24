@@ -1,7 +1,8 @@
+import { screen, within } from "storybook/test";
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CardFooter, CardHeading, CardPriority } from "./App";
-import { TaskChatForm } from "./forms";
+import { TaskChatDialog } from "./forms";
 import type { Priority as TaskPriority } from "./model";
 import { exampleCard, exampleTask } from "./storybook/boardFixture";
 
@@ -52,9 +53,8 @@ function Footer({ linked, failOnce = false }: { linked: boolean; failOnce?: bool
         setTask(saved);
         return exampleCard(saved);
       }} />
-    {linking && <div className="card-chat-form">
-      <TaskChatForm task={task} busy={false} inline submitLabel={task.thread_id ? "Save chat" : "Link chat"}
-        onSaved={close} onCancel={close} onLink={async (thread_id, version) => {
+    {linking && <TaskChatDialog task={task} busy={false} submitLabel={task.thread_id ? "Save chat" : "Link chat"}
+        onClose={close} onLink={async (thread_id, version) => {
           if (rejectChat.current) {
             rejectChat.current = false;
             throw new Error("The demo chat could not be linked. Try again.");
@@ -62,8 +62,7 @@ function Footer({ linked, failOnce = false }: { linked: boolean; failOnce?: bool
           const saved = { ...task, thread_id, version: version + 1 };
           setTask(saved);
           return saved;
-        }} />
-    </div>}
+        }} />}
   </div>;
 }
 
@@ -78,14 +77,15 @@ export const FooterOverview: Story = {
 /** The ticket draft is preserved after a failed save. Retry it or use the chat editor to exercise the same recovery. */
 export const FooterEditErrors: Story = {
   render: () => <Footer linked failOnce />,
-  parameters: { docs: { description: { story: "Open the [ticket save error](?path=/story/cards-card-parts--footer-edit-errors) to inspect the retained draft and retry. In this inline example, edit the link and save to exercise the failure." } } },
+  parameters: { docs: { description: { story: "Open the [ticket save error](?path=/story/cards-card-parts--footer-edit-errors) to inspect the retained draft and retry. Edit the link and save to exercise the failure." } } },
   play: async ({ canvas, userEvent }) => {
     canvas.getByRole("button", { name: "Edit ticket" }).focus({ preventScroll: true });
     await userEvent.keyboard("{Enter}");
-    const field = canvas.getByRole("textbox", { name: "Ticket URL" });
+    const dialog = within(await screen.findByRole("dialog"));
+    const field = dialog.getByRole("textbox", { name: "Ticket URL" });
     await userEvent.clear(field);
     await userEvent.type(field, "DEMO-78");
-    await userEvent.click(canvas.getByRole("button", { name: "Save ticket" }));
-    await canvas.findByRole("alert");
+    await userEvent.click(dialog.getByRole("button", { name: "Save ticket" }));
+    await dialog.findByRole("alert");
   },
 };

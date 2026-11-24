@@ -83,8 +83,8 @@ export function exampleCard(task: Task) {
   return compactTask(task, cardRules(task));
 }
 
-type SavedFields = Partial<Pick<Task, "title" | "description" | "priority" | "config" | "source_url" | "polling" | "column" | "position" | "ticket_url">>;
-export type CreateExample = Pick<Task, "title"> & SavedFields & Pick<Partial<Task>, "card_type" | "thread_id">;
+type SavedFields = Partial<Pick<Task, "title" | "description" | "priority" | "config" | "source_url" | "polling" | "column" | "position" | "ticket_url" | "thread_id" | "linked_pr_id">>;
+export type CreateExample = Pick<Task, "title"> & SavedFields & Pick<Partial<Task>, "card_type">;
 type CardVersion = Pick<Task, "id" | "version">;
 type PersonalPR = PersonalBoard["outgoing"]["items"][number];
 

@@ -12,7 +12,7 @@ import { App, TaskCard } from "./App";
 import { WorkflowForm } from "./Workflow";
 import { TicketControl } from "./TicketControl";
 import { PRControl } from "./PRControl";
-import { TaskChatForm } from "./forms";
+import { TaskChatDialog } from "./forms";
 import { compactTask, defaultPolling, emptyConfig } from "./model";
 import type { Task, Polling } from "./model";
 const makeTask = (extra: Partial<Task> = {}): Task => ({
@@ -106,10 +106,10 @@ it("prefixes only source-derived review and feedback titles, leaving ordinary ta
 it("fences changed chat bindings without losing the replacement draft", async () => {
   const task = makeTask();
   const link = vi.fn(async () => task);
-  const view = render(<TaskChatForm task={task} busy={false} onLink={link} inline />);
-  const input = screen.getByLabelText("Codex chat for Review the next revision");
+  const view = render(<TaskChatDialog task={task} busy={false} onLink={link} onClose={vi.fn()} />);
+  const input = screen.getByLabelText("Chat ID or link");
   fireEvent.change(input, { target: { value: "draft-chat" } });
-  view.rerender(<TaskChatForm task={{ ...task, version: 2, thread_id: "external-chat" }} busy={false} onLink={link} inline />);
+  view.rerender(<TaskChatDialog task={{ ...task, version: 2, thread_id: "external-chat" }} busy={false} onLink={link} onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Link chat" }));
   expect(link).not.toHaveBeenCalled();
   expect((input as HTMLInputElement).value).toBe("draft-chat");
@@ -121,13 +121,13 @@ it("keeps chat input typed while a replacement save is pending", async () => {
   let resolve!: (value: Task) => void;
   const held = new Promise<Task>(done => { resolve = done; });
   const link = vi.fn(() => held), close = vi.fn();
-  const view = render(<TaskChatForm task={task} busy={false} onLink={link} inline onSaved={close} />);
-  const input = screen.getByLabelText("Codex chat for Review the next revision");
+  const view = render(<TaskChatDialog task={task} busy={false} onLink={link} onClose={close} />);
+  const input = screen.getByLabelText("Chat ID or link");
   fireEvent.change(input, { target: { value: "submitted-chat" } });
   fireEvent.click(screen.getByRole("button", { name: "Link chat" }));
   fireEvent.change(input, { target: { value: "later-chat" } });
   const saved = { ...task, version: 2, thread_id: "submitted-chat" };
-  view.rerender(<TaskChatForm task={saved} busy={false} onLink={link} inline onSaved={close} />);
+  view.rerender(<TaskChatDialog task={saved} busy={false} onLink={link} onClose={close} />);
   resolve(saved);
   await waitFor(() => expect(link).toHaveBeenCalledOnce());
   expect(close).not.toHaveBeenCalled();
@@ -262,23 +262,20 @@ it("retains PR typing during a pending save and fences concurrent link changes",
   expect(save).toHaveBeenCalledOnce();
   expect((input as HTMLInputElement).value).toBe("125");
 });
-it("edits a linked Codex chat from its card and retains the draft across tabs", async () => {
+it("edits a linked Codex chat from its card and keeps the selected task", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   await screen.findByLabelText("Title");
   const detail = within(screen.getByRole("complementary", { name: "Task details and settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Edit Codex chat" }));
-  const chat = screen.getByLabelText("Codex chat for Review the next revision") as HTMLInputElement;
+  const chat = screen.getByLabelText("Chat ID or link") as HTMLInputElement;
   expect(chat.value).toBe("thread-1");
   fireEvent.change(chat, { target: { value: "codex://threads/replacement-chat" } });
-  fireEvent.click(document.querySelector(".task-card")!);
-  fireEvent.click(detail.getByRole("tab", { name: "History" }));
-  fireEvent.click(detail.getByRole("tab", { name: "Overview" }));
   expect(chat.value).toBe("codex://threads/replacement-chat");
   fireEvent.click(screen.getByRole("button", { name: rows[0].thread_id ? "Save chat" : "Link chat" }));
   await waitFor(() => expect(rows[0].thread_id).toBe("replacement-chat"));
   expect(screen.getByRole("link", { name: "Open in Codex ↗" }).getAttribute("href")).toBe("codex://threads/replacement-chat");
-  expect(detail.queryByRole("textbox", { name: /Codex chat for/ })).toBeNull();
+  expect(detail.queryByRole("textbox", { name: "Chat ID or link" })).toBeNull();
 });
 it("shows the branded ticket link in the compact footer without loading details", async () => {
   rows = [makeTask({ linked_pr_id: "123", ticket_url: "https://st.yandex-team.ru/TASK-456" })];
@@ -361,7 +358,7 @@ it("renders an unlinked Codex icon as an accessible attachment action", () => {
   link.addEventListener("click", open);
   fireEvent.click(link);
   expect(open).toHaveBeenCalledOnce();
-  expect(screen.getByLabelText("Codex chat for Review the next revision")).toBeTruthy();
+  expect(screen.getByLabelText("Chat ID or link")).toBeTruthy();
 });
 it("saves header priority from the Gravity popup without dismissing details", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
@@ -381,34 +378,24 @@ it("saves header priority from the Gravity popup without dismissing details", as
   expect(calls.filter(call => call.method === "PATCH")).toHaveLength(2);
   expect(rows[0].title).toBe("Review the next revision");
 });
-it("opens a card chat attachment and preserves its draft across inspector tabs and dismissal", async () => {
+it("closes only the chat dialog on Escape and discards its unsaved draft", async () => {
   rows = [makeTask({ thread_id: "" })];
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   await screen.findByLabelText("Title");
-  const detail = within(screen.getByRole("complementary", { name: "Task details and settings" }));
   const open = () => fireEvent.click(screen.getByRole("button", { name: "Link Codex: no chat linked" }));
   open();
-  fireEvent.change(screen.getByLabelText("Codex chat for Review the next revision"), { target: { value: "Discard this chat" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Link chat" }));
+  const field = dialog.getByRole("textbox", { name: "Chat ID or link" });
+  fireEvent.change(field, { target: { value: "draft" } });
+  fireEvent.keyDown(field, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(await screen.findByLabelText("Title")).toBeTruthy();
+  expect(calls.some(call => call.method === "POST")).toBe(false);
   open();
-  const chat = screen.getByLabelText("Codex chat for Review the next revision") as HTMLInputElement;
-  expect(chat.value).toBe("");
-  fireEvent.change(chat, { target: { value: "codex://threads/header-chat" } });
-  fireEvent.click(document.querySelector(".task-card")!);
-  fireEvent.click(detail.getByRole("tab", { name: "History" }));
-  expect(detail.queryByRole("textbox", { name: "Codex chat for Review the next revision" })).toBeNull();
-  fireEvent.click(detail.getByRole("tab", { name: "Overview" }));
-  expect(screen.getByLabelText("Codex chat for Review the next revision")).toBe(chat);
-  fireEvent.keyDown(chat, { key: "Escape" });
-  await screen.findByRole("img", { name: "No task selected" });
-  fireEvent.click(screen.getByRole("button", { name: /TASK Review the next revision/ }));
-  expect((screen.getByLabelText("Codex chat for Review the next revision") as HTMLInputElement).value).toBe("codex://threads/header-chat");
-  fireEvent.click(screen.getByRole("button", { name: rows[0].thread_id ? "Save chat" : "Link chat" }));
-  await waitFor(() => expect(rows[0].thread_id).toBe("header-chat"));
-  expect(screen.getByRole("link", { name: "Open in Codex ↗" }).getAttribute("href")).toBe("codex://threads/header-chat");
-  expect(calls.filter(call => call.path.endsWith("/chat") && call.method === "POST")).toHaveLength(1);
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Chat ID or link" }).value).toBe("");
 });
+
 it("shows provenance as a list below Description only in Overview", async () => {
   rows = [makeTask({ source_url: "https://review.example/123", source_task_id: "source-1" })];
   window.history.replaceState(null, "", "/?task=task-1");
@@ -1666,7 +1653,7 @@ it("saves the title with Cmd+Enter and links an existing chat from its card", as
   expect(screen.getByLabelText("Priority for Keyboard saved").textContent).toContain("Normal");
   await waitFor(() => expect((screen.getByRole("button", { name: "Link Codex: no chat linked" }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "Link Codex: no chat linked" }));
-  const chat = screen.getByLabelText("Codex chat for Keyboard saved");
+  const chat = screen.getByLabelText("Chat ID or link");
   fireEvent.change(chat, { target: { value: "codex://threads/existing-chat" } });
   fireEvent.click(screen.getByRole("button", { name: rows[0].thread_id ? "Save chat" : "Link chat" }));
   await waitFor(() => expect(rows[0].thread_id).toBe("existing-chat"));
@@ -1730,7 +1717,7 @@ it("preserves new overview typing during an ordinary save and saves sources with
   fireEvent.keyDown(prompt, { key: "Enter", metaKey: true });
   await waitFor(() => expect(rows[0].polling?.action.child_definition?.config.initial_prompt).toBe("Keyboard source prompt"));
 });
-it("edits card priority without details or ordering and attaches a chat inline", async () => {
+it("edits card priority without details or ordering and attaches a chat in its dialog", async () => {
   rows = [makeTask({ thread_id: "" })];
   render(<App />);
   const priority = await screen.findByLabelText("Priority for Review the next revision");
@@ -1744,14 +1731,14 @@ it("edits card priority without details or ordering and attaches a chat inline",
   expect(codex.closest(".task-card")).toBeNull();
   await waitFor(() => expect((codex as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(codex);
-  const cancelledChat = screen.getByLabelText("Codex chat for Review the next revision");
+  const cancelledChat = screen.getByLabelText("Chat ID or link");
   fireEvent.change(cancelledChat, { target: { value: "Discard this draft" } });
   const beforeCancel = calls.filter(call => call.method !== "GET").length;
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByLabelText("Codex chat for Review the next revision")).toBeNull();
+  expect(screen.queryByLabelText("Chat ID or link")).toBeNull();
   expect(calls.filter(call => call.method !== "GET")).toHaveLength(beforeCancel);
   fireEvent.click(codex);
-  const chat = screen.getByLabelText("Codex chat for Review the next revision");
+  const chat = screen.getByLabelText("Chat ID or link");
   expect((chat as HTMLInputElement).value).toBe("");
   fireEvent.change(chat, { target: { value: "codex://threads/inline-chat" } });
   fireEvent.click(screen.getByRole("button", { name: "Link chat" }));

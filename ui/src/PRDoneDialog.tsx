@@ -55,7 +55,7 @@ export function PRDoneDialog({ id, onClose, onMoved, onConflict }: {
     }
   }
 
-  return <Dialog open className="pr-done-dialog" modalClassName="board-done-modal"
+  return <Dialog open className="pr-done-dialog" modalClassName="board-modal"
     aria-labelledby={titleID} hasCloseButton={false} disableOutsideClick disableEscapeKeyDown={busy}
     initialFocus="cancel" maxWidth="s"
     onOpenChange={open => { if (!open && !confirming.current) onClose(); }}>

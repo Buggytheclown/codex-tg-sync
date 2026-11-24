@@ -54,7 +54,7 @@ export function CreateChat({ task, disabled = false, onBusyChange, leadingAction
       <div className="form-actions">
       {leadingAction}
       {!task.thread_id && (task.card_type || "task") === "task" && (
-        <Button view="action" type="button" disabled={busy || disabled} onClick={() => void create()}>
+        <Button type="button" disabled={busy || disabled} onClick={() => void create()}>
           {busy
             ? "Creating chat…"
             : result?.state === "created"

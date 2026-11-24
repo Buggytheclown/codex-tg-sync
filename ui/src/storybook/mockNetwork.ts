@@ -3,6 +3,7 @@ import { setupWorker } from "msw/browser";
 import { mswLoader } from "msw-storybook-addon/csf3";
 import { createBoardFixture, exampleCard } from "./boardFixture";
 import type { CreateExample } from "./boardFixture";
+import { arcanumReviewLink } from "../model";
 import type { Column, Priority, Task } from "../model";
 import type { BoardViewStorage } from "../usePRBoardPreferences";
 
@@ -161,6 +162,28 @@ export function createBoardSession(options: BoardOptions) {
         if (signal.aborted) return failure(410, "Example closed.");
         const updated = board.save(params.id, expected_version, { ticket_url });
         return updated ? HttpResponse.json(exampleCard(updated)) : failure(409, "Demo task or version changed.");
+      },
+    ),
+    http.post<{ id: string }, { expected_version: number; pr: string }>(
+      "/v1/tasks/:id/pr-link", async ({ params, request }) => {
+        const { expected_version, pr } = await request.json();
+        const saved = board.save(params.id, expected_version, { linked_pr_id: arcanumReviewLink(pr)?.id || "" });
+        return saved ? HttpResponse.json(exampleCard(saved)) : failure(409, "Demo task or version changed.");
+      },
+    ),
+    http.post<{ id: string }, { expected_version: number; thread_id: string }>(
+      "/v1/tasks/:id/chat", async ({ params, request }) => {
+        const { expected_version, thread_id } = await request.json();
+        const saved = board.save(params.id, expected_version, { thread_id });
+        return saved ? HttpResponse.json(saved) : failure(409, "Demo task or version changed.");
+      },
+    ),
+    http.post<{ id: string }, { expected_version: number }>(
+      "/v1/tasks/:id/create-chat", async ({ params, request }) => {
+        const { expected_version } = await request.json();
+        const thread_id = `demo-chat-${params.id}`;
+        const saved = board.save(params.id, expected_version, { thread_id });
+        return saved ? HttpResponse.json({ thread_id, state: "ready", fresh: false }) : failure(409, "Demo task or version changed.");
       },
     ),
     http.post<{ id: string; operation: string }, { expected_version: number; column: Column; before_task_id?: string }>(

@@ -25,7 +25,7 @@ import {
   arcanumReviewLink,
   taskSourceKind,
 } from "./model";
-import { Field, TaskChatForm } from "./forms";
+import { Field, TaskChatDialog } from "./forms";
 import { EditIcon, ScheduleIcon, ServiceIcon, SourceIcon } from "./ServiceIcons";
 
 type Panel = "details" | "new-task" | "new-source";
@@ -325,9 +325,7 @@ export function TaskCard({
         }} />
     <CardFooter task={task} disabled={controlsDisabled} linking={linking} onTicket={onTicket}
       onTicketEdit={setEditingTicket} onToggleChat={onLink ? () => setLinking(!linking) : undefined} />
-    {linking && onLink && <div className="card-chat-form">
-      <TaskChatForm task={task} busy={controlsDisabled} onLink={onLink} inline submitLabel={task.thread_id ? "Save chat" : "Link chat"} onSaved={() => setLinking(false)} onCancel={() => setLinking(false)} />
-    </div>}
+    {linking && onLink && <TaskChatDialog task={task} busy={controlsDisabled} onLink={onLink} submitLabel={task.thread_id ? "Save chat" : "Link chat"} onClose={() => setLinking(false)} />}
     {controlError && <Feedback role="alert" className="error-note">{controlError}</Feedback>}
     </GravityCard>
   );
@@ -570,7 +568,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const rememberOverlayEscape = (event: KeyboardEvent) => {
       // Gravity can close its popup before the same key reaches the window in bubbling.
       if (event.key === "Escape" && event.target instanceof Element &&
-        event.target.closest('[role="combobox"][aria-expanded="true"], .board-select-popup, .board-done-modal')) {
+        event.target.closest('[role="combobox"][aria-expanded="true"], .board-select-popup, .board-modal')) {
         overlayEscape = event;
       }
     };
@@ -587,7 +585,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .board-select-popup, .board-done-modal")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .board-select-popup, .board-modal, [aria-haspopup='dialog']")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
     window.addEventListener("keydown", rememberOverlayEscape, true);
@@ -1403,8 +1401,8 @@ function CodexConnection({ task, linking, disabled, onToggle }: { task: Pick<Tas
   </>;
   return <span className="codex-connection">{task.thread_id
     ? <><Link className="card-codex-link card-footer-link" aria-label="Open in Codex ↗" title={running ? "Open in Codex · Running" : "Open in Codex"} href={codexURL(task.thread_id)} draggable={false}>{icon}</Link>
-      <Button view="flat" className="codex-edit card-footer-link" type="button" aria-label="Edit Codex chat" title="Edit Codex chat" disabled={disabled} onClick={onToggle}><EditIcon /></Button></>
-    : <Button view="flat" className="card-codex-link card-footer-link codex-unlinked" type="button" aria-label="Link Codex: no chat linked" title="Link Codex" aria-expanded={linking} disabled={disabled}
+      <Button view="flat" className="codex-edit card-footer-link" type="button" aria-haspopup="dialog" aria-label="Edit Codex chat" title="Edit Codex chat" disabled={disabled} onClick={onToggle}><EditIcon /></Button></>
+    : <Button view="flat" className="card-codex-link card-footer-link codex-unlinked" type="button" aria-haspopup="dialog" aria-label="Link Codex: no chat linked" title="Link Codex" aria-expanded={linking} disabled={disabled}
       onClick={onToggle}>{icon}</Button>}</span>;
 }
 function TaskReferences({ task }: { task: Task }) {

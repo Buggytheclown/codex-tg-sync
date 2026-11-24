@@ -1,3 +1,4 @@
+import { screen, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { App } from "./App";
 import { createBoardSession, loadMockNetwork, setBoardStorySelection } from "./storybook/mockNetwork";
@@ -51,3 +52,18 @@ export const SavingOverview: Story = { parameters: { board: { slowOverview: true
 
 /** The Assigned row changes after a separate invalidation of the PR snapshot. */
 export const LiveUpdate: Story = { parameters: { board: { refresh: true } } };
+
+async function openConnection(canvas: Pick<typeof screen, "findByRole">, userEvent: { click: (element: Element) => Promise<void> }, action: string, dialog: string) {
+  const card = await canvas.findByRole("button", { name: /TASK Verify merged changes/i });
+  const footer = within(card.closest<HTMLElement>(".card-with-link")!);
+  await userEvent.click(footer.getByRole("button", { name: action }));
+  await screen.findByRole("dialog", { name: dialog });
+}
+
+export const LinkChat: Story = {
+  play: ({ canvas, userEvent }) => openConnection(canvas, userEvent, "Link Codex: no chat linked", "Link chat"),
+};
+
+export const AddTicket: Story = {
+  play: ({ canvas, userEvent }) => openConnection(canvas, userEvent, "Add ticket", "Add ticket"),
+};

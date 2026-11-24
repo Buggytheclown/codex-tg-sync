@@ -603,3 +603,12 @@ immediately.
 Each collapsed PR has an independent entry. The browser uses the unfiltered union of both feeds and the linked set.
 A confirmed Merged with no active cards permits cleanup while a feed is stale.
 This uses the existing local snapshot and adds no Arcanum reads.
+
+### Connection editors
+
+Existing cards open a shared Gravity dialog for Codex chat, ticket and PR attachments.
+The card footer, Overview and the missing-chat action in Polling open the relevant
+editor directly. The dialog names the task, keeps validation and conflict recovery
+beside the field, and closes on save or cancellation. Escape dismisses the editor
+while preserving the underlying inspector. New task keeps its initial connections
+inside the creation form.
