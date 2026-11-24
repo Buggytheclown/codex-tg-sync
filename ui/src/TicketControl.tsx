@@ -74,17 +74,14 @@ function TicketForm({ task, busy, onSave, onClose }: {
       if (draft.current === value) onClose();
     } catch (err) { setError((err as Error).message); } finally { setSaving(false); }
   };
-  return <ConnectionDialog title={baseline.ticket_url ? "Edit ticket" : "Add ticket"} taskTitle={task.title} busy={blocked} onClose={onClose} onSubmit={submit}>
-    <Field label="Ticket URL" hint="Full HTTP(S) URL or issue key, e.g. TASK-123. Clear to remove the ticket.">
-      <BoardInput type="text" value={value} onChange={(e) => { draft.current = e.target.value; setValue(e.target.value); }} />
+  return <ConnectionDialog title={baseline.ticket_url ? "Edit ticket" : "Add ticket"} taskTitle={task.title} busy={blocked} onClose={onClose} onSubmit={submit}
+    submitLabel="Save ticket" submitDisabled={!baseline.ticket_url && !value.trim()}>
+    <Field label="Ticket key or URL" hint={baseline.ticket_url ? "Clear the field to unlink this ticket." : undefined}>
+      <BoardInput type="text" required={!baseline.ticket_url} placeholder="TASK-123" value={value} onChange={(e) => { draft.current = e.target.value; setValue(e.target.value); }} />
     </Field>
     {stale && <Button type="button" disabled={blocked} onClick={() => {
       setBaseline(task); setValue(task.ticket_url || ""); draft.current = task.ticket_url || ""; setError("");
     }}>Reload latest ticket</Button>}
     {error && <Feedback role="alert" className="error-note">{error}</Feedback>}
-    <div className="form-actions">
-      <Button view="action" type="submit" disabled={blocked}>Save ticket</Button>
-      <Button type="button" disabled={blocked} onClick={onClose}>Cancel</Button>
-    </div>
   </ConnectionDialog>;
 }

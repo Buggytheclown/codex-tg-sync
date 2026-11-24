@@ -1,7 +1,6 @@
-import { Button, Link } from "@gravity-ui/uikit";
+import { Button } from "@gravity-ui/uikit";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import type { ReactNode } from "react";
 import type { Task, TaskCard } from "./model";
 import { Feedback } from "./controls";
 
@@ -11,25 +10,19 @@ type Result = {
   state: string;
   error?: string;
 };
-export function CreateChat({ task, disabled = false, onBusyChange, leadingAction, trailingAction }: {
-  task: Task | TaskCard;
-  disabled?: boolean;
-  onBusyChange?: (busy: boolean) => void;
-  leadingAction?: ReactNode;
-  trailingAction?: ReactNode;
-}) {
+export function useCreateChat(task: Task | TaskCard) {
   const pending = useRef(false);
-  const attempt = useRef(crypto.randomUUID());
+  const attempt = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState("");
   const create = async () => {
-    if (pending.current || disabled) return;
+    if (pending.current) return;
     pending.current = true;
     setBusy(true);
-    onBusyChange?.(true);
     setError("");
     try {
+      attempt.current ??= crypto.randomUUID();
       const r = await api<Result>(`/v1/tasks/${task.id}/create-chat`, "POST", {
         expected_version: task.version,
         attempt_id: attempt.current,
@@ -46,49 +39,9 @@ export function CreateChat({ task, disabled = false, onBusyChange, leadingAction
     } finally {
       pending.current = false;
       setBusy(false);
-      onBusyChange?.(false);
     }
   };
-  return (
-    <div>
-      <div className="form-actions">
-      {leadingAction}
-      {!task.thread_id && (task.card_type || "task") === "task" && (
-        <Button type="button" disabled={busy || disabled} onClick={() => void create()}>
-          {busy
-            ? "Creating chat…"
-            : result?.state === "created"
-              ? "Retry chat setup"
-              : "Create chat"}
-        </Button>
-      )}
-      {trailingAction}
-      </div>
-      {result?.thread_id && (
-        <Link href={`codex://threads/${encodeURIComponent(result.thread_id)}`}>
-          Open in Codex
-        </Link>
-      )}
-      {task.ticket_url && (
-        <Button
-          type="button"
-          onClick={() =>
-            void navigator.clipboard
-              .writeText(task.ticket_url || "")
-              .catch(() => setError("Could not copy ticket URL"))
-          }
-        >
-          Copy ticket URL
-        </Button>
-      )}
-      {(error || result?.error) && (
-        <Feedback role="alert" className="error-note">
-          {error || result?.error}
-          {result?.thread_id && ` · ${result.thread_id}`}
-        </Feedback>
-      )}
-    </div>
-  );
+  return { create, busy, result, error };
 }
 
 export function FixChatName({

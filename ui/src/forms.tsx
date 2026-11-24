@@ -1,10 +1,10 @@
 import { ConnectionDialog } from "./ConnectionDialog";
-import { Button } from "@gravity-ui/uikit";
+import { Button, Link } from "@gravity-ui/uikit";
 import { cloneElement, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 import type { Polling, ExecutionSettings, Task, TaskCard } from "./model";
 import { defaultPolling, parseThreadID } from "./model";
-import { CreateChat } from "./CreateChat";
+import { useCreateChat } from "./CreateChat";
 import { BoardInput, BoardSelect, Feedback } from "./controls";
 export function Field({
   label,
@@ -97,9 +97,9 @@ export function TaskChatDialog({ task, busy, onLink, onClose, submitLabel = "Lin
   const [chat, setChat] = useState(task.thread_id || "");
   const draft = useRef(chat);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
+  const creation = useCreateChat(task);
   const [linking, setLinking] = useState(false);
-  const blocked = busy || creating || linking;
+  const blocked = busy || creation.busy || linking;
   useEffect(() => {
     if (task.version > baseline.version && task.thread_id === baseline.thread_id) setBaseline(task);
   }, [task, baseline]);
@@ -119,16 +119,19 @@ export function TaskChatDialog({ task, busy, onLink, onClose, submitLabel = "Lin
       if (draft.current === chat) onClose();
     } catch (err) { setError((err as Error).message); } finally {setLinking(false)}
   };
-  const linkAction = <Button view="action" type="submit" disabled={blocked || !parseThreadID(chat)}>{submitLabel}</Button>;
-  const cancelAction = <Button type="button" disabled={blocked} onClick={onClose}>Cancel</Button>;
-  return <ConnectionDialog title={task.thread_id ? "Edit chat" : "Link chat"} taskTitle={task.title} busy={blocked} onClose={onClose} onSubmit={submit}>
+  const canCreate = !task.thread_id && (task.card_type || "task") === "task";
+  const createLabel = creation.busy ? "Creating chat…" : creation.result?.state === "created" ? "Retry chat setup" : "Create chat";
+  return <ConnectionDialog title={task.thread_id ? "Edit chat" : "Link chat"} taskTitle={task.title} busy={blocked}
+    onClose={onClose} onSubmit={submit} submitLabel={submitLabel} submitDisabled={!parseThreadID(chat)}
+    secondaryAction={canCreate && <Button type="button" disabled={blocked || stale} onClick={() => void creation.create()}>{createLabel}</Button>}>
     <Field label="Chat ID or link">
       <BoardInput required disabled={blocked} placeholder="codex://threads/…" value={chat} onChange={(e) => { draft.current = e.target.value; setChat(e.target.value); }} />
     </Field>
     {error && <Feedback role="alert" className="error-note">{error}</Feedback>}
     {stale && <Button type="button" disabled={blocked} onClick={() => { setBaseline(task); setChat(task.thread_id || ""); draft.current = task.thread_id || ""; setError(""); }}>Reload latest chat</Button>}
-    {(task.card_type || "task") === "task"
-      ? <CreateChat task={task} disabled={busy || linking || stale} onBusyChange={setCreating} leadingAction={linkAction} trailingAction={cancelAction} />
-      : <div className="form-actions">{linkAction}{cancelAction}</div>}
+    {creation.result?.thread_id && <Link href={`codex://threads/${encodeURIComponent(creation.result.thread_id)}`}>Open in Codex</Link>}
+    {(creation.error || creation.result?.error) && <Feedback className="error-note">
+      {creation.error || creation.result?.error}{creation.result?.thread_id && ` · ${creation.result.thread_id}`}
+    </Feedback>}
   </ConnectionDialog>;
 }

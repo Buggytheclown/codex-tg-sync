@@ -82,7 +82,7 @@ export const FooterEditErrors: Story = {
     canvas.getByRole("button", { name: "Edit ticket" }).focus({ preventScroll: true });
     await userEvent.keyboard("{Enter}");
     const dialog = within(await screen.findByRole("dialog"));
-    const field = dialog.getByRole("textbox", { name: "Ticket URL" });
+    const field = dialog.getByRole("textbox", { name: "Ticket key or URL" });
     await userEvent.clear(field);
     await userEvent.type(field, "DEMO-78");
     await userEvent.click(dialog.getByRole("button", { name: "Save ticket" }));

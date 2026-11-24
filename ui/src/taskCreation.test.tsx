@@ -10,7 +10,7 @@ import {
 import { render } from "./testRender";
 import { TaskChatDialog } from "./forms";
 import { NewTask, TaskCard } from "./App";
-import { CreateChat, FixChatName } from "./CreateChat";
+import { FixChatName } from "./CreateChat";
 import { compactTask, emptyConfig, type Task } from "./model";
 afterEach(() => {
   cleanup();
@@ -144,7 +144,7 @@ it("opens a recovered chat with a plain URL", async () => {
         json: async () => ({ state: "ready", thread_id: "chat", fresh: false }),
       }),
   );
-  render(<CreateChat task={task} />);
+  render(<TaskChatDialog task={task} busy={false} onLink={vi.fn()} onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Create chat" }));
   expect(
     (await screen.findByRole("link", { name: "Open in Codex" })).getAttribute(
@@ -179,6 +179,9 @@ it("shows both chat actions only after opening the empty Codex icon", () => {
   expect(screen.queryByRole("button", { name: "Create chat" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Link Codex: no chat linked" }));
   expect(screen.getByLabelText("Chat ID or link")).toBeTruthy();
+  const actions = Array.from(screen.getByRole("dialog").querySelectorAll("form button"));
+  expect(actions.map(button => button.textContent)).toEqual(["Cancel", "Create chat", "Link chat"]);
+
   expect((screen.getByRole("button", { name: "Link chat" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole("button", { name: "Create chat" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -203,7 +206,7 @@ it("creates from the link form with empty input and blocks conflicting actions",
 it("keeps existing chat replacement as a link-only operation", () => {
   render(<TaskChatDialog task={{...task, thread_id:"existing"}} busy={false} onLink={vi.fn()} onClose={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "Create chat" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Copy ticket URL" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Copy ticket URL" })).toBeNull();
 });
 
 it("selects a recent chat on demand and creates the card with its brief in one save", async () => {

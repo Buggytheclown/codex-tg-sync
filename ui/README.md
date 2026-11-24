@@ -74,6 +74,8 @@ Service links are inspectable in the examples.
 | Surfaces, text, spacing and focus | [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs). | [Shared stylesheet](src/style.css) |
 | Board layout and density | [Dense board](http://127.0.0.1:6006/?path=/story/board-task-board--dense-board). Use the story at desktop widths to compare wrapping, sticky section headings and collapsed lanes. | [App](src/App.tsx), [BoardSection](src/BoardSection.tsx) |
 
+Connection dialogs place a flat Cancel button at the left edge. The single accent submit sits at the right edge, with an optional secondary action beside it. Keep feedback above this row.
+
 Find reusable examples in `src/*.stories.tsx`. Each named example describes
 when to choose its pattern. Use a separate story when layout, available actions
 or recovery behavior changes. Show variations in color, label and icon side

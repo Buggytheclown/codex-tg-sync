@@ -74,15 +74,12 @@ function PRForm({ task, busy, onSave, onClose }: { task: PRTask; busy: boolean; 
       if (draft.current === value) onClose();
     } catch (err) { setError((err as Error).message); } finally { setSaving(false); }
   };
-  return <ConnectionDialog title={prURL(baseline) ? "Edit PR" : "Add PR"} taskTitle={task.title} busy={blocked} onClose={onClose} onSubmit={submit}>
-    <Field label="PR ID or URL" hint={task.card_type === "pr" ? "PR ID or Arcanum review link." : "PR ID or Arcanum review link. Clear to remove the link."}>
-      <BoardInput type="text" value={value} onChange={e => { draft.current = e.target.value; setValue(e.target.value); }} />
+  return <ConnectionDialog title={prURL(baseline) ? "Edit PR" : "Add PR"} taskTitle={task.title} busy={blocked} onClose={onClose} onSubmit={submit}
+    submitLabel="Save PR" submitDisabled={!prURL(baseline) && !value.trim()}>
+    <Field label="PR ID or URL" hint={task.card_type !== "pr" && prURL(baseline) ? "Clear the field to unlink this PR." : undefined}>
+      <BoardInput type="text" required={!prURL(baseline)} placeholder="#12345" value={value} onChange={e => { draft.current = e.target.value; setValue(e.target.value); }} />
     </Field>
     {stale && <Button type="button" disabled={blocked} onClick={() => { setBaseline(task); setValue(prURL(task)); draft.current = prURL(task); setError(""); }}>Reload latest PR</Button>}
     {error && <Feedback role="alert" className="error-note">{error}</Feedback>}
-    <div className="form-actions">
-      <Button view="action" type="submit" disabled={blocked}>Save PR</Button>
-      <Button type="button" disabled={blocked} onClick={onClose}>Cancel</Button>
-    </div>
   </ConnectionDialog>;
 }

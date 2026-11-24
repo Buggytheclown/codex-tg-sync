@@ -287,7 +287,7 @@ it("shows the branded ticket link in the compact footer without loading details"
   const edit = screen.getByRole("button", { name: "Edit ticket" });
   expect(edit.closest("a")).toBeNull();
   fireEvent.click(edit);
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-789" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "TASK-789" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await screen.findByRole("link", { name: "TASK-789" });
   expect(rows[0].linked_pr_id).toBe("");
@@ -301,7 +301,7 @@ it("updates the open inspector when saving a different ticket clears the PR", as
   const detail = within(await screen.findByRole("complementary", { name: "Task details and settings" }));
   await detail.findByRole("link", { name: "Arcanum PR #123" });
   fireEvent.click(screen.getByRole("button", { name: "Edit ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-789" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "TASK-789" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await detail.findByRole("button", { name: "Add PR" });
   expect(detail.queryByRole("link", { name: "Arcanum PR #123" })).toBeNull();
@@ -743,7 +743,7 @@ it("keeps the first ticket click available during a blur save and serializes its
   const add = screen.getByRole("button", { name: "Add ticket" });
   expect((add as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(add);
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-123" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "TASK-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   expect(calls.some(call => call.path.endsWith("/ticket") && call.method === "POST")).toBe(false);
   release();
@@ -836,13 +836,13 @@ it("does not run a waiting ticket command when autosave fails", async () => {
   fireEvent.blur(screen.getByLabelText("Title"));
   const detail = within(screen.getByRole("complementary", { name: "Task details and settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Add ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-123" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "TASK-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   release();
   fireEvent.click(document.querySelector(".task-card")!);
   await detail.findByRole("button", { name: "Retry overview save" });
   expect(calls.some(call => call.path.endsWith("/ticket") && call.method === "POST")).toBe(false);
-  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("TASK-123");
+  expect((screen.getByLabelText("Ticket key or URL") as HTMLInputElement).value).toBe("TASK-123");
 });
 it("coalesces a repeated blur of a server-normalized title and advances a waiting ticket", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
@@ -865,7 +865,7 @@ it("coalesces a repeated blur of a server-normalized title and advances a waitin
   fireEvent.blur(title);
   const detail = within(screen.getByRole("complementary", { name: "Task details and settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Add ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "TASK-123" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "TASK-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   release();
   await waitFor(() => expect(rows[0].ticket_url).toBe("https://st.yandex-team.ru/TASK-123"));
@@ -1803,11 +1803,11 @@ it("adds, opens, edits and removes a ticket without navigating or changing task 
   const add = await screen.findByRole("button", { name: "Add ticket" });
   expect(add.closest(".task-card")).toBeNull();
   fireEvent.click(add);
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "https://tracker.example/TASK-123" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "https://tracker.example/TASK-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(calls.some(c => c.path.endsWith("/ticket"))).toBe(false);
   fireEvent.click(add);
-  const input = screen.getByLabelText("Ticket URL");
+  const input = screen.getByLabelText("Ticket key or URL");
   fireEvent.change(input, { target: { value: "https://tracker.example/TASK-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   const ticket = await screen.findByRole("link", { name: "TASK-123" });
@@ -1823,7 +1823,7 @@ it("adds, opens, edits and removes a ticket without navigating or changing task 
   expect(screen.queryByLabelText("Title")).toBeNull();
   await waitFor(() => expect((screen.getByRole("button", { name: "Edit ticket" }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "Edit ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await screen.findByRole("button", { name: "Add ticket" });
   expect(rows[0].ticket_url).toBe("");
@@ -1834,7 +1834,7 @@ it("saves a card ticket while keeping the inspector title draft", async () => {
   fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Draft title" } });
   const detail = within(screen.getByRole("complementary", { name: "Task details and settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Add ticket" }));
-  const input = screen.getByLabelText("Ticket URL");
+  const input = screen.getByLabelText("Ticket key or URL");
   fireEvent.change(input, { target: { value: " task-123 " } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await waitFor(() => expect(rows[0].ticket_url).toBe("https://st.yandex-team.ru/TASK-123"));
@@ -1850,15 +1850,15 @@ it("preserves ticket drafts across unrelated versions and fences external ticket
   const save = vi.fn(async (_url: string, version: number) => compactTask({ ...original, version: version + 1 }));
   const view = render(<TicketControl task={original} busy={false} onSave={save} />);
   fireEvent.click(screen.getByRole("button", { name: "Edit ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "https://tracker.example/TASK-456" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "https://tracker.example/TASK-456" } });
   view.rerender(<TicketControl task={{ ...original, version: 2, title: "Updated title" }} busy={false} onSave={save} />);
-  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
+  expect((screen.getByLabelText("Ticket key or URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
   view.rerender(<TicketControl task={{ ...original, version: 3, ticket_url: "https://tracker.example/TASK-789" }} busy={false} onSave={save} />);
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   expect(save).not.toHaveBeenCalled();
-  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
+  expect((screen.getByLabelText("Ticket key or URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
   fireEvent.click(screen.getByRole("button", { name: "Reload latest ticket" }));
-  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-789");
+  expect((screen.getByLabelText("Ticket key or URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-789");
 });
 it("does not grant a concurrent ticket save reply to the submitted draft", async () => {
   const original = makeTask({ ticket_url: "https://tracker.example/TASK-123" });
@@ -1866,13 +1866,13 @@ it("does not grant a concurrent ticket save reply to the submitted draft", async
   const save = vi.fn(async () => concurrent);
   const view = render(<TicketControl task={original} busy={false} onSave={save} />);
   fireEvent.click(screen.getByRole("button", { name: "Edit ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "https://tracker.example/TASK-456" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "https://tracker.example/TASK-456" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await screen.findByText(/ticket changed after saving/);
   view.rerender(<TicketControl task={concurrent} busy={false} onSave={save} />);
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   expect(save).toHaveBeenCalledTimes(1);
-  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
+  expect((screen.getByLabelText("Ticket key or URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
 });
 it("retains ticket typing during pending saves and rejects non HTTP URLs", async () => {
   const original = makeTask();
@@ -1881,22 +1881,22 @@ it("retains ticket typing during pending saves and rejects non HTTP URLs", async
   const save = vi.fn(async () => held);
   const view = render(<TicketControl task={original} busy={false} onSave={save} />);
   fireEvent.click(screen.getByRole("button", { name: "Add ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "javascript:alert(1)" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "javascript:alert(1)" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   expect(save).not.toHaveBeenCalled();
   for (const url of ["https://user:password@tracker.example/TASK-123", "https:tracker.example/TASK-123", "//tracker.example/TASK-123"]) {
-    fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: url } });
+    fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: url } });
     fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
     expect(save).not.toHaveBeenCalled();
   }
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "https://tracker.example/TASK-123" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "https://tracker.example/TASK-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "https://tracker.example/TASK-456" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "https://tracker.example/TASK-456" } });
   const saved = compactTask({ ...original, ticket_url: "https://tracker.example/TASK-123", version: 2 });
   resolve(saved);
   view.rerender(<TicketControl task={saved} busy={false} onSave={save} />);
   await waitFor(() => expect(screen.queryByRole("button", { name: "Reload latest ticket" })).toBeNull());
-  expect((screen.getByLabelText("Ticket URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
+  expect((screen.getByLabelText("Ticket key or URL") as HTMLInputElement).value).toBe("https://tracker.example/TASK-456");
 });
 it("does not advance unseen full settings from a newer compact ticket reply", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
@@ -1923,7 +1923,7 @@ it("does not advance unseen full settings from a newer compact ticket reply", as
   fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Keep title draft" } });
   const detail = within(screen.getByRole("complementary", { name: "Task details and settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Add ticket" }));
-  fireEvent.change(screen.getByLabelText("Ticket URL"), { target: { value: "https://tracker.example/TASK-123" } });
+  fireEvent.change(screen.getByLabelText("Ticket key or URL"), { target: { value: "https://tracker.example/TASK-123" } });
   fireEvent.click(screen.getByRole("button", { name: "Save ticket" }));
   await screen.findByRole("link", { name: "TASK-123" });
   await waitFor(() => expect(detail.queryByText("Saving overview…")).toBeNull());

@@ -142,7 +142,8 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .pr-done-button:disabled { pointer-events: auto; cursor: default; }
 .board-columns.done-archive { grid-template-columns: minmax(0, 1fr); min-height: 0; flex: none; }
 .connection-task { color: var(--secondary); overflow-wrap: anywhere; margin-bottom: var(--space-16); }
-.connection-dialog .form-actions { justify-content: flex-end; }
+.connection-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); margin-top: var(--space-20); }
+.connection-actions > :first-child { margin-inline-end: auto; }
 .pr-done-dialog li { margin-block: var(--space-8); }
 .pr-done-dialog li span { color: var(--secondary); padding-inline-start: var(--space-6); }
 .pr-lane-body > .board-columns { grid-template-columns: repeat(var(--board-column-count, 4), minmax(0, 1fr)); gap: var(--space-8); min-height: 0; padding: var(--space-8); }
