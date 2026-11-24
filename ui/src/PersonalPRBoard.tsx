@@ -213,15 +213,12 @@ export function PRLaneHeader({ pr, roles, section, disclosure, onMoveDone, busy 
         <Label key={role} size="2xs" theme={role === "outgoing" ? "info" : "utility"} className={`pr-lane-role ${role}`}>{boardSectionLabels[role]}</Label>
       )}</span>}
     </div>
-    {pr.issues?.length ? <span className="pr-lane-issues">{pr.issues.join(", ")}</span> : null}
-    {pr.author && <span className="pr-lane-author">{pr.author}</span>}
-    {pr.reviewers?.length ? <span className="pr-lane-reviewers">
-      {pr.reviewers.map(reviewer => reviewer.action === "ship" ? `${reviewer.name} ✓` : reviewer.name).join(", ")}
-    </span> : null}
+    {(pr.author || !!pr.reviewers?.length) && <div className="pr-lane-people">
+      {pr.author && <span>{pr.author}</span>}
+      {!!pr.reviewers?.length && <span>{pr.reviewers.map(reviewer =>
+        reviewer.action === "ship" ? `${reviewer.name} ✓` : reviewer.name).join(", ")}</span>}
+    </div>}
     <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />
-    {pr.updated_at && <time className="pr-lane-updated" dateTime={pr.updated_at}>{new Date(pr.updated_at).toLocaleString(undefined, {
-      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-    })}</time>}
     {onMoveDone && <Button view="flat" className="pr-done-button" type="button" onClick={onMoveDone} disabled={busy}>Move all to Done</Button>}
   </div>;
 }

@@ -274,7 +274,10 @@ it.each(["held", "rejected"])(
     await act(async () => move.resolve(reply(saved)));
     expect(card("c").getAttribute("aria-busy")).toBe("false");
     expect(screen.getByText("Server C")).toBeTruthy();
-    expect(screen.getByText("Updated on the server")).toBeTruthy();
+    const search = screen.getByRole("textbox", { name: "Search tasks" });
+    fireEvent.change(search, { target: { value: "Updated on the server" } });
+    expect(order()).toEqual(["c"]);
+    fireEvent.change(search, { target: { value: "" } });
     expect(order()).toEqual(["c", "a", "b"]);
 
     if (readState === "rejected") {

@@ -41,6 +41,7 @@ type BoardSelectProps<T extends string> = {
   placeholder?: string;
   title?: string;
   filterable?: boolean;
+  onOpenChange?: (open: boolean) => void;
   view?: "normal" | "clear";
   align?: "start" | "end";
 };

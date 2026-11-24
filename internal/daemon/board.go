@@ -17,8 +17,12 @@ func (s *Service) GetTask(ctx context.Context, id string) (*model.Task, error) {
 	return s.taskBoard.GetTask(ctx, id)
 }
 func (s *Service) CreateTask(ctx context.Context, in model.CreateTaskInput) (*model.Task, error) {
-	if strings.TrimSpace(in.ThreadID) != "" {
-		return nil, tasks.ErrInvalid
+	in.ThreadID = strings.TrimSpace(in.ThreadID)
+	if in.ThreadID != "" {
+		if (in.CardType != model.CardTask && in.CardType != model.CardPR) || in.SourceKey != "" || in.Polling != nil || (in.Column != "" && in.Column != model.TaskTODO) {
+			return nil, fmt.Errorf("%w: select a chat for a manual TODO card", tasks.ErrInvalid)
+		}
+		return s.createManualCardWithChat(ctx, in)
 	}
 	task, err := s.taskBoard.CreateTask(ctx, in)
 	if err == nil {
@@ -104,31 +108,48 @@ func (s *Service) AddChat(ctx context.Context, threadID, title string) (*model.T
 	if threadID == "" {
 		return nil, tasks.ErrInvalid
 	}
-	existing, err := s.taskBoard.ListTasks(ctx)
+	return s.createManualCardWithChat(ctx, model.CreateTaskInput{ThreadID: threadID, Title: title})
+}
+
+func (s *Service) createManualCardWithChat(ctx context.Context, in model.CreateTaskInput) (*model.Task, error) {
+	existing, err := s.store.GetTaskByThreadID(ctx, in.ThreadID)
 	if err != nil {
 		return nil, err
 	}
-	for _, task := range existing {
-		if task.ThreadID == threadID {
-			return &task, nil
+	if existing != nil {
+		if in.CardType != "" && in.CardType != existing.CardType {
+			return nil, fmt.Errorf("%w: chat already belongs to a different card type", tasks.ErrConflict)
 		}
+		if in.CardType == model.CardPR {
+			id, err := model.ParseArcanumPR(in.SourceURL)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %v", tasks.ErrInvalid, err)
+			}
+			if id != existing.ArcanumPRID {
+				return nil, fmt.Errorf("%w: chat already belongs to a different PR", tasks.ErrConflict)
+			}
+		}
+		return existing, nil
 	}
 	poll, err := s.controlReadSession(ctx)
 	if err != nil {
 		return nil, err
 	}
-	current, err := readAuthoritativeSyncSnapshot(ctx, poll, threadID)
+	current, err := readAuthoritativeSyncSnapshot(ctx, poll, in.ThreadID)
 	if err != nil {
 		return nil, err
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	if strings.TrimSpace(title) == "" {
-		title = current.Thread.Title
+	if strings.TrimSpace(in.Title) == "" {
+		in.Title = current.Thread.Title
+		if strings.TrimSpace(in.Title) == "" {
+			in.Title = "Chat " + in.ThreadID
+		}
 	}
-	task, err := s.taskBoard.AddChat(ctx, threadID, title)
+	task, err := s.taskBoard.CreateTask(ctx, in)
 	if err == nil {
-		s.persistSyncSnapshot(ctx, model.SyncTopic{ThreadID: threadID}, current)
+		s.persistSyncSnapshot(ctx, model.SyncTopic{ThreadID: in.ThreadID}, current)
 		s.wakeSyncReconcile()
 	}
 	return task, err

@@ -205,3 +205,19 @@ it("keeps existing chat replacement as a link-only operation", () => {
   expect(screen.queryByRole("button", { name: "Create chat" })).toBeNull();
   expect(screen.getByRole("button", { name: "Copy ticket URL" })).toBeTruthy();
 });
+
+it("selects a recent chat on demand and creates the card with its brief in one save", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    data: [{ id: "chat-id", name: "Review invoices" }],
+  }) }));
+  const save = vi.fn().mockResolvedValue(undefined);
+  render(<NewTask busy={false} onSave={save} />);
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "My notes" } });
+  fireEvent.click(screen.getByRole("combobox", { name: "Codex chat" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Review invoices" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+    title: "Review invoices", description: "My notes", thread_id: "chat-id", column: "todo",
+  })));
+});

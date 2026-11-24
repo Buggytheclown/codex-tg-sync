@@ -209,14 +209,22 @@ func getTaskTx(ctx context.Context, tx *sql.Tx, id string) (*model.Task, error) 
 }
 
 func (s *Store) GetTask(ctx context.Context, id string) (*model.Task, error) {
-	t, err := scanTask(s.db.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE id=?`, id))
+	return s.readTask(ctx, s.db.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE id=?`, id))
+}
+
+func (s *Store) GetTaskByThreadID(ctx context.Context, threadID string) (*model.Task, error) {
+	return s.readTask(ctx, s.db.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE thread_id=?`, threadID))
+}
+
+func (s *Store) readTask(ctx context.Context, row *sql.Row) (*model.Task, error) {
+	t, err := scanTask(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	p, err := scanPolling(s.db.QueryRowContext(ctx, `SELECT `+pollingColumns+` FROM task_polling WHERE task_id=?`, id))
+	p, err := scanPolling(s.db.QueryRowContext(ctx, `SELECT `+pollingColumns+` FROM task_polling WHERE task_id=?`, t.ID))
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -230,7 +238,7 @@ func (s *Store) GetTask(ctx context.Context, id string) (*model.Task, error) {
 			return nil, err
 		}
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,coalesce(trigger_event_id,''),coalesce(target_thread_id,''),coalesce(thread_id,''),coalesce(turn_id,''),status,prompt,coalesce(error_type,''),coalesce(error_summary,''),created_at FROM external_launch_requests WHERE task_id=? ORDER BY created_at,id`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,coalesce(trigger_event_id,''),coalesce(target_thread_id,''),coalesce(thread_id,''),coalesce(turn_id,''),status,prompt,coalesce(error_type,''),coalesce(error_summary,''),created_at FROM external_launch_requests WHERE task_id=? ORDER BY created_at,id`, t.ID)
 	if err != nil {
 		return nil, err
 	}

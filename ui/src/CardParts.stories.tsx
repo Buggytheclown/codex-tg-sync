@@ -24,7 +24,7 @@ export const Heading: Story = {
 /** Use card priority for urgency. Use the section column to communicate workflow state. */
 export const Priority: Story = {
   render: function PriorityExample() {
-    const [priority, setPriority] = useState<TaskPriority>("high");
+    const [priority, setPriority] = useState<TaskPriority>("normal");
     const task = exampleTask({ priority });
     return <div className="card-with-link" style={frame}>
       <div className="task-card"><CardHeading task={task} /></div>

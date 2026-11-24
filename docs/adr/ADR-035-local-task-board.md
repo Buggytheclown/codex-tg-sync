@@ -509,7 +509,11 @@ the board header retains its existing total unfinished count.
 
 The New task form starts with Title and Description. Card type and Priority
 share a row. A Task can use a Tracker ticket, while a PR card requires its PR
-number or URL. Creation uses the default launch configuration. Prompts and
+number or URL. Both can optionally select an existing Codex chat from the paginated
+list or paste a thread ID or deep link. The list loads when the picker opens.
+One create command reads the chat passively and stores the task fields and thread
+identity together. A matching existing card opens with its saved fields.
+Creation uses the default launch configuration. Prompts and
 execution settings can be edited later in Polling.
 
 Pasting or leaving a Tracker ticket fills an untouched title. The adjacent

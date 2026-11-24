@@ -53,6 +53,16 @@ export async function loadMockNetwork(context: Pick<LoaderContext, "parameters" 
 export const trackerLookup = http.post("/v1/tracker/lookup", () =>
   HttpResponse.json({ summary: "Add a retry regression test", url: "https://st.yandex-team.ru/DEMO-42" }));
 
+export const recentChats = http.get("/v1/threads", ({ request }) => new URL(request.url).searchParams.get("cursor")
+  ? HttpResponse.json({ threads: [{ id: "demo-chat-earlier", title: "Prepare settlement report" }] })
+  : HttpResponse.json({
+    threads: [
+      { id: "demo-chat-retry", title: "Review payment retries" },
+      { id: "demo-chat-invoice", title: "Investigate an invoice mismatch" },
+    ],
+    next_cursor: "demo-next-page",
+  }));
+
 export type BoardOptions = {
   details?: "empty" | "loading" | "failOnce";
   slowOverview?: boolean;
@@ -97,7 +107,7 @@ export function createBoardSession(options: BoardOptions) {
   };
   let rejectDetailsOnce = options.details === "failOnce";
   const handlers = [
-    trackerLookup,
+    trackerLookup, recentChats,
     http.post<never, CreateExample>("/v1/tasks", async ({ request }) => {
       const input = await request.json();
       if (signal.aborted) return failure(410, "Example closed.");

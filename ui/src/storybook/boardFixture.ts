@@ -84,7 +84,7 @@ export function exampleCard(task: Task) {
 }
 
 type SavedFields = Partial<Pick<Task, "title" | "description" | "priority" | "config" | "source_url" | "polling" | "column" | "position" | "ticket_url">>;
-export type CreateExample = Pick<Task, "title"> & SavedFields & Pick<Partial<Task>, "card_type">;
+export type CreateExample = Pick<Task, "title"> & SavedFields & Pick<Partial<Task>, "card_type" | "thread_id">;
 type CardVersion = Pick<Task, "id" | "version">;
 type PersonalPR = PersonalBoard["outgoing"]["items"][number];
 
@@ -155,13 +155,18 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
       const candidate = arcanumReviewLink(source)?.id ?? source.replace(/^#/, "");
       const prID = input.card_type === "pr" && /^[1-9]\d*$/.test(candidate) ? candidate : undefined;
       const ticket = normalizeTicketInput(input.ticket_url ?? "");
-      if (!input.title?.trim() || ticket === undefined || (input.card_type === "pr" && (!prID || ticket))) return;
+      const title = input.title?.trim() || (input.thread_id ? `Chat ${input.thread_id}` : "");
+      if (!title || ticket === undefined || (input.card_type === "pr" && (!prID || ticket))) return;
+      if (input.thread_id) {
+        const owner = [...tasks.values()].find(task => task.thread_id === input.thread_id);
+        if (owner) return owner.card_type === input.card_type && (!prID || owner.arcanum_pr_id === prID) ? owner : undefined;
+      }
       if (prID) {
         const existing = [...tasks.values()].find(task => task.card_type === "pr" && effectivePRID(task) === prID);
-        if (existing) return existing;
+        if (existing) return input.thread_id ? undefined : existing;
       }
       const task = exampleTask({
-        card_type: input.card_type ?? "task", title: input.title, description: input.description ?? "",
+        card_type: input.card_type ?? "task", title, thread_id: input.thread_id ?? "", description: input.description ?? "",
         column: input.column ?? "todo", priority: input.priority ?? "normal", config: input.config ?? emptyConfig(),
         source_url: prID ? `https://a.yandex-team.ru/review/${prID}` : source, arcanum_pr_id: prID,
         ticket_url: ticket, polling: input.polling, id: id(`created-${++createdCount}`),

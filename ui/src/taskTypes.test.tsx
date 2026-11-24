@@ -23,6 +23,22 @@ it("keeps the PR and its status out of a working card footer", () => {
   expect(screen.queryByText("Add ticket")).toBeNull();
 });
 
+it("keeps the card brief in details and omits the issue list and update date from the PR heading", () => {
+  const { container } = render(<>
+    <PRLaneHeader pr={{ id: "42", summary: "TEAM-42 Fix retry", issues: ["TEAM-42", "TEAM-99"],
+      updated_at: "2026-01-01T12:00:00Z", author: "author", reviewers: [{ name: "reviewer", action: "ship" }],
+      common_status: "review_completed", label: "Review completed" }} roles={new Set()} section="outgoing" />
+    <TaskCard task={compactTask(task("Check retry", { description: "Details of the retry" }))} selected={false} onSelect={vi.fn()} />
+  </>);
+  expect(screen.getByText("TEAM-42 Fix retry")).toBeTruthy();
+  expect(screen.getByText("author")).toBeTruthy();
+  expect(screen.getByText("reviewer ✓")).toBeTruthy();
+  expect(screen.getByText("Review completed")).toBeTruthy();
+  expect(screen.queryByText(/TEAM-99/)).toBeNull();
+  expect(container.querySelector(".pr-lane-heading time")).toBeNull();
+  expect(screen.queryByText("Details of the retry")).toBeNull();
+});
+
 it("renders conflicts as a red status in both PR headers and card details", () => {
   const status = {
     label: "Unknown · conflicts", lifecycle: "open", common_status: "conflicts",

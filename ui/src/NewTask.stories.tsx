@@ -3,7 +3,7 @@ import { Button } from "@gravity-ui/uikit";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { NewTask } from "./App";
-import { loadMockNetwork, trackerLookup } from "./storybook/mockNetwork";
+import { loadMockNetwork, recentChats, trackerLookup } from "./storybook/mockNetwork";
 
 const meta = {
   title: "Details/Create task",
@@ -11,7 +11,7 @@ const meta = {
   tags: ["!autodocs"],
   loaders: [loadMockNetwork],
   beforeEach: ({ loaded }) => loaded.releaseNetwork,
-  parameters: { msw: { handlers: [trackerLookup] } },
+  parameters: { msw: { handlers: [trackerLookup, recentChats] } },
 } satisfies Meta<typeof NewTask>;
 export default meta;
 type Story = StoryObj<typeof meta>;

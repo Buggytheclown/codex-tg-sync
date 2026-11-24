@@ -206,3 +206,41 @@ func TestBoardLinkChatReadsOutsideLaunchAndSyncGates(t *testing.T) {
 		t.Fatal("link waited for Sync")
 	}
 }
+
+func TestCreateManualCardWithExistingChat(t *testing.T) {
+	s := newTestService(t)
+	s.cfg.AppServerMode = "websocket"
+	ctx := context.Background()
+	poll := &stubSession{threadReads: map[string]map[string]any{"chat": boardThreadPayload("chat", "completed", "turn", "result")}}
+	s.poll, s.pollConnected = poll, true
+	in := model.CreateTaskInput{CardType: model.CardTask, ThreadID: "chat", Title: "My task", Description: "Notes", Priority: "high", TicketURL: "TEAM-42"}
+	task, err := s.CreateTask(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.ThreadID != "chat" || task.Title != in.Title || task.Description != in.Description || task.Priority != "high" || task.TicketURL != "https://st.yandex-team.ru/TEAM-42" || task.Column != model.TaskTODO {
+		t.Fatalf("lost task fields: %#v", task)
+	}
+	delete(poll.threadReads, "chat") // The linked card remains usable when its chat is unavailable.
+	in.Title = "Duplicate"
+	again, err := s.CreateTask(ctx, in)
+	if err != nil || again.ID != task.ID || again.Title != task.Title {
+		t.Fatalf("duplicate: %#v %v", again, err)
+	}
+	in.CardType, in.SourceURL = model.CardPR, "42"
+	if _, err := s.CreateTask(ctx, in); !errors.Is(err, tasks.ErrConflict) {
+		t.Fatalf("existing task reopened as PR: %v", err)
+	}
+	in.CardType, in.SourceURL = model.CardTask, ""
+	in.ThreadID = "missing"
+	if _, err := s.CreateTask(ctx, in); err == nil {
+		t.Fatal("created a task for a missing thread")
+	}
+	items, err := s.ListTasks(ctx)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("partial or duplicate cards: %d, %v", len(items), err)
+	}
+	if len(poll.threadResumeCalls)+len(poll.threadStartCalls)+len(poll.turnStartCalls) != 0 {
+		t.Fatal("creation started model work")
+	}
+}

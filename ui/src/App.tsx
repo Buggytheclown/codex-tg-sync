@@ -28,11 +28,12 @@ import {
 import { Field, TaskChatForm } from "./forms";
 import { EditIcon, ScheduleIcon, ServiceIcon, SourceIcon } from "./ServiceIcons";
 
-type Panel = "details" | "new-task" | "new-source" | "add-chat";
+type Panel = "details" | "new-task" | "new-source";
 import { SourceEditor } from "./SourceEditor";
 import { WorkflowForm } from "./Workflow";
 import { TicketControl } from "./TicketControl";
 import { trackerTicketKey } from "./ticket";
+import { NewTaskChatField } from "./NewTaskChatField";
 import { PRControl } from "./PRControl";
 import { DetailPlaceholder } from "./DetailPlaceholder";
 import { useDetailPresence } from "./useDetailPresence";
@@ -304,9 +305,6 @@ export function TaskCard({
         </span>
       )}
       <CardHeading task={task} sourceKind={sourceKind} />
-      {task.description && (
-        <span className="card-description">{task.description}</span>
-      )}
       <CardPollers polling={task.polling} column={task.column} />
       {task.requests?.some((r) =>
         ["pending_approval", "starting"].includes(r.status),
@@ -897,7 +895,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     setInfo(
       isSource(task)
         ? "Source created."
-        : "Task created. Launch requests are started in Telegram.",
+        : task.thread_id ? "Opened linked card." : "Task created. Launch requests are started in Telegram.",
     );
   };
   const searchText = query.trim().toLowerCase();
@@ -1067,7 +1065,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           />
           {connection}
         </div>
-        <Button type="button" onClick={() => open("add-chat")}>Add chat</Button>
         <Button type="button" view="action" onClick={() => open("new-task")}>
           ＋ New task
         </Button>
@@ -1192,7 +1189,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         <div ref={detailContent} className="detail-content" hidden={!detailPresent} aria-hidden={!detailVisible} inert={!detailVisible}>
         {(panel !== "details" || (selected && isSource(selected))) && <div className="panel-header">
           {panel === "new-task" ? <h2>New task</h2> : <span className="eyebrow">
-            {panel === "details" ? "SOURCE SETTINGS" : panel === "new-source" ? "NEW SOURCE" : "LINK A CHAT"}
+            {panel === "details" ? "SOURCE SETTINGS" : "NEW SOURCE"}
           </span>}
           {panel !== "details" && (
             <Button type="button" view="flat"
@@ -1291,18 +1288,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
               created(task);
               return task;
             }}
-          />
-        ) : panel === "add-chat" ? (
-          <AddChat
-            busy={busy}
-            onSave={async (thread_id, title) =>
-              created(
-                await mutate<Task>("/v1/tasks/add-chat", "POST", {
-                  thread_id,
-                  title,
-                }),
-              )
-            }
           />
         ) : null}
         </div>
@@ -1565,6 +1550,8 @@ export function NewTask({
   const [cardType, setCardType] = useState<"task" | "pr">("task");
   const [sourceURL, setSourceURL] = useState("");
   const [ticket, setTicket] = useState("");
+  const [chat, setChat] = useState({ raw: "", title: "" });
+  const threadID = parseThreadID(chat.raw);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<Priority>("normal");
@@ -1611,10 +1598,15 @@ export function NewTask({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting.current) return;
+    if (chat.raw && !threadID) {
+      setError("Enter a chat ID or a codex://threads/ link.");
+      return;
+    }
     submitting.current = true;
     try {
       await onSave({
-        title,
+        title: title.trim() || chat.title,
+        ...(threadID && { thread_id: threadID }),
         description,
         priority,
         card_type: cardType,
@@ -1633,7 +1625,7 @@ export function NewTask({
     <div className="panel-body">
       <form className="new-task-form" onSubmit={(e) => void submit(e)}>
         <Field label="Title">
-          <BoardInput required value={title} onChange={(e) => {
+          <BoardInput required={!chat.raw} placeholder={threadID ? chat.title || "Use chat title" : undefined} value={title} onChange={(e) => {
             resetLookup();
             titleEdited.current = !!e.target.value;
             setTitle(e.target.value);
@@ -1681,6 +1673,10 @@ export function NewTask({
             {lookupError && <Feedback className="lookup-error">{lookupError}</Feedback>}
           </div>
         )}
+        <NewTaskChatField busy={busy} onChange={(raw, chatTitle) => {
+          setChat({ raw, title: chatTitle });
+          setError("");
+        }} />
         {error && <Feedback>{error}</Feedback>}
         <Button type="submit" view="action" disabled={busy || lookupState === "loading"}>
           Create task
@@ -1710,102 +1706,6 @@ export function NewSource({
           });
         }}
       />
-    </div>
-  );
-}
-export function AddChat({
-  busy,
-  onSave,
-}: {
-  busy: boolean;
-  onSave: (thread: string, title: string) => Promise<void>;
-}) {
-  const [thread, setThread] = useState(""),
-    [title, setTitle] = useState(""),
-    [list, setList] = useState<{ id: string; title?: string; name?: string }[]>(
-      [],
-    ),
-    [cursor, setCursor] = useState(""),
-    [error, setError] = useState("");
-  const load = useCallback(async (next = "") => {
-    try {
-      const payload = await api<{
-        threads?: { id: string; title?: string; name?: string }[];
-        data?: { id: string; title?: string; name?: string }[];
-        nextCursor?: string;
-        next_cursor?: string;
-      }>(`/v1/threads?limit=100&cursor=${encodeURIComponent(next)}`);
-      setList((old) =>
-        next
-          ? [...old, ...(payload.threads || payload.data || [])]
-          : payload.threads || payload.data || [],
-      );
-      setCursor(payload.next_cursor || payload.nextCursor || "");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      const id = parseThreadID(thread);
-      if (!id) throw new Error("Enter a thread ID or a codex://threads link.");
-      await onSave(id, title);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  return (
-    <div className="panel-body">
-      <h2>Bring a chat here</h2>
-      <p className="note">
-        Links an existing Codex chat in TODO. Adding the same chat again opens
-        its existing card.
-      </p>
-      <form onSubmit={(e) => void submit(e)}>
-        <Field label="Recent chats">
-          <BoardSelect value={list.some(t => t.id === thread) ? thread : ""} placeholder="Choose a chat" filterable
-            options={list.map(t => ({ value: t.id, label: t.title || t.name || t.id }))}
-            onChange={value => {
-              const chat = list.find(t => t.id === value);
-              setThread(value);
-              setTitle(chat?.title || chat?.name || "");
-            }} />
-        </Field>
-        {cursor && (
-          <Button type="button" onClick={() => void load(cursor)}>
-            Load more chats
-          </Button>
-        )}
-        <Field
-          label="Thread ID"
-          hint="Paste a thread ID or a codex://threads link."
-        >
-          <BoardInput
-            required
-            value={thread}
-            onChange={(e) => setThread(e.target.value)}
-          />
-        </Field>
-        <Field label="Card title">
-          <BoardInput
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Use chat title"
-          />
-        </Field>
-        {error && (
-          <Feedback role="alert" className="error-note">
-            {error}
-          </Feedback>
-        )}
-        <Button type="submit" view="action" disabled={busy}>
-          Add chat to TODO
-        </Button>
-      </form>
     </div>
   );
 }
