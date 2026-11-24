@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render } from './testRender';
 import { SourceEditor } from './SourceEditor';
 import { defaultPolling, emptyConfig } from './model';
 import type { Polling, Task } from './model';
@@ -32,7 +33,7 @@ it('separates Arcanum PR, explicit events, template, status and prompt controls'
   expect(screen.queryByLabelText('Check every · seconds')).toBeNull();
   panel('Source events');
   fireEvent.click(screen.getAllByRole('button', { name: '+ AND' })[0]);
-  fireEvent.change(screen.getByLabelText('Event 1.2'), { target: { value: 'merge_checks_failed' } });
+  choose('Event 1.2', 'Required merge checks failed');
   fireEvent.click(screen.getByRole('button', { name: 'Remove event 2.1' }));
   panel('Task template');
   fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Updated {{pr_title}}' } });
@@ -41,6 +42,7 @@ it('separates Arcanum PR, explicit events, template, status and prompt controls'
   expect(within(launch).getByText('Execution settings')).toBeTruthy();
   expect(screen.queryByText('Permissions')).toBeNull();
   fireEvent.change(screen.getByLabelText('Initial prompt'), { target: { value: 'Updated instruction' } });
+  fireEvent.click(within(launch).getByRole('button', { name: 'Execution settings' }));
   fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'chosen-model' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save source' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
@@ -83,7 +85,7 @@ it('selects PR scope separately and preserves the template when switching to Cro
   choose('PR selection', 'PRs I authored');
   expect(screen.getByRole('button', { name: 'Source events' }).textContent).toBe('Request changes');
   choose('Event source', 'Cron schedule');
-  fireEvent.change(screen.getByLabelText('Cron schedule'), { target: { value: '0 10 * * 2' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Cron schedule' }), { target: { value: '0 10 * * 2' } });
   expect(screen.getByRole('button', { name: 'Source events' }).textContent).toContain('Scheduled time');
   fireEvent.click(screen.getByRole('button', { name: 'Save source' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());

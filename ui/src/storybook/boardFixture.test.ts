@@ -3,6 +3,16 @@ import { createBoardFixture, demoPR } from "./boardFixture";
 import { personalBoardLayout } from "../PersonalPRBoard";
 
 describe("Storybook board state", () => {
+  it("reads newly created Task and PR cards through the list and detail routes' shared data", () => {
+    const board = createBoardFixture("creation");
+    const task = board.create({ title: "Write the design notes", ticket_url: "DEMO-78" })!;
+    const pr = board.create({ title: "Review the author notes", card_type: "pr", source_url: "9151" })!;
+    expect(board.details(task.id)).toMatchObject({ column: "todo", ticket_url: "https://st.yandex-team.ru/DEMO-78" });
+    expect(board.details(pr.id)).toMatchObject({ column: "todo", card_type: "pr", arcanum_pr_id: "9151" });
+    expect(board.cards(false).map(card => card.id)).toEqual(expect.arrayContaining([task.id, pr.id]));
+    expect(board.cards(true).map(card => card.id)).not.toContain(task.id);
+  });
+
   it("includes a role-free linked lane in the dense fixture while its card is active", () => {
     const board = createBoardFixture("dense", true);
     const linked = board.personalPRs().linked!.find(pr => !pr.outgoing && !pr.assigned)!;

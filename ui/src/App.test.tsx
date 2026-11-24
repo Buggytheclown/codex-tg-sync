@@ -4,10 +4,10 @@ import {
   cleanup,
   within,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from "@testing-library/react";
+import { render } from "./testRender";
 import { App, TaskCard } from "./App";
 import { WorkflowForm } from "./Workflow";
 import { TicketControl } from "./TicketControl";
@@ -32,10 +32,12 @@ const makeTask = (extra: Partial<Task> = {}): Task => ({
   requests: [],
   ...extra,
 });
-function chooseChip(control: HTMLElement, value: string) {
+function chooseOption(control: HTMLElement, value: string) {
   fireEvent.click(control);
-  const names: Record<string, string> = { inbox: "Inbox", todo: "TODO", polling: "Polling", done: "Done", low: "Low", normal: "Normal", high: "High" };
-  fireEvent.click(screen.getByRole("option", { name: names[value] }));
+  const names: Record<string, string> = { inbox: "Inbox", todo: "TODO", polling: "Polling", done: "Done", low: "↓ Low", normal: "— Normal", high: "↑ High", pr_merged: "PR merged", merge_checks_failed: "Required merge checks failed" };
+  const popup = document.getElementById(control.getAttribute("aria-controls") || "");
+  expect(popup).not.toBeNull();
+  fireEvent.click(within(popup!).getByRole("option", { name: names[value] }));
 }
 let rows: Task[], calls: { path: string; method: string; body: unknown }[];
 it("keeps compact task controls above the tabs without an inspector connection footer", async () => {
@@ -60,7 +62,7 @@ it("keeps compact task controls above the tabs without an inspector connection f
     expect(detail.getByRole("combobox", { name: "Move task" })).toBe(column);
     expect(detail.getByRole("combobox", { name: "Priority" })).toBe(priority);
   }
-  chooseChip(column, "inbox");
+  chooseOption(column, "inbox");
   await waitFor(() => expect(rows[0].column).toBe("inbox"));
 });
 it("shows long descriptions without collapse controls and preserves editing and autosave", async () => {
@@ -361,18 +363,20 @@ it("renders an unlinked Codex icon as an accessible attachment action", () => {
   expect(open).toHaveBeenCalledOnce();
   expect(screen.getByLabelText("Codex chat for Review the next revision")).toBeTruthy();
 });
-it("saves header priority on blur and Cmd+Enter", async () => {
+it("saves header priority from the Gravity popup without dismissing details", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   await screen.findByLabelText("Title");
   const detail = within(screen.getByRole("complementary", { name: "Task details and settings" }));
-  const priority = detail.getByLabelText("Priority") as HTMLButtonElement;
-  expect(priority.form).not.toBeNull();
-  chooseChip(priority, "high");
-  fireEvent.blur(priority);
+  const priority = detail.getByRole("combobox", { name: "Priority" });
+  fireEvent.click(priority);
+  const option = screen.getByRole("option", { name: "↑ High" });
+  fireEvent.pointerDown(option, { button: 0 });
+  fireEvent.click(option);
   await waitFor(() => expect(rows[0].priority).toBe("high"));
-  chooseChip(priority, "low");
-  fireEvent.keyDown(priority, { key: "Enter", metaKey: true });
+  expect(detail.getByLabelText("Title")).toBeTruthy();
+  await waitFor(() => expect(priority.textContent).toContain("High"));
+  chooseOption(priority, "low");
   await waitFor(() => expect(rows[0].priority).toBe("low"));
   expect(calls.filter(call => call.method === "PATCH")).toHaveLength(2);
   expect(rows[0].title).toBe("Review the next revision");
@@ -524,7 +528,7 @@ it("dismisses on an outside click while preserving inside clicks and destination
   expect(screen.getByText("Something to work on")).toBeTruthy();
   expect(calls.every(call => call.method === "GET")).toBe(true);
 });
-it("keeps details selected when opening, choosing and cancelling chip selectors", async () => {
+it("keeps details selected when opening, choosing and cancelling Gravity selectors", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   await screen.findByLabelText("Title");
@@ -537,7 +541,7 @@ it("keeps details selected when opening, choosing and cancelling chip selectors"
     expect(screen.getByRole("textbox", { name: "Title" })).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get("task")).toBe("task-1");
   }
-  chooseChip(screen.getByRole("combobox", { name: "Move task" }), "inbox");
+  chooseOption(screen.getByRole("combobox", { name: "Move task" }), "inbox");
   await waitFor(() => expect(rows[0].column).toBe("inbox"));
   expect(screen.getByRole("textbox", { name: "Title" })).toBeTruthy();
   expect(new URLSearchParams(window.location.search).get("task")).toBe("task-1");
@@ -649,7 +653,7 @@ it("autosaves changed Overview fields on blur without an explicit save button or
   fireEvent.blur(title);
   expect(calls.filter(call => call.method === "PATCH")).toHaveLength(1);
   const priority = screen.getByLabelText("Priority");
-  chooseChip(priority, "high");
+  chooseOption(priority, "high");
   fireEvent.blur(priority);
   await waitFor(() => expect(rows[0].priority).toBe("high"));
 });
@@ -718,6 +722,23 @@ it("keeps a failed Overview draft across navigation and retries explicitly", asy
   fireEvent.click(screen.getByRole("button", { name: "Retry overview save" }));
   await waitFor(() => expect(rows[0].title).toBe("Retained failed draft"));
 });
+it("retries a failed priority save with Cmd+Enter from the header selector", async () => {
+  window.history.replaceState(null, "", "/?task=task-1");
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let fail = true;
+  vi.mocked(fetch).mockImplementation(async (path, options) => options?.method === "PATCH" && fail
+    ? { ok: false, status: 503, json: async () => ({ error: "Overview temporarily unavailable" }) } as Response
+    : original(path, options));
+  render(<App />);
+  await screen.findByLabelText("Title");
+  const priority = screen.getByRole("combobox", { name: "Priority" });
+  chooseOption(priority, "high");
+  await screen.findByRole("button", { name: "Retry overview save" });
+  fail = false;
+  fireEvent.keyDown(priority, { key: "Enter", metaKey: true });
+  await waitFor(() => expect(rows[0].priority).toBe("high"));
+  expect(calls.filter(call => call.method === "PATCH")).toHaveLength(1);
+});
 it("keeps the first ticket click available during a blur save and serializes its mutation", async () => {
   window.history.replaceState(null, "", "/?task=task-1");
   const original = vi.mocked(fetch).getMockImplementation()!;
@@ -754,7 +775,7 @@ it("saves a blur queued during another command after navigating away", async () 
   });
   render(<App />);
   const title = await screen.findByLabelText("Title");
-  fireEvent.change(screen.getByLabelText("Priority for Review the next revision"), { target: { value: "low" } });
+  chooseOption(screen.getByLabelText("Priority for Review the next revision"), "low");
   fireEvent.change(title, { target: { value: "Queued while command busy" } });
   fireEvent.blur(title);
   fireEvent.click(screen.getByRole("tab", { name: "History" }));
@@ -804,7 +825,7 @@ it("uses the owned autosave version for the first Move command", async () => {
   fireEvent.blur(title);
   const move = screen.getByLabelText("Move task");
   expect((move as HTMLButtonElement).disabled).toBe(false);
-  chooseChip(move, "inbox");
+  chooseOption(move, "inbox");
   expect(calls.some(call => call.path.endsWith("/move") && call.method === "POST")).toBe(false);
   release();
   await waitFor(() => expect(rows[0].column).toBe("inbox"));
@@ -1078,7 +1099,7 @@ describe("board operator flows", () => {
     });
     fireEvent.click(card);
     await screen.findByRole("combobox", { name: "Move task" });
-    chooseChip(screen.getByRole("combobox", { name: "Move task" }), "polling");
+    chooseOption(screen.getByRole("combobox", { name: "Move task" }), "polling");
     await screen.findByText(
       "Add a polling configuration before moving to Polling.",
     );
@@ -1631,20 +1652,18 @@ it("does not bless a concurrent unified workflow save reply", async () => {
   expect(save).toHaveBeenCalledTimes(1);
   expect((ruleSource() as HTMLInputElement).value).toBe("43");
 });
-it("saves header priority with Cmd+Enter and links an existing chat from its card", async () => {
+it("saves the title with Cmd+Enter and links an existing chat from its card", async () => {
   rows = [makeTask({ thread_id: "", priority: "normal" })];
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   const title = await screen.findByLabelText("Title");
   fireEvent.change(title, { target: { value: "Keyboard saved" } });
-  chooseChip(screen.getByLabelText("Priority"), "high");
   fireEvent.keyDown(title, { key: "Enter", metaKey: true, isComposing: true });
   fireEvent.keyDown(title, { key: "Enter", metaKey: true, repeat: true });
   expect(calls.filter(c => c.method === "PATCH")).toHaveLength(0);
   fireEvent.keyDown(title, { key: "Enter", metaKey: true });
-  await waitFor(() => expect(rows[0].priority).toBe("high"));
-  expect(rows[0].title).toBe("Keyboard saved");
-  expect((screen.getByLabelText("Priority for Keyboard saved") as HTMLSelectElement).value).toBe("high");
+  await waitFor(() => expect(rows[0].title).toBe("Keyboard saved"));
+  expect(screen.getByLabelText("Priority for Keyboard saved").textContent).toContain("Normal");
   await waitFor(() => expect((screen.getByRole("button", { name: "Link Codex: no chat linked" }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "Link Codex: no chat linked" }));
   const chat = screen.getByLabelText("Codex chat for Keyboard saved");
@@ -1715,7 +1734,7 @@ it("edits card priority without details or ordering and attaches a chat inline",
   rows = [makeTask({ thread_id: "" })];
   render(<App />);
   const priority = await screen.findByLabelText("Priority for Review the next revision");
-  fireEvent.change(priority, { target: { value: "high" } });
+  chooseOption(priority, "high");
   await waitFor(() => expect(rows[0].priority).toBe("high"));
   expect(calls.find(c => c.path.endsWith("/priority") && c.method === "POST")?.body).toEqual({ expected_version: 1, priority: "high" });
   expect(calls.some(c => c.path === "/v1/tasks/task-1")).toBe(false);
@@ -1744,7 +1763,7 @@ it("keeps an Overview text draft after a safe compact card priority change", asy
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Unsaved text" } });
-  fireEvent.change(screen.getByLabelText("Priority for Review the next revision"), { target: { value: "low" } });
+  chooseOption(screen.getByLabelText("Priority for Review the next revision"), "low");
   await waitFor(() => expect(rows[0].priority).toBe("low"));
   await waitFor(() => expect(screen.queryByText("Saving overview…")).toBeNull());
   await waitFor(() => expect(screen.queryByRole("button", { name: "Reload latest overview" })).toBeNull());
@@ -1776,12 +1795,12 @@ it("retains drafts on inline priority conflict and does not certify unseen setti
   });
   render(<App />);
   fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Keep draft" } });
-  fireEvent.change(screen.getByLabelText("Priority for Review the next revision"), { target: { value: "high" } });
+  chooseOption(screen.getByLabelText("Priority for Review the next revision"), "high");
   await screen.findByText("Priority changed elsewhere");
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Keep draft");
   await waitFor(() => expect(screen.queryByText("Saving overview…")).toBeNull());
   rejectPriority = false;
-  fireEvent.change(screen.getByLabelText("Priority for Review the next revision"), { target: { value: "high" } });
+  chooseOption(screen.getByLabelText("Priority for Review the next revision"), "high");
   await waitFor(() => expect(screen.queryByText("Saving overview…")).toBeNull());
   fireEvent.blur(screen.getByLabelText("Title"));
   await waitFor(() => expect(calls.some(call => call.method === "PATCH")).toBe(true));
@@ -1946,7 +1965,7 @@ it("adds a merged Done rule and preserves its conflicting draft", async () => {
   const cards = document.querySelectorAll('.polling-rule');
   const card = within(cards[1] as HTMLElement);
   fireEvent.click(card.getAllByRole('button', { name: 'Rule events' })[0]);
-  fireEvent.change(card.getByLabelText('Event 1.1'), { target: { value: 'pr_merged' } });
+  chooseOption(card.getByLabelText('Event 1.1'), 'pr_merged');
   fireEvent.click(card.getByRole('button', { name: 'Remove event 2.1' }));
   fireEvent.click(card.getByRole('combobox', { name: 'After-event status' }));
   fireEvent.click(screen.getByRole('option', { name: 'Done' }));
@@ -2034,12 +2053,12 @@ it("keeps feedback discovery and child event expressions independent", async () 
   render(<SourceEditor task={original} busy={false} onSave={save} />);
   sourcePanel('Source events');
   fireEvent.click(screen.getByRole('button', { name: '+ OR event' }));
-  fireEvent.change(screen.getByLabelText('Event 2.1'), { target: { value: 'merge_checks_failed' } });
+  chooseOption(screen.getByLabelText('Event 2.1'), 'merge_checks_failed');
   fireEvent.click(screen.getByLabelText('Copy waiting rules'));
   const card = within(document.querySelector('.source-child-rules .polling-rule') as HTMLElement);
   fireEvent.click(card.getAllByRole('button', { name: 'Rule events' })[0]);
   fireEvent.click(card.getByRole('button', { name: '+ OR event' }));
-  fireEvent.change(card.getByLabelText('Event 3.1'), { target: { value: 'merge_checks_failed' } });
+  chooseOption(card.getByLabelText('Event 3.1'), 'merge_checks_failed');
   fireEvent.change(rulePrompt(), { target: { value: 'Inspect PR feedback and merge checks' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save source' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());

@@ -3,10 +3,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from "@testing-library/react";
+import { render } from "./testRender";
 import { TaskChatForm } from "./forms";
 import { NewTask, TaskCard } from "./App";
 import { CreateChat, FixChatName } from "./CreateChat";

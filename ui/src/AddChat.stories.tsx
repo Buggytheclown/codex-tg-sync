@@ -1,3 +1,4 @@
+import { Button } from "@gravity-ui/uikit";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { http, HttpResponse } from "msw";
@@ -10,7 +11,7 @@ function AddChatExample() {
     <div className="panel-header"><span className="eyebrow">LINK A CHAT</span></div>
     {added ? <div className="panel-body">
       <p role="status" className="info-note">Added {added.title || added.id} to TODO.</p>
-      <button type="button" onClick={() => setAdded(undefined)}>Add another chat</button>
+      <Button type="button" onClick={() => setAdded(undefined)}>Add another chat</Button>
     </div> : <AddChat busy={false} onSave={async (id, title) => setAdded({ id, title })} />}
   </aside>;
 }

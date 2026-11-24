@@ -1,0 +1,43 @@
+.board-theme.g-root {
+  --g-font-family-sans: var(--board-font-family);
+  --g-color-base-background: var(--background);
+  --g-color-base-float: var(--surface);
+  --g-color-base-brand: var(--action);
+  --g-color-base-brand-hover: var(--action-hover);
+  --g-color-base-selection: var(--utility-soft);
+  --g-color-base-selection-hover: var(--selection);
+  --g-color-base-generic: #ffffff12;
+  --g-color-base-generic-hover: var(--soft);
+  --g-color-base-info-light: var(--blue-soft);
+  --g-color-base-positive-light: var(--positive-soft);
+  --g-color-base-warning-light: var(--amber-soft);
+  --g-color-base-danger-light: var(--danger-soft);
+  --g-color-base-utility-light: var(--utility-soft);
+  --g-color-text-brand: var(--action-hover);
+  --g-color-text-brand-contrast: #fff;
+  --g-color-text-primary: var(--text);
+  --g-color-text-complementary: var(--secondary);
+  --g-color-text-secondary: var(--secondary);
+  --g-color-text-hint: var(--muted);
+  --g-color-text-link: var(--blue);
+  --g-color-text-link-hover: var(--blue-hover);
+  --g-color-text-info-heavy: var(--blue-hover);
+  --g-color-text-positive-heavy: var(--positive);
+  --g-color-text-warning-heavy: #fdd72a;
+  --g-color-text-danger: var(--danger);
+  --g-color-text-danger-heavy: var(--danger);
+  --g-color-line-brand: var(--action);
+  --g-color-line-focus: var(--blue);
+  --g-color-line-generic: var(--border);
+  --g-border-radius-m: var(--radius);
+  --g-popup-border-radius: var(--radius);
+}
+
+.board-theme .g-button_view_action { --g-button-border-radius: 999px; }
+.board-theme .g-button_view_normal { --g-button-border-width: 1px; --g-button-border-color: var(--border); }
+.board-theme .g-button_view_flat-danger { --g-button-text-color: var(--danger); }
+.board-theme .source-item .g-button__text { display: flex; align-items: center; gap: 8px; width: 100%; white-space: normal; }
+.board-theme .source-item { --g-button-padding: 0px; --g-button-height: auto; }
+.board-theme .g-select-control { --g-select-focus-outline-color: var(--blue); }
+.board-theme .board-select-popup { max-width: min(460px, calc(100vw - 32px)); }
+.board-theme.g-root { font-size: 14px; }

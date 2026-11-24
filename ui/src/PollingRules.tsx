@@ -1,10 +1,11 @@
+import { Button, Card, Disclosure, Link } from "@gravity-ui/uikit";
 import { useId, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import type { Polling, PollingRule } from './model';
 import { defaultRule } from './model';
 import { Field } from './forms';
-import { ChipSelect } from './ChipSelect';
 import { EventGroups, EventSummary } from './EventGroups';
+import { BoardInput, BoardSelect, BoardTextArea } from "./controls";
 
 type Panel = 'source' | 'events' | 'run' | 'settings';
 const launchOptions = [
@@ -47,60 +48,68 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
   const source = rule.type === 'cron' ? 'Cron' : rule.config.pr_id === '{{pr_id}}' ? 'Source PR'
     : rule.config.pr_id ? `PR #${rule.config.pr_id}` : 'Configure PR';
   const title = { source: 'Source and check frequency', events: 'Events', run: 'Prompt action', settings: 'Rule settings' };
-  return <section className="polling-rule" aria-label={rule.title || `Rule ${index + 1}`} onKeyDown={event => {
-    if (panel && event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); }
+  return <Card view="outlined" role="region" className="polling-rule" aria-label={rule.title || `Rule ${index + 1}`} onKeyDown={event => {
+    if (!panel || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.target instanceof Element && event.target.closest(".board-select-popup")) return;
+    if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"]')) {
+      event.stopPropagation();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    close();
   }}>
     <div className="rule-card-heading"><strong>{rule.title || `Rule ${index + 1}`}</strong>
-      <button type="button" className="rule-settings-button" aria-label={`Settings for rule ${index + 1}`} aria-expanded={panel === 'settings'} aria-controls={panel === 'settings' ? editorID : undefined} onClick={e => toggle('settings', e)}>⋯</button>
+      <Button type="button" view="flat" size="s" className="rule-settings-button" aria-label={`Settings for rule ${index + 1}`} aria-expanded={panel === 'settings'} aria-controls={panel === 'settings' ? editorID : undefined} onClick={e => toggle('settings', e)}>⋯</Button>
     </div>
     <div className="rule-card-body">
       <div className="rule-card-row"><span className="rule-row-label">When</span><div className="rule-blocks">
-        <button type="button" className="rule-block" aria-label="Rule source" aria-expanded={panel === 'source'} aria-controls={panel === 'source' ? editorID : undefined} onClick={e => toggle('source', e)}>{source}<span className="rule-chevron" aria-hidden="true">⌄</span></button>
-        {rule.type === 'cron' ? <button type="button" className="rule-block" aria-label="Schedule settings" title={`${rule.config.cron || ''} · ${rule.config.timezone || ''}`} onClick={e => toggle('source', e)}>{scheduleLabel(rule.config)}</button>
+        <Button type="button" view="outlined" size="s" className="rule-block" aria-label="Rule source" selected={panel === 'source'} aria-expanded={panel === 'source'} aria-controls={panel === 'source' ? editorID : undefined} onClick={e => toggle('source', e)}>{source}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
+        {rule.type === 'cron' ? <Button type="button" view="outlined" size="s" className="rule-block" aria-label="Schedule settings" title={`${rule.config.cron || ''} · ${rule.config.timezone || ''}`} onClick={e => toggle('source', e)}>{scheduleLabel(rule.config)}</Button>
           : <EventSummary groups={groups} expanded={panel === 'events'} controls={editorID} onClick={e => toggle('events', e)} />}
       </div></div>
       <div className="rule-card-row rule-then"><span className="rule-row-label">Then</span><div className="rule-blocks">
-        <ChipSelect label="After-event status" value={column} options={[{ value: 'inbox', label: 'Inbox' }, { value: 'todo', label: 'TODO' }, { value: 'done', label: 'Done' }]} onChange={setColumn} className="rule-target" />
-        <button type="button" className="rule-block" aria-label="Prompt action" aria-expanded={panel === 'run'} aria-controls={panel === 'run' ? editorID : undefined} onClick={e => toggle('run', e)}>{launchOptions.find(option => option.value === launch)!.label}<span className="rule-chevron" aria-hidden="true">⌄</span></button>
+        <BoardSelect label="After-event status" value={column} options={[{ value: 'inbox', label: 'Inbox' }, { value: 'todo', label: 'TODO' }, { value: 'done', label: 'Done' }]} onChange={setColumn} className="rule-target" />
+        <Button type="button" view="outlined" size="s" className="rule-block" aria-label="Prompt action" selected={panel === 'run'} aria-expanded={panel === 'run'} aria-controls={panel === 'run' ? editorID : undefined} onClick={e => toggle('run', e)}>{launchOptions.find(option => option.value === launch)!.label}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
       </div></div>
     </div>
     {panel && <div id={editorID} className="rule-editor" role="region" aria-label={title[panel]}>
-      <div className="rule-editor-heading"><strong>{title[panel]}</strong><button type="button" onClick={close}>Done</button></div>
+      <div className="rule-editor-heading"><strong>{title[panel]}</strong><Button type="button" onClick={close}>Done</Button></div>
       {panel === 'settings' && <>
-        <Field label="Rule name"><input value={rule.title || ''} placeholder={`Rule ${index + 1}`} onChange={e => onChange({ ...rule, title: e.target.value })} /></Field>
-        <button type="button" aria-label={`Remove rule ${index + 1}`} onClick={onRemove}>Remove rule</button>
+        <Field label="Rule name"><BoardInput value={rule.title || ''} placeholder={`Rule ${index + 1}`} onChange={e => onChange({ ...rule, title: e.target.value })} /></Field>
+        <Button type="button" aria-label={`Remove rule ${index + 1}`} onClick={onRemove}>Remove rule</Button>
       </>}
       {panel === 'source' && <>
-        <ChipSelect label="Event source" value={rule.type} options={[{ value: 'pr_wait', label: 'Arcanum PR' }, { value: 'cron', label: 'Cron schedule' }]} onChange={type => onChange({ ...rule, type, config: type === 'cron'
+        <BoardSelect label="Event source" value={rule.type} options={[{ value: 'pr_wait', label: 'Arcanum PR' }, { value: 'cron', label: 'Cron schedule' }]} onChange={type => onChange({ ...rule, type, config: type === 'cron'
           ? { cron: '0 9 * * 1', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, max_lateness: '5m' } : defaultRule().config })} />
         {rule.type === 'cron' ? <>
-          <Field label="Cron schedule" hint="Daily or one weekday (0–6), for example 0 9 * * 1."><input value={rule.config.cron || ''} onChange={e => cfg('cron', e.target.value)} /></Field>
-          <Field label="Timezone"><input value={rule.config.timezone || ''} onChange={e => cfg('timezone', e.target.value)} /></Field>
-          <Field label="Maximum lateness"><input value={rule.config.max_lateness || ''} onChange={e => cfg('max_lateness', e.target.value)} /></Field>
+          <Field label="Cron schedule" hint="Daily or one weekday (0–6), for example 0 9 * * 1."><BoardInput value={rule.config.cron || ''} onChange={e => cfg('cron', e.target.value)} /></Field>
+          <Field label="Timezone"><BoardInput value={rule.config.timezone || ''} onChange={e => cfg('timezone', e.target.value)} /></Field>
+          <Field label="Maximum lateness"><BoardInput value={rule.config.max_lateness || ''} onChange={e => cfg('max_lateness', e.target.value)} /></Field>
         </> : <>
-          <div className="pr-id-row"><Field label="PR ID" hint={child && variables ? 'Use {{pr_id}} for the source PR, or enter a numeric PR ID.' : undefined}><input required pattern={child ? undefined : '[1-9][0-9]*'} value={rule.config.pr_id || ''} onChange={e => cfg('pr_id', e.target.value)} /></Field>
-            {/^[1-9]\d*$/.test(rule.config.pr_id || '') && <a className="pr-target-link" href={`https://a.yandex-team.ru/review/${rule.config.pr_id}`} target="_blank" rel="noreferrer" aria-label={`#${rule.config.pr_id} Open PR`}>#{rule.config.pr_id} Open PR ↗</a>}</div>
+          <div className="pr-id-row"><Field label="PR ID" hint={child && variables ? 'Use {{pr_id}} for the source PR, or enter a numeric PR ID.' : undefined}><BoardInput required pattern={child ? undefined : '[1-9][0-9]*'} value={rule.config.pr_id || ''} onChange={e => cfg('pr_id', e.target.value)} /></Field>
+            {/^[1-9]\d*$/.test(rule.config.pr_id || '') && <Link className="pr-target-link" href={`https://a.yandex-team.ru/review/${rule.config.pr_id}`} target="_blank" rel="noreferrer" aria-label={`#${rule.config.pr_id} Open PR`}>#{rule.config.pr_id} Open PR ↗</Link>}</div>
           <Field label="Arcanum refresh"><p>PR status: 30 seconds · comments and checks: 5 minutes when needed · metadata fallback: 10 minutes when needed.</p></Field>
-          <details className="polling-author"><summary>PR author (optional)</summary><Field label="PR author"><input value={rule.config.author || ''} onChange={e => cfg('author', e.target.value)} /></Field></details>
+          <Disclosure className="polling-author" summary="PR author (optional)"><Field label="PR author"><BoardInput value={rule.config.author || ''} onChange={e => cfg('author', e.target.value)} /></Field></Disclosure>
         </>}
       </>}
       {panel === 'events' && <EventGroups config={rule.config} onChange={config => onChange({ ...rule, config })} />}
       {panel === 'run' && <>
-        <ChipSelect label="Prompt launch" value={launch} options={launchOptions} onChange={setLaunch} />
+        <BoardSelect label="Prompt launch" value={launch} options={launchOptions} onChange={setLaunch} />
         {launch !== 'none' && <>
-          <Field label="Continuation prompt"><textarea rows={3} value={action.prompt || ''} onChange={e => onChange({ ...rule, action: { ...action, prompt: e.target.value } })} /></Field>
+          <Field label="Continuation prompt"><BoardTextArea rows={3} value={action.prompt || ''} onChange={e => onChange({ ...rule, action: { ...action, prompt: e.target.value } })} /></Field>
           {promptSettings}
           <p className="note">{launch === 'auto' ? 'Starts automatically in the linked chat when it is idle.' : 'Starts in the linked chat after Telegram approval.'} The task moves to TODO.</p>
         </>}
       </>}
     </div>}
-  </section>;
+  </Card>;
 }
 export function PollingRules({ value, onChange, child = false, variables = true, promptSettings }: { value: Polling; onChange: (p: Polling) => void; child?: boolean; variables?: boolean; promptSettings?: ReactNode }) {
   const rules = value.config.rules || [];
   const update = (next: PollingRule[]) => onChange({ ...value, config: { ...value.config, rules: next } });
   return <div className="polling-rules">
-    <div className="polling-rules-heading"><h3>Rules <span>{rules.length}</span></h3><button type="button" disabled={rules.length >= 20} onClick={() => update([...rules, defaultRule()])}>+ Add rule</button></div>
+    <div className="polling-rules-heading"><h3>Rules <span>{rules.length}</span></h3><Button type="button" disabled={rules.length >= 20} onClick={() => update([...rules, defaultRule()])}>+ Add rule</Button></div>
     {rules.map((rule, i) => <RuleCard key={rule.id} rule={rule} index={i} child={child} variables={variables} promptSettings={promptSettings}
       onChange={next => update(rules.map((old, j) => j === i ? next : old))} onRemove={() => update(rules.filter((_, j) => j !== i))} />)}
   </div>;

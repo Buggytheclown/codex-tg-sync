@@ -1,3 +1,4 @@
+import { Button, Link } from "@gravity-ui/uikit";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { TaskCard } from "./model";
@@ -5,6 +6,7 @@ import { safeExternalURL } from "./model";
 import { Field } from "./forms";
 import { normalizeTicketInput, ticketLabel } from "./ticket";
 import { EditIcon, ServiceIcon } from "./ServiceIcons";
+import { BoardInput, Feedback } from "./controls";
 
 type TicketTask = Pick<TaskCard, "id" | "title" | "version" | "ticket_url">;
 type SaveTicket = (url: string, version: number) => Promise<TaskCard>;
@@ -25,11 +27,11 @@ export function TicketControl({ task, busy, onSave, onEditingChange }: {
   return <div className="ticket-control">
     <div className="ticket-actions">
       {href ? <>
-        <a className="card-footer-link" href={href} target="_blank" rel="noreferrer" draggable={false} title={url}>
+        <Link className="card-footer-link" href={href} target="_blank" rel="noreferrer" draggable={false} title={url}>
           <ServiceIcon service="tracker" className="ticket-brand" /><span>{ticketLabel(url)}</span>
-        </a>
-        <button className="card-footer-link ticket-edit" type="button" aria-label="Edit ticket" title="Edit ticket" disabled={busy} onClick={() => openEditor(true)}><EditIcon /></button>
-      </> : <button className="card-footer-link connection-empty" type="button" disabled={busy} onClick={() => openEditor(true)}><ServiceIcon service="tracker" className="connection-empty-icon" />{url ? "Edit ticket" : "Add ticket"}</button>}
+        </Link>
+        <Button view="flat" size="s" className="card-footer-link ticket-edit" type="button" aria-label="Edit ticket" title="Edit ticket" disabled={busy} onClick={() => openEditor(true)}><EditIcon /></Button>
+      </> : <Button view="flat" size="s" className="card-footer-link connection-empty" type="button" disabled={busy} onClick={() => openEditor(true)}><ServiceIcon service="tracker" className="connection-empty-icon" />{url ? "Edit ticket" : "Add ticket"}</Button>}
     </div>
     {editing && <TicketForm task={task} busy={busy} onSave={onSave} onClose={() => openEditor(false)} />}
   </div>;
@@ -70,15 +72,15 @@ function TicketForm({ task, busy, onSave, onClose }: {
   };
   return <form className="ticket-form" onSubmit={(e) => void submit(e)}>
     <Field label="Ticket URL" hint="Full HTTP(S) URL or issue key, e.g. TASK-123. Clear to remove the ticket.">
-      <input type="text" autoFocus value={value} onChange={(e) => { draft.current = e.target.value; setValue(e.target.value); }} />
+      <BoardInput type="text" autoFocus value={value} onChange={(e) => { draft.current = e.target.value; setValue(e.target.value); }} />
     </Field>
-    {stale && <button type="button" disabled={busy} onClick={() => {
+    {stale && <Button type="button" disabled={busy} onClick={() => {
       setBaseline(task); setValue(task.ticket_url || ""); draft.current = task.ticket_url || ""; setError("");
-    }}>Reload latest ticket</button>}
-    {error && <p role="alert" className="error-note">{error}</p>}
+    }}>Reload latest ticket</Button>}
+    {error && <Feedback role="alert" className="error-note">{error}</Feedback>}
     <div className="form-actions">
-      <button disabled={busy}>Save ticket</button>
-      <button type="button" disabled={busy} onClick={onClose}>Cancel</button>
+      <Button view="action" type="submit" disabled={busy}>Save ticket</Button>
+      <Button type="button" disabled={busy} onClick={onClose}>Cancel</Button>
     </div>
   </form>;
 }

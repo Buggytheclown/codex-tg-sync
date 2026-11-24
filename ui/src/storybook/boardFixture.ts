@@ -1,7 +1,8 @@
-import { compactTask, defaultPolling, effectivePRID, emptyConfig } from "../model";
+import { arcanumReviewLink, compactTask, defaultPolling, effectivePRID, emptyConfig } from "../model";
 import type { CardPollingRule, Polling, Task, TaskEvent } from "../model";
 import type { PersonalBoard } from "../PersonalPRBoard";
 import { placeTask } from "../taskOrder";
+import { normalizeTicketInput } from "../ticket";
 
 export const demoPR = { review: "9101", conflicts: "9102", merged: "9103" } as const;
 const stamp = "2026-01-15T09:00:00Z";
@@ -83,6 +84,7 @@ export function exampleCard(task: Task) {
 }
 
 type SavedFields = Partial<Pick<Task, "title" | "description" | "priority" | "config" | "source_url" | "polling" | "column" | "position" | "ticket_url">>;
+export type CreateExample = Pick<Task, "title"> & SavedFields & Pick<Partial<Task>, "card_type">;
 type CardVersion = Pick<Task, "id" | "version">;
 type PersonalPR = PersonalBoard["outgoing"]["items"][number];
 
@@ -118,6 +120,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
   ];
   const tasks = new Map(sample.map(task => [task.id, task]));
   let refreshed = false;
+  let createdCount = 0;
   const selectedID = id("review");
   if (dense) {
     const selected = tasks.get(selectedID)!;
@@ -147,6 +150,25 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
   }
   return {
     selectedID,
+    create(input: CreateExample) {
+      const source = input.source_url?.trim() ?? "";
+      const candidate = arcanumReviewLink(source)?.id ?? source.replace(/^#/, "");
+      const prID = input.card_type === "pr" && /^[1-9]\d*$/.test(candidate) ? candidate : undefined;
+      const ticket = normalizeTicketInput(input.ticket_url ?? "");
+      if (!input.title?.trim() || ticket === undefined || (input.card_type === "pr" && (!prID || ticket))) return;
+      if (prID) {
+        const existing = [...tasks.values()].find(task => task.card_type === "pr" && effectivePRID(task) === prID);
+        if (existing) return existing;
+      }
+      const task = exampleTask({
+        card_type: input.card_type ?? "task", title: input.title, description: input.description ?? "",
+        column: input.column ?? "todo", priority: input.priority ?? "normal", config: input.config ?? emptyConfig(),
+        source_url: prID ? `https://a.yandex-team.ru/review/${prID}` : source, arcanum_pr_id: prID,
+        ticket_url: ticket, polling: input.polling, id: id(`created-${++createdCount}`),
+      });
+      tasks.set(task.id, task);
+      return task;
+    },
     details: (taskID: string) => tasks.get(taskID),
     cards: (archive: boolean) => [...tasks.values()]
       .filter(task => (task.column === "done") === archive).map(exampleCard),

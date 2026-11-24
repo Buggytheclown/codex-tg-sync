@@ -1,9 +1,11 @@
+import { Button, Link } from "@gravity-ui/uikit";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import type { TaskCard } from "./model";
 import { arcanumReviewLink, effectivePRID } from "./model";
 import { Field } from "./forms";
 import { EditIcon, ServiceIcon } from "./ServiceIcons";
+import { BoardInput, Feedback } from "./controls";
 
 type PRTask = Pick<TaskCard, "id" | "version" | "source_url" | "card_type" | "arcanum_pr_id" | "linked_pr_id">;
 type SavePR = (url: string, version: number) => Promise<PRTask>;
@@ -31,11 +33,11 @@ export function PRControl({ task, busy, onSave }: { task: PRTask; busy: boolean;
   return <div className="ticket-control pr-control">
     <div className="ticket-actions">
       {pr ? <>
-        <a className="card-footer-link source-pr-link" aria-label={`Arcanum PR #${pr.id}`} href={pr.href} title={`Arcanum PR #${pr.id}`} target="_blank" rel="noreferrer" draggable={false}>
+        <Link className="card-footer-link source-pr-link" aria-label={`Arcanum PR #${pr.id}`} href={pr.href} title={`Arcanum PR #${pr.id}`} target="_blank" rel="noreferrer" draggable={false}>
           <ServiceIcon service="arcanum" className="ticket-brand" /><span>#{pr.id}</span>
-        </a>
-        {onSave && <button className="card-footer-link ticket-edit" type="button" aria-label="Edit PR" title="Edit PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><EditIcon /></button>}
-      </> : <button className="card-footer-link connection-empty" type="button" title="Add PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><ServiceIcon service="arcanum" className="connection-empty-icon" />Add PR</button>}
+        </Link>
+        {onSave && <Button view="flat" size="s" className="card-footer-link ticket-edit" type="button" aria-label="Edit PR" title="Edit PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><EditIcon /></Button>}
+      </> : <Button view="flat" size="s" className="card-footer-link connection-empty" type="button" title="Add PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><ServiceIcon service="arcanum" className="connection-empty-icon" />Add PR</Button>}
     </div>
     {editing && onSave && <PRForm task={task} busy={busy} onSave={onSave} onClose={() => setEditing(false)} />}
   </div>;
@@ -70,13 +72,13 @@ function PRForm({ task, busy, onSave, onClose }: { task: PRTask; busy: boolean; 
   };
   return <form className="ticket-form pr-form" onSubmit={e => void submit(e)}>
     <Field label="PR ID or URL" hint={task.card_type === "pr" ? "PR ID or Arcanum review link." : "PR ID or Arcanum review link. Clear to remove the link."}>
-      <input type="text" autoFocus value={value} onChange={e => { draft.current = e.target.value; setValue(e.target.value); }} />
+      <BoardInput type="text" autoFocus value={value} onChange={e => { draft.current = e.target.value; setValue(e.target.value); }} />
     </Field>
-    {stale && <button type="button" disabled={busy} onClick={() => { setBaseline(task); setValue(prURL(task)); draft.current = prURL(task); setError(""); }}>Reload latest PR</button>}
-    {error && <p role="alert" className="error-note">{error}</p>}
+    {stale && <Button type="button" disabled={busy} onClick={() => { setBaseline(task); setValue(prURL(task)); draft.current = prURL(task); setError(""); }}>Reload latest PR</Button>}
+    {error && <Feedback role="alert" className="error-note">{error}</Feedback>}
     <div className="form-actions">
-      <button disabled={busy}>Save PR</button>
-      <button type="button" disabled={busy} onClick={onClose}>Cancel</button>
+      <Button view="action" type="submit" disabled={busy}>Save PR</Button>
+      <Button type="button" disabled={busy} onClick={onClose}>Cancel</Button>
     </div>
   </form>;
 }

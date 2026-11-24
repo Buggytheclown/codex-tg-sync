@@ -72,7 +72,7 @@ Service links are inspectable in the examples.
 | Details and workflow feedback | [Task inspector](http://127.0.0.1:6006/?path=/story/details-task-inspector--overview), [retry Overview](http://127.0.0.1:6006/?path=/story/details-task-inspector--retry-save), [History with requests](http://127.0.0.1:6006/?path=/story/details-task-inspector--history), [confirm Done](http://127.0.0.1:6006/?path=/story/details-move-pr-to-done--confirmation). | [TaskInspector](src/App.tsx), [PRDoneDialog](src/PRDoneDialog.tsx) |
 | Feedback, errors and retry | [Feedback overview](http://127.0.0.1:6006/?path=/docs/elements-feedback--docs) and [Retry details](http://127.0.0.1:6006/?path=/story/board-task-board--retry-details). | [App](src/App.tsx), [feedback styles](src/style.css) |
 | Surfaces, text, spacing and focus | [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs). | [Shared stylesheet](src/style.css) |
-| Board layout and density | [Dense board](http://127.0.0.1:6006/?path=/story/board-task-board--dense-board). Use the same story at desktop and phone widths to compare wrapping, sticky section headings and collapsed lanes. | [App](src/App.tsx), [BoardSection](src/BoardSection.tsx) |
+| Board layout and density | [Dense board](http://127.0.0.1:6006/?path=/story/board-task-board--dense-board). Use the story at desktop widths to compare wrapping, sticky section headings and collapsed lanes. | [App](src/App.tsx), [BoardSection](src/BoardSection.tsx) |
 
 Find reusable examples in `src/*.stories.tsx`. Each named example describes
 when to choose its pattern. Use a separate story when layout, available actions
@@ -81,6 +81,15 @@ by side. Link to an existing composed example when it already shows the
 behavior. Render the product component for interactive examples. Verify the
 result in Canvas at a width where the UI actually displays it. Keep mocks and reusable synthetic
 data in [the Storybook fixture directory](src/storybook).
+
+The board and its stories share the dark Gravity UI theme. Use Gravity
+`Button`, `Link`, `Checkbox`, `Disclosure` and `Dialog` for standard controls,
+and reuse the input and single-select adapters in `src/controls.tsx` with
+`Field` for labels and hints. Use the board tokens from `src/style.css`
+when theming a control. Reuse product components for PR headings, statuses and
+card pollers. For visual review, compare the dense board and the affected
+stories in a desktop viewport under the shared dark theme. Check that long
+titles fit, statuses remain readable and actions can be used without overlaps.
 
 ## Operator behavior
 
@@ -128,7 +137,8 @@ The board uses an Arcanum-inspired dark theme with gray-purple surfaces, blue
 links and purple primary actions. Shared color tokens in `src/style.css` cover
 the board, inspector, forms, diagnostics and workflow states. YS Text loads from
 `yastatic.net`; if the font CDN is unavailable, the system sans-serif fallback
-keeps the board usable. Native controls also follow the dark color scheme.
+keeps the board usable. Gravity UI controls use the same color tokens in the
+board and Storybook.
 
 Task details use a compact shared header: editable column, independent execution
 state and priority on one row above the tabs. Overview starts with Description and holds the PR link and status.

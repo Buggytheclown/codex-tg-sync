@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { render } from './testRender';
 import { useState } from 'react';
 import { PollingRules } from './PollingRules';
 import { newRules, pollingProblem } from './model';
@@ -48,7 +49,7 @@ it('keeps status and launch choices valid and preserves the prompt through mode 
 it('edits AND/OR groups without losing source or action settings',()=>{
  const changed=setup();fireEvent.click(screen.getAllByRole('button',{name:'Rule events'})[0]);
  fireEvent.click(screen.getAllByRole('button',{name:'+ AND'})[0]);
- fireEvent.change(screen.getByLabelText('Event 1.2'),{target:{value:'all_resolved'}});
+ choose('Event 1.2','All tracked issues resolved');
  fireEvent.click(screen.getByRole('button',{name:'Remove event 2.1'}));
  const p=changed.mock.calls.at(-1)![0];expect(p.config.rules[0]).toMatchObject({config:{pr_id:'42',condition_groups:[['request_changes','all_resolved']]},action:{column:'todo',prompt:'Keep my instruction'}});
  fireEvent.click(screen.getByRole('button',{name:'Done'}));
@@ -65,7 +66,7 @@ it('closes only the active settings panel on Escape and restores trigger focus',
 it('adds a schedule and removes only the selected rule from its settings',()=>{
  const changed=setup();fireEvent.click(screen.getByRole('button',{name:'+ Add rule'}));
  const card=within(document.querySelectorAll('.polling-rule')[1] as HTMLElement);
- fireEvent.click(card.getByRole('combobox',{name:'Event source'}));fireEvent.click(card.getByRole('option',{name:'Cron schedule'}));
+ fireEvent.click(card.getByRole('combobox',{name:'Event source'}));fireEvent.click(screen.getByRole('option',{name:'Cron schedule'}));
  let p=changed.mock.calls.at(-1)![0];expect(p.config.rules.map((r:{type:string})=>r.type)).toEqual(['pr_wait','cron']);
  fireEvent.click(card.getByRole('button',{name:'Done'}));
  fireEvent.click(screen.getByRole('button',{name:'Settings for rule 1'}));

@@ -1,3 +1,5 @@
+import { Button, Label, Link } from "@gravity-ui/uikit";
+
 import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
 import { ArcStatusBadge } from "./PRStatusBadge";
 
@@ -195,7 +197,7 @@ export function personalBoardLayout(
 export function PRLaneHeader({ pr, roles, collapsedOnly = false, onToggleLane, onMoveDone, busy }: {
   pr: PersonalPR; roles: ReadonlySet<PersonalListID>; collapsedOnly?: boolean; onToggleLane?: () => void; onMoveDone?: () => void; busy?: boolean;
 }) {
-  const url = arcanumReviewLink(pr.url || "")?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
+  const url = pr.url && arcanumReviewLink(pr.url)?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const Header = collapsedOnly ? "div" : "summary";
   return <Header className="pr-lane-heading" onClick={onToggleLane && (event => {
     if (event.defaultPrevented || (event.target instanceof Element && event.target.closest("a,button"))) return;
@@ -203,11 +205,11 @@ export function PRLaneHeader({ pr, roles, collapsedOnly = false, onToggleLane, o
     onToggleLane();
   })}>
     <span className={collapsedOnly ? "" : "pr-lane-chevron"} aria-hidden="true" />
-    <a className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</a>
+    <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>
     <span className="pr-lane-title">
       <strong>{pr.summary}</strong>
       {!!roles.size && <span className="pr-lane-roles">{personalLists.filter(role => roles.has(role)).map(role =>
-        <span key={role} className={`pr-lane-role ${role}`}>{boardSectionLabels[role]}</span>
+        <Label key={role} size="2xs" theme={role === "outgoing" ? "info" : "utility"} className={`pr-lane-role ${role}`}>{boardSectionLabels[role]}</Label>
       )}</span>}
     </span>
     {pr.issues?.length ? <span className="pr-lane-issues">{pr.issues.join(", ")}</span> : null}
@@ -219,6 +221,6 @@ export function PRLaneHeader({ pr, roles, collapsedOnly = false, onToggleLane, o
     {pr.updated_at && <time className="pr-lane-updated" dateTime={pr.updated_at}>{new Date(pr.updated_at).toLocaleString(undefined, {
       month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
     })}</time>}
-    {onMoveDone && <button className="pr-done-button" type="button" onClick={event => { event.preventDefault(); onMoveDone(); }} disabled={busy}>Move all to Done</button>}
+    {onMoveDone && <Button view="flat" className="pr-done-button" type="button" onClick={event => { event.preventDefault(); onMoveDone(); }} disabled={busy}>Move all to Done</Button>}
   </Header>;
 }

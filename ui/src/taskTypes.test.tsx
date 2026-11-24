@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { render } from "./testRender";
 import { App, TaskCard } from "./App";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRControl } from "./PRControl";
@@ -34,7 +35,7 @@ it("renders conflicts as a red status in both PR headers and card details", () =
   </>);
   const badges = screen.getAllByText("Conflicts", { exact: true });
   expect(badges).toHaveLength(2);
-  expect(badges.every(badge => badge.classList.contains("arc-status-danger"))).toBe(true);
+  expect(badges.every(badge => badge.closest(".arc-status-danger") !== null)).toBe(true);
   expect(screen.queryByText("Unknown · conflicts")).toBeNull();
 });
 
@@ -94,7 +95,7 @@ it("groups open PRs across sections and catches up on focus without losing card 
   };
   const headers = () => screen.queryAllByRole("link", { name: /Open Arcanum PR/ }).map(link => link.textContent);
   expect(headers()).toEqual(["#42", "#44"]);
-  expect(within(screen.getByRole("region", { name: "Outgoing" })).getByText("Assigned", { selector: ".pr-lane-role" })).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Outgoing" })).getByText("Assigned", { selector: ".pr-lane-roles *" })).toBeTruthy();
   expect(screen.getByText("Updated implementation PR")).toBeTruthy();
   const lane42 = screen.getByRole("link", { name: "Open Arcanum PR #42" }).closest<HTMLElement>(".pr-lane")!;
   expect(within(lane42).getByRole("button", { name: /TASK Development/ })).toBeTruthy();
@@ -140,7 +141,7 @@ it("groups open PRs across sections and catches up on focus without losing card 
   expect(headers()).toEqual(["#45", "#42", "#44"]);
   lists = { ...lists, assigned: { status: "current", items: [onlyAssigned] } };
   fireEvent.focus(window);
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Outgoing" })).queryByText("Assigned", { selector: ".pr-lane-role" })).toBeNull());
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Outgoing" })).queryByText("Assigned", { selector: ".pr-lane-roles *" })).toBeNull());
   const card = screen.getByRole("button", { name: /PR Review fixes/ });
   const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
   fireEvent.dragStart(card, { dataTransfer });

@@ -1,3 +1,5 @@
+import { Feedback } from "./controls";
+import { Button } from "@gravity-ui/uikit";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const meta = {
@@ -19,24 +21,24 @@ export const Overview: Story = {
   render: () => <div style={{ display: "grid", gap: 12, maxWidth: 540 }}>
     <section>
       <h3>Form validation</h3>
-      <p className="error-note" role="alert">Enter a positive PR ID or an Arcanum review URL.</p>
+      <Feedback className="error-note" role="alert">Enter a positive PR ID or an Arcanum review URL.</Feedback>
     </section>
     <section>
       <h3>Save error</h3>
       <div className="overview-save">
-        <p className="error-note" role="alert">Could not save the task.</p>
-        <button type="button">Retry overview save</button>
+        <Feedback className="error-note" role="alert">Could not save the task.</Feedback>
+        <Button type="button">Retry overview save</Button>
       </div>
     </section>
     <section>
       <h3>Saved</h3>
-      <p className="info-note" role="status">Settings saved.</p>
+      <Feedback className="info-note" role="status">Settings saved.</Feedback>
     </section>
     <section>
       <h3>Board refresh error</h3>
       <div className="error-banner" role="alert">
         <span>Could not refresh the board.</span>
-        <button type="button">Refresh</button>
+        <Button type="button">Refresh</Button>
       </div>
     </section>
   </div>,

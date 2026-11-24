@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Alert, Dialog } from "@gravity-ui/uikit";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, APIError } from "./api";
 import { labels, type Column, type TaskCard } from "./model";
 
@@ -13,12 +14,11 @@ export function PRDoneDialog({ id, onClose, onMoved, onConflict }: {
   const [cards, setCards] = useState<PreviewCard[]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const confirming = useRef(false);
+  const titleID = useId();
   const path = `/v1/personal-prs/${id}/move-to-done`;
 
   useEffect(() => {
-    const element = dialog.current;
-    if (element?.showModal && !element.open) element.showModal();
     let active = true;
     void api<PreviewCard[]>(path).then(rows => { if (active) setCards(rows); }).catch(err => {
       if (active) setError(err.message);
@@ -27,7 +27,8 @@ export function PRDoneDialog({ id, onClose, onMoved, onConflict }: {
   }, [path]);
 
   async function confirm() {
-    if (busy || !cards?.length) return;
+    if (confirming.current || !cards?.length) return;
+    confirming.current = true;
     setBusy(true);
     setError("");
     try {
@@ -48,20 +49,23 @@ export function PRDoneDialog({ id, onClose, onMoved, onConflict }: {
         setError((err as Error).message);
       }
     } finally {
+      confirming.current = false;
       setBusy(false);
     }
   }
 
-  return <dialog ref={dialog} className="pr-done-dialog" aria-labelledby="pr-done-title"
-    open={typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.showModal ? true : undefined}
-    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <h2 id="pr-done-title">Move PR #{id} cards to Done</h2>
-    {cards?.length ? <ul>{cards.map(card => <li key={card.id}>{card.title} <span>{labels[card.column]}</span></li>)}</ul>
-      : cards ? <p>No open cards.</p> : !error && <p role="status">Loading cards…</p>}
-    {error && <p role="alert" className="error-note">{error}</p>}
-    <div className="form-actions">
-      <button type="button" onClick={onClose} disabled={busy} autoFocus>Cancel</button>
-      <button type="button" onClick={() => void confirm()} disabled={busy || !cards?.length}>Move to Done</button>
-    </div>
-  </dialog>;
+  return <Dialog open className="pr-done-dialog" modalClassName="board-done-modal"
+    aria-labelledby={titleID} hasCloseButton={false} disableOutsideClick disableEscapeKeyDown={busy}
+    initialFocus="cancel" maxWidth="s"
+    onOpenChange={open => { if (!open && !confirming.current) onClose(); }}>
+    <Dialog.Header as="h2" id={titleID} caption={`Move PR #${id} cards to Done`} />
+    <Dialog.Body>
+      {cards?.length ? <ul>{cards.map(card => <li key={card.id}>{card.title} <span>{labels[card.column]}</span></li>)}</ul>
+        : cards ? <p>No open cards.</p> : !error && <p role="status">Loading cards…</p>}
+      {error && <div role="alert"><Alert theme="danger" message={error} /></div>}
+    </Dialog.Body>
+    <Dialog.Footer textButtonCancel="Cancel" textButtonApply="Move to Done"
+      onClickButtonCancel={onClose} onClickButtonApply={() => void confirm()}
+      propsButtonCancel={{ disabled: busy }} propsButtonApply={{ disabled: busy || !cards?.length }} />
+  </Dialog>;
 }

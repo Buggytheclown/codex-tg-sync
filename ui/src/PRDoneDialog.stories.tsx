@@ -1,3 +1,4 @@
+import { Button } from "@gravity-ui/uikit";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { PRDoneDialog } from "./PRDoneDialog";
@@ -33,7 +34,7 @@ export const Confirmation: Story = {
     return <>
       {!open && (moved
         ? <p className="info-note" role="status">{moved} example cards moved to Done.</p>
-        : <button type="button" onClick={() => setOpen(true)}>Move all to Done</button>)}
+        : <Button type="button" onClick={() => setOpen(true)}>Move all to Done</Button>)}
       {open && <PRDoneDialog {...args} onClose={() => setOpen(false)} onMoved={cards => setMoved(cards.length)} />}
     </>;
   },

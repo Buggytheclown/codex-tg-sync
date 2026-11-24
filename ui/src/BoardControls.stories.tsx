@@ -1,50 +1,49 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Button, Checkbox as GravityCheckbox, Disclosure, Link } from "@gravity-ui/uikit";
+import { BoardInput } from "./controls";
 
 const meta = {
   title: "Elements/Board controls",
   tags: ["autodocs"],
   parameters: {
-    docs: { description: { component: "Prefer an existing control below. Shared styling is in `ui/src/style.css`. See the [task inspector](?path=/story/details-task-inspector--overview) for tabs and the [task board](?path=/story/board-task-board--with-details) for header controls in context." } },
+    docs: { description: { component: "Use these Gravity UI controls with the shared board theme. See the [task inspector](?path=/story/details-task-inspector--overview) for tabs and the [task board](?path=/story/board-task-board--with-details) for header controls in context." } },
   },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Use primary for the main form action, default for its companion, and quiet for an inline action such as adding an event condition. */
+/** Use the action view for the main form action, normal for its companion and flat for inline actions. */
 export const FormActions: Story = {
   render: () => <div style={{ display: "grid", gap: 12, justifyItems: "start" }}>
     <div className="form-actions" style={{ margin: 0 }}>
-      <button className="primary" type="button">Save settings</button>
-      <button type="button">Cancel</button>
+      <Button view="action">Save settings</Button>
+      <Button>Cancel</Button>
     </div>
-    <button className="quiet" type="button">+ AND</button>
-    <button className="icon-button" type="button" aria-label="Close editor">×</button>
-    <button className="primary" type="button" disabled>Saving…</button>
+    <Button view="flat">+ AND</Button>
+    <Button view="flat" aria-label="Close editor">×</Button>
+    <Button view="action" disabled>Saving…</Button>
   </div>,
 };
 
 /** Use a regular link for navigation. See the task footer and board lane for links to external services. */
 export const Links: Story = {
-  render: () => <a href="#example-source">Open source ↗</a>,
+  render: () => <Link href="#example-source">Open source ↗</Link>,
 };
 
 /** Keep the search with board-wide actions in the header. See ui/src/App.tsx. */
 export const Search: Story = {
-  render: () => <div className="header-board-tools"><label className="search">
-    <span aria-hidden="true">⌕</span>
-    <input aria-label="Search tasks" placeholder="Find a task…" />
-    <kbd>⌕</kbd>
-  </label></div>,
+  render: () => <div className="header-board-tools"><BoardInput className="search" hasClear
+    aria-label="Search tasks" placeholder="Find a task…" /></div>,
 };
 
 /** Use a checkbox for an independent setting saved together with a form. */
 export const Checkbox: Story = {
-  render: () => <label className="check-line"><input type="checkbox" defaultChecked />Source enabled</label>,
+  render: () => <GravityCheckbox defaultChecked>Source enabled</GravityCheckbox>,
 };
 
 /** Use a disclosure to keep advanced settings available inside a form. */
 export const FormDisclosure: Story = {
-  render: () => <details className="form-section"><summary>Execution settings</summary>
+  render: () => <Disclosure className="form-section" summary="Execution settings">
     <p className="note section-content">Shared by this task’s prompts.</p>
-  </details>,
+  </Disclosure>,
 };

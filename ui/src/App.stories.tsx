@@ -34,7 +34,7 @@ type Story = StoryObj<typeof App>;
 /** Use the real board to compare the section, PR lane and empty column. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
 
-/** Use the same long titles and section hierarchy at desktop and mobile widths. Expand Assigned to compare its rows. */
+/** Use the same long titles and section hierarchy at desktop widths. Expand Assigned to compare its rows. */
 export const DenseBoard: Story = { parameters: { board: { dense: true } } };
 
 /** Show the static inspector placeholder before selecting a card. */

@@ -1,6 +1,6 @@
 import { FixChatName } from "./CreateChat";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode, Ref } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { api, APIError } from "./api";
 import { compareBoardTasks, placeTask } from "./taskOrder";
 import { doneDay, doneDayLabel } from "./doneChronology";
@@ -35,9 +35,9 @@ import { TicketControl } from "./TicketControl";
 import { PRControl } from "./PRControl";
 import { DetailPlaceholder } from "./DetailPlaceholder";
 import { useDetailPresence } from "./useDetailPresence";
-import { useTabSlide } from "./useTabSlide";
 import { DescriptionField } from "./DescriptionField";
-import { ChipSelect } from "./ChipSelect";
+import { BoardInput, BoardSelect, BoardTextArea, Feedback } from "./controls";
+import { Button, Card as GravityCard, Disclosure, Label, Link, Tab as GravityTab, TabList } from "@gravity-ui/uikit";
 import { CardPollers } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRDoneDialog } from "./PRDoneDialog";
@@ -48,8 +48,7 @@ import {
 import type { PersonalBoard } from "./PersonalPRBoard";
 import { browserViewStorage, personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
 import type { BoardViewStorage } from "./usePRBoardPreferences";
-const columnIcons: Record<Column, string> = { inbox: "↓", todo: "●", polling: "◷", done: "✓" };
-const columnOptions = columns.map(value => ({ value, label: labels[value], icon: columnIcons[value] }));
+const columnOptions = columns.map(value => ({ value, label: labels[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
 type Tab = "overview" | "polling" | "history";
 type OverviewValues = { title: string; description: string; priority: Priority };
@@ -210,11 +209,9 @@ export function CardPriority({ task, disabled, onChange }: {
   disabled?: boolean;
   onChange: (priority: Priority) => void;
 }) {
-  return <select className={`card-priority ${task.priority || "normal"}`} aria-label={`Priority for ${task.title}`}
+  return <BoardSelect className={`card-priority ${task.priority || "normal"}`} aria-label={`Priority for ${task.title}`}
     title={`${task.priority || "normal"} priority`} value={task.priority || "normal"} disabled={disabled}
-    onChange={event => onChange(event.target.value as Priority)}>
-    <option value="low">↓ Low</option><option value="normal">— Normal</option><option value="high">↑ High</option>
-  </select>;
+    options={priorityOptions} onChange={onChange} align="end" view="clear" />;
 }
 
 export function CardFooter({ task, disabled, linking, onTicket, onTicketEdit, onToggleChat }: {
@@ -284,7 +281,7 @@ export function TaskCard({
     return onInlineEditing(task.id, { lane: boardLane, section: boardSection, roles: rolesAtEdit.current });
   }, [editingInline, onInlineEditing, boardLane, boardSection, task.id]);
   return (
-    <div className={`card-with-link${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
+    <GravityCard view="outlined" className={`card-with-link${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
     <button
       className={`task-card ${selected ? "selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}
       data-task-id={task.id}
@@ -324,8 +321,8 @@ export function TaskCard({
     {linking && onLink && <div className="card-chat-form">
       <TaskChatForm task={task} busy={controlsDisabled} onLink={onLink} inline submitLabel={task.thread_id ? "Save chat" : "Link chat"} onSaved={() => setLinking(false)} onCancel={() => setLinking(false)} />
     </div>}
-    {controlError && <p role="alert" className="error-note">{controlError}</p>}
-    </div>
+    {controlError && <Feedback role="alert" className="error-note">{controlError}</Feedback>}
+    </GravityCard>
   );
 }
 export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: () => BoardViewStorage } = {}) {
@@ -339,7 +336,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   }, []);
   const detailPanel = useRef<HTMLElement>(null);
   const detailContent = useRef<HTMLDivElement>(null);
-  const tabStage = useRef<HTMLDivElement>(null);
   const [detailActivation, setDetailActivation] = useState(0);
   // Keep the last editor mounted while dismissed so explicit-save drafts survive.
   const [detailDismissed, setDetailDismissed] = useState(false);
@@ -512,7 +508,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   const selectedCard = tasks.find((t) => t.id === selectedID) || (detail?.id===selectedID?compactTask(detail):undefined);
   const detailVisible = panel !== "details" || (!detailDismissed && !!selectedID);
   const detailPresent = useDetailPresence(detailContent, detailVisible, `${panel}:${selectedID}:${detailActivation}`);
-  const captureTab = useTabSlide(tabStage, ["overview", "polling", "history"].indexOf(tab), selectedID, detailVisible && panel === "details");
   const visibleSelection = panel === "details" && !detailDismissed ? selectedID : "";
   const [detailError, setDetailError] = useState("");
   const [detailRevision, setDetailRevision] = useState(0);
@@ -564,29 +559,35 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     window.history.replaceState(null, "", url);
   }, [panel, detailDismissed, selectedID]);
   useEffect(() => {
+    let overlayEscape: KeyboardEvent | undefined;
+    const rememberOverlayEscape = (event: KeyboardEvent) => {
+      // Gravity can close its popup before the same key reaches the window in bubbling.
+      if (event.key === "Escape" && event.target instanceof Element &&
+        event.target.closest('[role="combobox"][aria-expanded="true"], .board-select-popup, .board-done-modal')) {
+        overlayEscape = event;
+      }
+    };
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || e.repeat || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.isComposing || e.repeat || e.defaultPrevented || e === overlayEscape) return;
       if (dragRef.current) {
         cancelledDrag.current = true;
         if (!motion.current!.cancel()) clearDrag();
         return;
       }
-      // Escape belongs to the native selector popup while it owns focus.
-      if (e.target instanceof HTMLSelectElement) return;
       dismissDetails();
     };
     const outsidePointerDown = (e: PointerEvent) => {
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .board-select-popup, .board-done-modal")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
+    window.addEventListener("keydown", rememberOverlayEscape, true);
     window.addEventListener("keydown", escape);
-    // Native select popups can retarget click to the page. Dismiss only for
-    // an actual pointer press outside, before the destination click runs.
     window.addEventListener("pointerdown", outsidePointerDown, true);
     return () => {
+      window.removeEventListener("keydown", rememberOverlayEscape, true);
       window.removeEventListener("keydown", escape);
       window.removeEventListener("pointerdown", outsidePointerDown, true);
     };
@@ -975,9 +976,9 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                 <span className="count">{list.length}</span>
               </h2>
               {column === "todo" && !lane && (
-                <button className="column-add" type="button" aria-label="Add a task" title="Add a task" onClick={() => open("new-task")}>
+                <Button className="column-add" type="button" aria-label="Add a task" title="Add a task" onClick={() => open("new-task")}>
                   <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-                </button>
+                </Button>
               )}
             </div>
             <div className="column-cards">
@@ -1063,17 +1064,17 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           />
           {connection}
         </div>
-        <button onClick={() => open("add-chat")}>Add chat</button>
-        <button className="primary" onClick={() => open("new-task")}>
+        <Button type="button" onClick={() => open("add-chat")}>Add chat</Button>
+        <Button type="button" view="action" onClick={() => open("new-task")}>
           ＋ New task
-        </button>
+        </Button>
         <div className="header-board-tools">
           <span className="done-toggle-slot">
             <span className="done-toggle-size" aria-hidden="true">{showDone ? "Hide Done" : "Show Done"}</span>
-            <button
+            <Button
               className={`done-toggle${drag && !showDone ? " done-drop-target" : ""}${insertion?.column === "done" && !showDone ? " drop-active" : ""}`}
               aria-label={drag && !showDone ? "Drop task in Done" : showDone ? "Hide Done" : "Show Done"}
-              aria-pressed={showDone}
+              selected={showDone}
               onDragOver={e => {
                 if (showDone || !dragRef.current || pendingMove.current) return;
                 e.preventDefault();
@@ -1096,44 +1097,35 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
               }}
             >
               {drag && !showDone ? <><span className="done-drop-icon" aria-hidden="true">✓</span><span>Done</span><small>Drop here</small></> : showDone ? "Hide Done" : "Show Done"}
-            </button>
+            </Button>
           </span>
-          <label className="search">
-            <span aria-hidden="true">⌕</span>
-            <input
-              aria-label="Search tasks"
-              placeholder="Find a task…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              disabled={!!drag}
-            />
-            <kbd>⌕</kbd>
-          </label>
+          <BoardInput className="search" aria-label="Search tasks" placeholder="Find a task…"
+            value={query} onChange={event => setQuery(event.target.value)} disabled={!!drag} hasClear />
         </div>
       </header>
       <aside className="sources">
         <div className="sources-heading">
           <h2>{collapsed ? "" : "Sources"}</h2>
-          <button
+          <Button type="button" view="flat"
             className="icon-button"
             aria-label={collapsed ? "Expand sources" : "Collapse sources"}
             onClick={() => setCollapsed(!collapsed)}
           >
             {collapsed ? "›" : "‹"}
-          </button>
+          </Button>
         </div>
-        <button
+        <Button type="button" view="flat"
           className={`source-add${collapsed ? " icon-button" : ""}`}
           aria-label="Add source"
           onClick={() => open("new-source")}
         >
           {collapsed ? "＋" : "＋ Add source"}
-        </button>
+        </Button>
         <div className="source-list">
           {sources.map((source) => {
             const status = source.column === "polling" ? "Polling" : `Paused · ${labels[source.column]}`;
             const kind = taskSourceKind(source);
-            return <button
+            return <Button type="button" view="flat"
               key={source.id}
               className={`source-item ${visibleSelection === source.id ? "selected" : ""}`}
               aria-label={`${source.title} · ${status}`}
@@ -1145,7 +1137,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
               </span>
               {!collapsed && <span><strong>{source.title}</strong><small>{status}</small></span>}
               <i className={`source-dot ${source.column === "polling" ? "active" : ""}`} aria-hidden="true" />
-            </button>;
+            </Button>;
           })}
           {!collapsed && !sources.length && <p className="empty-sources">Connect a PR inbox or a schedule.</p>}
         </div>
@@ -1156,11 +1148,11 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         {error && (
           <div role="alert" className="error-banner">
             <span>{error}</span>
-            {overviewFailureID && overviewDrafts.current.get(overviewFailureID)?.failed && overviewFailureID !== visibleSelection && <button onClick={() => {
+            {overviewFailureID && overviewDrafts.current.get(overviewFailureID)?.failed && overviewFailureID !== visibleSelection && <Button type="button" onClick={() => {
               const failedTask = tasks.find(task => task.id === overviewFailureID);
               if (failedTask) select(failedTask);
-            }}>Open failed task</button>}
-            <button onClick={() => void refresh()}>Refresh</button>
+            }}>Open failed task</Button>}
+            <Button type="button" onClick={() => void refresh()}>Refresh</Button>
           </div>
         )}
         {personalPRs.ticket_match_notice && <div role="status" className="error-banner">{personalPRs.ticket_match_notice}</div>}
@@ -1177,9 +1169,11 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           void refresh();
         }} />}
       <aside ref={detailPanel} className={`detail-panel${panel === "details" && (detailDismissed || !selectedCard) ? " detail-panel-empty" : ""}`} aria-label="Task details and settings" onKeyDown={(e) => {
-        if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.repeat || e.nativeEvent.isComposing) return;
+        if (e.defaultPrevented || e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.repeat || e.nativeEvent.isComposing) return;
         const target = e.target as HTMLElement;
-        const form = target.closest("form") || (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target instanceof HTMLInputElement || target instanceof HTMLButtonElement ? target.form : null);
+        const formID = target.closest<HTMLElement>("[data-overview-form]")?.dataset.overviewForm;
+        const form = formID ? document.getElementById(formID) as HTMLFormElement | null
+          : target.closest("form") || (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement || target instanceof HTMLButtonElement ? target.form : null);
         if (!form) return;
         if (form.matches(".overview-form")) {
           e.preventDefault();
@@ -1205,27 +1199,27 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                   : "NEW TASK"}
           </span>
           {panel !== "details" && (
-            <button
+            <Button type="button" view="flat"
               className="icon-button"
               aria-label="Close editor"
               onClick={() => open("details")}
             >
               ×
-            </button>
+            </Button>
           )}
         </div>}
         {panel==="details"&&selected?.column==="done"&&<div className="panel-header">
-          <button type="button" disabled={busy} onClick={()=>setManualDetailRevision(n=>n+1)}>Reload details</button>
+          <Button type="button" disabled={busy} onClick={()=>setManualDetailRevision(n=>n+1)}>Reload details</Button>
         </div>}
         {panel === "details" && selected && detailError && (
           <div className="panel-body">
-            <p role="alert" className="error-note">{detailError}</p>
-            <button onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</button>
+            <Feedback role="alert" className="error-note">{detailError}</Feedback>
+            <Button type="button" onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</Button>
           </div>
         )}
         {panel === "details" && selectedID && !selected ? (
           <div className="panel-body"><h2>{selectedCard?.title || "Task details"}</h2>
-            {detailError ? <><p role="alert" className="error-note">{detailError}</p><button onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</button></> : <p role="status">Loading details…</p>}
+            {detailError ? <><Feedback role="alert" className="error-note">{detailError}</Feedback><Button type="button" onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</Button></> : <p role="status">Loading details…</p>}
           </div>
         ) : panel === "details" && selected && isSource(selected) ? (
           <>
@@ -1262,7 +1256,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           </>
         ) : panel === "details" && selected ? (
           <TaskInspector key={selected.id} task={selected} sourceKind={selectedSourceKind} busy={busy} drag={!!drag}
-            drafts={overviewDrafts.current} tab={tab} tabStage={tabStage} info={info} activationRequested={activationRequested}
+            drafts={overviewDrafts.current} tab={tab} info={info} activationRequested={activationRequested}
             onFailure={message => {
               if (message) { setOverviewFailureID(selected.id); setError(`${selected.title}: ${message}`); }
               else {
@@ -1272,7 +1266,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             }}
             onSaveOverview={input => mutate<Task>(`/v1/tasks/${selected.id}`, "PATCH", input, true)}
             onTabChange={next => {
-              if (tab !== next) captureTab();
               setTab(next);
               setInfo("");
               setActivationRequested(false);
@@ -1324,11 +1317,11 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
 }
 export function TaskExecutionBadge({ task }: { task: Pick<Task, "execution"> }) {
   const label = executionLabel(task);
-  return label ? <span className={`pill execution ${label.toLowerCase()}`}>{label}</span> : null;
+  return label ? <Label className={`execution ${label.toLowerCase()}`} size="xs" theme={label === "Running" ? "info" : "normal"}>{label}</Label> : null;
 }
 
 export function TaskInspector({
-  task, sourceKind, busy, drag, drafts, tab, tabStage, info, activationRequested,
+  task, sourceKind, busy, drag, drafts, tab, info, activationRequested,
   onFailure, onSaveOverview, onTabChange, onMove, onSavePR, onSavePolling, onActivate, onLink,
 }: {
   task: Task;
@@ -1337,7 +1330,6 @@ export function TaskInspector({
   drag?: boolean;
   drafts: Map<string, OverviewDraft>;
   tab: Tab;
-  tabStage?: Ref<HTMLDivElement>;
   info?: string;
   activationRequested?: boolean;
   onFailure: (message: string) => void;
@@ -1357,32 +1349,23 @@ export function TaskInspector({
           {tab === "overview" ? title : <span className="detail-title-text">{titleText}</span>}
         </h2>
         <div className="detail-badges">
-          <ChipSelect className="column-select" label="Move task" value={task.column} options={columnOptions} disabled={busy}
+          <BoardSelect className="column-select" label="Move task" value={task.column} options={columnOptions} disabled={busy}
             onChange={onMove} />
           <TaskExecutionBadge task={task} />
           {priority}
         </div>
       </div>
-      <div className="tabs" role="tablist" data-active={tab}>
-        {(["overview", "polling", "history"] as Tab[]).map(
-          (t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => onTabChange(t)}
-            >
-              {t[0].toUpperCase() + t.slice(1)}
-            </button>
-          ),
-        )}
-      </div>
+      <TabList className="tabs" value={tab} onUpdate={next => onTabChange(next as Tab)}>
+        <GravityTab value="overview">Overview</GravityTab>
+        <GravityTab value="polling">Polling</GravityTab>
+        <GravityTab value="history">History</GravityTab>
+      </TabList>
       {info && (
-        <p className="info-note" role="status">
+        <Feedback className="info-note" role="status">
           {info}
-        </p>
+        </Feedback>
       )}
-      <div ref={tabStage} className="detail-tab-stage">
+      <div className="detail-tab-stage">
         <div className="panel-body">
           {feedback}
           <div hidden={tab !== "overview"}>
@@ -1413,10 +1396,10 @@ export function TaskInspector({
 function ExternalLink({ url, label }: { url: string; label: string }) {
   const safe = safeExternalURL(url);
   return safe ? (
-    <a className="detail-link" href={safe} target="_blank" rel="noreferrer">
+    <Link className="detail-link" href={safe} target="_blank" rel="noreferrer">
       {label}
       <span>↗</span>
-    </a>
+    </Link>
   ) : (
     <span className="note">
       {label}: {url}
@@ -1431,25 +1414,22 @@ function CodexConnection({ task, linking, disabled, onToggle }: { task: Pick<Tas
     {!task.thread_id && <span className="codex-add" aria-hidden="true">＋</span>}
   </>;
   return <span className="codex-connection">{task.thread_id
-    ? <><a className="card-codex-link card-footer-link" aria-label="Open in Codex ↗" title={running ? "Open in Codex · Running" : "Open in Codex"} href={codexURL(task.thread_id)} draggable={false}>{icon}</a>
-      <button className="codex-edit card-footer-link" type="button" aria-label="Edit Codex chat" title="Edit Codex chat" disabled={disabled} onClick={onToggle}><EditIcon /></button></>
-    : <button className="card-codex-link card-footer-link codex-unlinked" type="button" aria-label="Link Codex: no chat linked" title="Link Codex" aria-expanded={linking} disabled={disabled}
-      onClick={onToggle}>{icon}</button>}</span>;
+    ? <><Link className="card-codex-link card-footer-link" aria-label="Open in Codex ↗" title={running ? "Open in Codex · Running" : "Open in Codex"} href={codexURL(task.thread_id)} draggable={false}>{icon}</Link>
+      <Button view="flat" className="codex-edit card-footer-link" type="button" aria-label="Edit Codex chat" title="Edit Codex chat" disabled={disabled} onClick={onToggle}><EditIcon /></Button></>
+    : <Button view="flat" className="card-codex-link card-footer-link codex-unlinked" type="button" aria-label="Link Codex: no chat linked" title="Link Codex" aria-expanded={linking} disabled={disabled}
+      onClick={onToggle}>{icon}</Button>}</span>;
 }
 function TaskReferences({ task }: { task: Task }) {
   const genericSource = task.source_url && !arcanumReviewLink(task.source_url);
   if (!genericSource && !task.source_task_id) return null;
   return <ul className="overview-provenance" aria-label="Task references">
     {genericSource && <li><ExternalLink url={task.source_url} label="Open source" /></li>}
-    {task.source_task_id && <li><a className="detail-link" href={`?task=${encodeURIComponent(task.source_task_id)}`}>Created by source</a></li>}
+    {task.source_task_id && <li><Link className="detail-link" href={`?task=${encodeURIComponent(task.source_task_id)}`}>Created by source</Link></li>}
   </ul>;
 }
-function PriorityField({ value, onChange, form, onBlur }: { value: Priority; onChange: (priority: Priority) => void; form?: string; onBlur?: () => void }) {
-  if (form) return <div className="field header-priority"><ChipSelect label="Priority" value={value} options={priorityOptions} form={form}
-    align="end" onBlur={onBlur} onChange={onChange} /></div>;
-  return <Field label="Priority"><select value={value} form={form} onBlur={onBlur} onChange={(e) => onChange(e.target.value as Priority)}>
-    <option value="low">↓ Low</option><option value="normal">— Normal</option><option value="high">↑ High</option>
-  </select></Field>;
+function PriorityField({ value, onChange, form }: { value: Priority; onChange: (priority: Priority) => void; form?: string }) {
+  const select = <BoardSelect label="Priority" value={value} options={priorityOptions} onChange={onChange} align="end" />;
+  return form ? <div className="field header-priority" data-overview-form={form}>{select}</div> : <Field label="Priority">{select}</Field>;
 }
 function RequestHistory({ task }: { task: Task }) {
   return (
@@ -1469,11 +1449,10 @@ function RequestHistory({ task }: { task: Task }) {
           {r.target_thread_id && (
             <span className="note">Continues this same chat</span>
           )}
-          {r.error_summary && <p className="error-note">{r.error_summary}</p>}
-          <details>
-            <summary>Frozen prompt</summary>
+          {r.error_summary && <Feedback className="error-note">{r.error_summary}</Feedback>}
+          <Disclosure summary="Frozen prompt">
             <pre>{r.prompt}</pre>
-          </details>
+          </Disclosure>
         </div>
       ))}
     </section>
@@ -1510,8 +1489,7 @@ function OverviewForm({ task, busy, onSave, drafts, onFailure, children }: {
     onCompositionEnd: () => { draft.composing = false; void draft.flush(); },
   };
   const titleEditor = <span className="overview-title">
-    <span className="overview-title-size" aria-hidden="true">{title || "\u00a0"}</span>
-    <textarea aria-label="Title" form={formID} required rows={1} value={title}
+    <BoardTextArea aria-label="Title" form={formID} required view="clear" minRows={1} value={title}
       onChange={e => change({ title: e.target.value.replace(/[\r\n]/g, "") })}
       onBlur={() => draft.enqueue()}
       onInvalid={() => draft.reject("Enter a title before saving Overview.")}
@@ -1531,11 +1509,14 @@ function OverviewForm({ task, busy, onSave, drafts, onFailure, children }: {
   </form>;
   const feedback = (draft.stale || draft.error || draft.message || draft.failed) && <div className="overview-save">
     {draft.stale && <p className="readiness-banner">This task changed. Reload latest settings before saving. Your draft has been preserved.</p>}
-    {draft.stale && <button type="button" disabled={busy || !!draft.pending} onClick={() => draft.reload()}>Reload latest overview</button>}
-    {draft.error ? <p role="alert" className="error-note">{draft.error}</p> : draft.message && <p role="status" className="overview-status">{draft.message}</p>}
-    {draft.failed && !draft.stale && <button type="button" disabled={busy || !!draft.pending} onClick={() => draft.enqueue(true)}>Retry overview save</button>}
+    {draft.stale && <Button type="button" disabled={busy || !!draft.pending} onClick={() => draft.reload()}>Reload latest overview</Button>}
+    {draft.error ? <Feedback role="alert" className="error-note">{draft.error}</Feedback> : draft.message && <Feedback role="status" className="overview-status">{draft.message}</Feedback>}
+    {draft.failed && !draft.stale && <Button type="button" disabled={busy || !!draft.pending} onClick={() => draft.enqueue(true)}>Retry overview save</Button>}
   </div>;
-  const priorityEditor = <PriorityField value={priority} form={formID} onBlur={() => draft.enqueue()} onChange={priority => change({ priority })} />;
+  const priorityEditor = <PriorityField form={formID} value={priority} onChange={priority => {
+    change({ priority });
+    draft.enqueue();
+  }} />;
   return children({ title: titleEditor, priority: priorityEditor, form, feedback, titleText: title });
 }
 function History({ task }: { task: Task }) {
@@ -1557,9 +1538,9 @@ function History({ task }: { task: Task }) {
   return (
     <>
       {error && (
-        <p role="alert" className="error-note">
+        <Feedback role="alert" className="error-note">
           {error}
-        </p>
+        </Feedback>
       )}
       <h3>Task history</h3>
       <div className="timeline">
@@ -1651,7 +1632,7 @@ export function NewTask({
       <p className="note">New manual tasks start in TODO.</p>
       <form onSubmit={(e) => void submit(e)}>
         <Field label="Card type">
-          <ChipSelect
+          <BoardSelect
             label="Card type"
             value={cardType}
             options={[
@@ -1667,7 +1648,7 @@ export function NewTask({
         </Field>
         {cardType === "pr" && (
           <Field label="Arcanum PR">
-            <input
+            <BoardInput
               required
               value={sourceURL}
               onChange={(event) => setSourceURL(event.target.value)}
@@ -1677,7 +1658,7 @@ export function NewTask({
         )}
         {cardType === "task" && (
           <Field label="Tracker ticket">
-            <input
+            <BoardInput
               value={ticket}
               placeholder="TASK-42 or Tracker URL"
               onBlur={() => void lookupTicket()}
@@ -1708,7 +1689,7 @@ export function NewTask({
           </Field>
         )}
         {cardType === "task" && (
-          <button
+          <Button
             type="button"
             onClick={() => {
               lastLookup.current = "";
@@ -1716,10 +1697,10 @@ export function NewTask({
             }}
           >
             Load title
-          </button>
+          </Button>
         )}
         <Field label="Title">
-          <input
+          <BoardInput
             required
             value={title}
             onChange={(e) => {
@@ -1730,7 +1711,7 @@ export function NewTask({
           />
         </Field>
         <Field label="Description">
-          <textarea
+          <BoardTextArea
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -1739,13 +1720,13 @@ export function NewTask({
         <PriorityField value={priority} onChange={setPriority} />
         <PromptFields value={config} onChange={setConfig} />
         {error && (
-          <p role="alert" className="error-note">
+          <Feedback role="alert" className="error-note">
             {error}
-          </p>
+          </Feedback>
         )}
-        <button className="primary" disabled={busy}>
+        <Button type="submit" view="action" disabled={busy}>
           Create task
-        </button>
+        </Button>
       </form>
     </div>
   );
@@ -1828,52 +1809,44 @@ export function AddChat({
       </p>
       <form onSubmit={(e) => void submit(e)}>
         <Field label="Recent chats">
-          <select
-            value={list.some((t) => t.id === thread) ? thread : ""}
-            onChange={(e) => {
-              const t = list.find((t) => t.id === e.target.value);
-              setThread(e.target.value);
-              setTitle(t?.title || t?.name || "");
-            }}
-          >
-            <option value="">Choose a chat</option>
-            {list.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title || t.name || t.id}
-              </option>
-            ))}
-          </select>
+          <BoardSelect value={list.some(t => t.id === thread) ? thread : ""} placeholder="Choose a chat" filterable
+            options={list.map(t => ({ value: t.id, label: t.title || t.name || t.id }))}
+            onChange={value => {
+              const chat = list.find(t => t.id === value);
+              setThread(value);
+              setTitle(chat?.title || chat?.name || "");
+            }} />
         </Field>
         {cursor && (
-          <button type="button" onClick={() => void load(cursor)}>
+          <Button type="button" onClick={() => void load(cursor)}>
             Load more chats
-          </button>
+          </Button>
         )}
         <Field
           label="Thread ID"
           hint="Paste a thread ID or a codex://threads link."
         >
-          <input
+          <BoardInput
             required
             value={thread}
             onChange={(e) => setThread(e.target.value)}
           />
         </Field>
         <Field label="Card title">
-          <input
+          <BoardInput
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Use chat title"
           />
         </Field>
         {error && (
-          <p role="alert" className="error-note">
+          <Feedback role="alert" className="error-note">
             {error}
-          </p>
+          </Feedback>
         )}
-        <button className="primary" disabled={busy}>
+        <Button type="submit" view="action" disabled={busy}>
           Add chat to TODO
-        </button>
+        </Button>
       </form>
     </div>
   );

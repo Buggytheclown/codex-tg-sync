@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { render } from "./testRender";
 import { App } from "./App";
 import { compactTask, defaultPolling, emptyConfig } from "./model";
 import type { Task } from "./model";
@@ -373,7 +374,7 @@ it("uses a whole-card pointer overlay, ignores tiny motion, and saves one drop w
   expect(overlay.querySelector('.card-controls')).not.toBeNull();
   expect(overlay.querySelector('[data-task-id]')).toBeNull();
   expect(overlay.getAttribute('aria-hidden')).toBe('true');
-  expect((overlay.querySelector('select') as HTMLSelectElement).value).toBe("normal");
+  expect(overlay.querySelector('[role="combobox"]')?.textContent).toContain("Normal");
   expect(order("Inbox")).toEqual(["placeholder"]);
   fireEvent.pointerUp(window, { pointerId: 7, clientX: 40, clientY: 340 });
   await waitFor(() => expect(writes).toHaveLength(1));

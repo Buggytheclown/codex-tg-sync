@@ -2,6 +2,7 @@ import { http, HttpResponse, sse } from "msw";
 import { setupWorker } from "msw/browser";
 import { mswLoader } from "msw-storybook-addon/csf3";
 import { createBoardFixture, exampleCard } from "./boardFixture";
+import type { CreateExample } from "./boardFixture";
 import type { Column, Priority, Task } from "../model";
 import type { BoardViewStorage } from "../usePRBoardPreferences";
 
@@ -96,6 +97,13 @@ export function createBoardSession(options: BoardOptions) {
   };
   let rejectDetailsOnce = options.details === "failOnce";
   const handlers = [
+    trackerLookup,
+    http.post<never, CreateExample>("/v1/tasks", async ({ request }) => {
+      const input = await request.json();
+      if (signal.aborted) return failure(410, "Example closed.");
+      const task = board.create(input);
+      return task ? HttpResponse.json(task, { status: 201 }) : failure(400, "Enter a title and valid links.");
+    }),
     http.get("/v1/task-cards", ({ request }) =>
       HttpResponse.json(board.cards(new URL(request.url).searchParams.get("column") === "done"))),
     http.get("/v1/personal-prs", () => HttpResponse.json(board.personalPRs())),

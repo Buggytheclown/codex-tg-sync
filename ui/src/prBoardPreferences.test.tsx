@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { render } from "./testRender";
 import { App } from "./App";
 import { compactTask, emptyConfig } from "./model";
 import { acceptPersonalBoard, personalBoardLayout, type PersonalBoard } from "./PersonalPRBoard";
@@ -167,15 +168,15 @@ it("preserves an inline draft through a folded section and successive role chang
   render(<App />);
   update({ outgoing, assigned: shared });
   const row = await lane("42");
-  await within(row).findByText("Assigned", { selector: ".pr-lane-role" });
+  await within(row).findByText("Assigned", { selector: ".pr-lane-roles *" });
   fireEvent.click(within(row).getByRole("button", { name: "Link Codex: no chat linked" }));
   const editor = within(row).getByRole("textbox", { name: /Codex chat for/ });
   fireEvent.change(editor, { target: { value: "Unsubmitted chat reference" } });
   update({ outgoing, assigned: { status: "current", items: [pr("52")] } });
-  await waitFor(() => expect(within(row).queryByText("Assigned", { selector: ".pr-lane-role" })).toBeNull());
+  await waitFor(() => expect(within(row).queryByText("Assigned", { selector: ".pr-lane-roles *" })).toBeNull());
   fireEvent.click(disclosure("Outgoing"));
   update({ outgoing, assigned: shared });
-  await within(row).findByText("Assigned", { selector: ".pr-lane-role" });
+  await within(row).findByText("Assigned", { selector: ".pr-lane-roles *" });
   expect(count("Assigned")).toBe("1");
   expect(within(section("Assigned")).queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull();
   fireEvent.click(disclosure("Outgoing"));

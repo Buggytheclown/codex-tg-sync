@@ -1,7 +1,9 @@
+import { Button, Link } from "@gravity-ui/uikit";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { ReactNode } from "react";
 import type { Task, TaskCard } from "./model";
+import { Feedback } from "./controls";
 
 type Result = {
   thread_id: string;
@@ -52,23 +54,23 @@ export function CreateChat({ task, disabled = false, onBusyChange, leadingAction
       <div className="form-actions">
       {leadingAction}
       {!task.thread_id && (task.card_type || "task") === "task" && (
-        <button className="primary" type="button" disabled={busy || disabled} onClick={() => void create()}>
+        <Button view="action" type="button" disabled={busy || disabled} onClick={() => void create()}>
           {busy
             ? "Creating chat…"
             : result?.state === "created"
               ? "Retry chat setup"
               : "Create chat"}
-        </button>
+        </Button>
       )}
       {trailingAction}
       </div>
       {result?.thread_id && (
-        <a href={`codex://threads/${encodeURIComponent(result.thread_id)}`}>
+        <Link href={`codex://threads/${encodeURIComponent(result.thread_id)}`}>
           Open in Codex
-        </a>
+        </Link>
       )}
       {task.ticket_url && (
-        <button
+        <Button
           type="button"
           onClick={() =>
             void navigator.clipboard
@@ -77,13 +79,13 @@ export function CreateChat({ task, disabled = false, onBusyChange, leadingAction
           }
         >
           Copy ticket URL
-        </button>
+        </Button>
       )}
       {(error || result?.error) && (
-        <p role="alert">
+        <Feedback role="alert" className="error-note">
           {error || result?.error}
           {result?.thread_id && ` · ${result.thread_id}`}
-        </p>
+        </Feedback>
       )}
     </div>
   );
@@ -114,9 +116,9 @@ export function FixChatName({
   ]);
   if (!name) return null;
   return (
-    <div>
+    <div className="chat-name-proposal">
       <span>{name}</span>
-      <button
+      <Button
         type="button"
         disabled={busy}
         onClick={() => {
@@ -131,8 +133,8 @@ export function FixChatName({
         }}
       >
         Apply template
-      </button>
-      {error && <p role="alert">{error}</p>}
+      </Button>
+      {error && <Feedback role="alert" className="error-note">{error}</Feedback>}
     </div>
   );
 }

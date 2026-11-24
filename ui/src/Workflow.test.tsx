@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render } from './testRender';
 import { WorkflowForm } from './Workflow';
 import { defaultPolling, emptyConfig, newRules } from './model';
 import type { Task } from './model';
@@ -91,7 +92,8 @@ it('saves failed merge checks as an independent ANY condition', async () => {
   render(<WorkflowForm task={t} busy={false} onSave={save} onActivate={vi.fn()} onLink={vi.fn()} />);
   fireEvent.click(screen.getAllByRole('button', { name: 'Rule events' })[0]);
   fireEvent.click(screen.getByRole('button', { name: '+ OR event' }));
-  fireEvent.change(screen.getByLabelText('Event 3.1'), { target: { value: 'merge_checks_failed' } });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Event 3.1' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Required merge checks failed' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save.mock.calls[0][0].polling.config.rules[0].config.condition_groups).toContainEqual(['merge_checks_failed']);
@@ -125,8 +127,10 @@ it('edits shared execution inside prompt actions and preserves hidden permission
   expect(within(panel).getByText('Execution settings')).toBeTruthy();
   expect(screen.queryByText('Permissions')).toBeNull();
   for (const label of ['Approval policy', 'Approval reviewer', 'Sandbox']) expect(screen.queryByLabelText(label)).toBeNull();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Execution settings' }));
   fireEvent.change(within(panel).getByLabelText('Model'), { target: { value: 'chosen-model' } });
-  fireEvent.change(within(panel).getByLabelText('Reasoning'), { target: { value: 'high' } });
+  fireEvent.click(within(panel).getByRole('combobox', { name: 'Reasoning' }));
+  fireEvent.click(screen.getByRole('option', { name: 'high' }));
   fireEvent.click(within(panel).getByRole('button', { name: 'Done' }));
   fireEvent.click(screen.getAllByRole('button', { name: 'Prompt action' })[1]);
   expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('chosen-model');

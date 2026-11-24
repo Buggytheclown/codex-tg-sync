@@ -1,3 +1,5 @@
+import { BoardInput, BoardTextArea } from "./controls";
+import { Button, Link } from "@gravity-ui/uikit";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState } from "react";
 import { CardHeading } from "./App";
@@ -36,10 +38,10 @@ export const Surfaces: Story = {
 export const SemanticColors: Story = {
   render: () => <div style={{ maxWidth: 440 }}>
     <div className="form-actions">
-      <button type="button" className="primary">Main action</button>
-      <a href="#example-reference">Reference link</a>
+      <Button type="button" className="primary">Main action</Button>
+      <Link href="#example-reference">Reference link</Link>
     </div>
-    <Field label="Task title"><input defaultValue="Review payment retries" /></Field>
+    <Field label="Task title"><BoardInput defaultValue="Review payment retries" /></Field>
     <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
       {["--border", "--border-soft", "--border-hover"].map(variable => <div key={variable} style={{
         border: `1px solid var(${variable})`, borderRadius: "var(--radius)", padding: 8,
@@ -54,7 +56,7 @@ export const Typography: Story = {
     <header className="app-header"><div className="brand"><strong>Codex</strong></div></header>
     <div className="card-with-link"><div className="task-card"><CardHeading task={exampleTask()} /></div></div>
     <div className="detail-heading"><h2 className="detail-title">Inspect a payment retry</h2></div>
-    <div className="panel-body"><Field label="Description" hint="Use a persistent hint when the field needs clarification."><textarea rows={2} /></Field></div>
+    <div className="panel-body"><Field label="Description" hint="Use a persistent hint when the field needs clarification."><BoardTextArea rows={2} /></Field></div>
   </div>,
 };
 
@@ -81,12 +83,12 @@ function SpacingExample() {
   }, []);
   return <div ref={ref} style={{ maxWidth: 420 }}>
     <header className="app-header"><div className="header-board-tools">
-      <button type="button">Show Done</button><button type="button" className="primary">New task</button>
+      <Button type="button">Show Done</Button><Button type="button" className="primary">New task</Button>
     </div></header>
     <div className="card-with-link"><div className="task-card"><CardHeading task={exampleTask()} /></div></div>
     <div className="panel-body">
-      <Field label="Name"><input defaultValue="Payment review" /></Field>
-      <div className="form-actions"><button type="button" className="primary">Save settings</button><button type="button">Cancel</button></div>
+      <Field label="Name"><BoardInput defaultValue="Payment review" /></Field>
+      <div className="form-actions"><Button type="button" className="primary">Save settings</Button><Button type="button">Cancel</Button></div>
     </div>
     <dl>{values.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </div>;

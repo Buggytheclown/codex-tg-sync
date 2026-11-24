@@ -1,9 +1,10 @@
+import { Button, Disclosure } from "@gravity-ui/uikit";
 import { cloneElement, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 import type { Polling, TaskConfig, ExecutionSettings, Task, TaskCard } from "./model";
 import { defaultPolling, parseThreadID } from "./model";
 import { CreateChat } from "./CreateChat";
-import { ChipSelect } from './ChipSelect';
+import { BoardInput, BoardSelect, BoardTextArea, Feedback } from "./controls";
 export function Field({
   label,
   children,
@@ -39,7 +40,7 @@ export function PromptFields({
   return (
     <>
       <Field label="Initial prompt" hint="Used for the first launch request.">
-        <textarea
+        <BoardTextArea
           rows={5}
           value={value.initial_prompt}
           onChange={(e) => update("initial_prompt", e.target.value)}
@@ -50,20 +51,19 @@ export function PromptFields({
         label="Continuation prompt"
         hint="One prompt for resuming this same chat after a waiting condition."
       >
-        <textarea
+        <BoardTextArea
           rows={4}
           value={value.continuation_prompt}
           onChange={(e) => update("continuation_prompt", e.target.value)}
           placeholder="Check the new revision and follow up on the feedback."
         />
       </Field>
-      <details className="form-section">
-        <summary>Execution settings</summary>
+      <Disclosure className="form-section" summary="Execution settings">
         <ExecutionFields
           value={value.execution}
           onChange={(execution) => onChange({ ...value, execution })}
         />
-      </details>
+      </Disclosure>
     </>
   );
 }
@@ -79,12 +79,12 @@ export function SourceFields({ value, onChange }: { value: Polling; onChange: (p
     } });
   };
   return <div className="source-fields">
-    <ChipSelect label="Event source" value={value.type === 'cron' ? 'cron' : 'pr'} options={[{ value: 'pr', label: 'Arcanum PR' }, { value: 'cron', label: 'Cron schedule' }]} onChange={source => changeType(source === 'cron' ? 'cron' : 'pr_changes_source')} />
-    {value.type !== 'cron' && <><ChipSelect label="PR selection" value={value.type} options={[{ value: 'pr_changes_source', label: 'PRs I authored' }, { value: 'pr_review_source', label: 'Assigned reviews' }]} onChange={changeType} /><p className="note">{value.type === 'pr_changes_source' ? 'Open PRs where you are the author.' : 'PRs where you are assigned as reviewer.'}</p></>}
+    <BoardSelect label="Event source" value={value.type === 'cron' ? 'cron' : 'pr'} options={[{ value: 'pr', label: 'Arcanum PR' }, { value: 'cron', label: 'Cron schedule' }]} onChange={source => changeType(source === 'cron' ? 'cron' : 'pr_changes_source')} />
+    {value.type !== 'cron' && <><BoardSelect label="PR selection" value={value.type} options={[{ value: 'pr_changes_source', label: 'PRs I authored' }, { value: 'pr_review_source', label: 'Assigned reviews' }]} onChange={changeType} /><p className="note">{value.type === 'pr_changes_source' ? 'Open PRs where you are the author.' : 'PRs where you are assigned as reviewer.'}</p></>}
     {value.type === "cron" ? <>
-      <Field label="Cron schedule" className="polling-cron" hint="Daily or one weekday (0–6), for example 0 9 * * 1."><input required value={value.config.cron || ""} onChange={e => cfg("cron", e.target.value)} placeholder="0 9 * * 1" /></Field>
-      <Field label="Timezone" className="polling-timezone"><input required value={value.config.timezone || ""} onChange={e => cfg("timezone", e.target.value)} placeholder="Europe/Paris" /></Field>
-      <Field label="Maximum lateness" className="polling-lateness" hint="Optional. Skip an occurrence older than this duration."><input value={value.config.max_lateness || ""} onChange={e => cfg("max_lateness", e.target.value)} placeholder="5m" /></Field>
+      <Field label="Cron schedule" className="polling-cron" hint="Daily or one weekday (0–6), for example 0 9 * * 1."><BoardInput required value={value.config.cron || ""} onChange={e => cfg("cron", e.target.value)} placeholder="0 9 * * 1" /></Field>
+      <Field label="Timezone" className="polling-timezone"><BoardInput required value={value.config.timezone || ""} onChange={e => cfg("timezone", e.target.value)} placeholder="Europe/Paris" /></Field>
+      <Field label="Maximum lateness" className="polling-lateness" hint="Optional. Skip an occurrence older than this duration."><BoardInput value={value.config.max_lateness || ""} onChange={e => cfg("max_lateness", e.target.value)} placeholder="5m" /></Field>
     </> : <Field label="Arcanum refresh" className="polling-interval"><p>PR status: 30 seconds · comments and checks: 5 minutes when needed · metadata fallback: 10 minutes when needed.</p></Field>}
   </div>;
 }
@@ -101,7 +101,7 @@ export function ExecutionFields({
     <div className="section-content">
       {" "}
       <Field label="Working directory">
-        <input
+        <BoardInput
           value={value.cwd}
           onChange={(e) => execution("cwd", e.target.value)}
           placeholder="Use daemon default"
@@ -109,22 +109,18 @@ export function ExecutionFields({
       </Field>
       <div className="field-pair">
         <Field label="Model">
-          <input
+          <BoardInput
             value={value.model}
             onChange={(e) => execution("model", e.target.value)}
             placeholder="Default"
           />
         </Field>
         <Field label="Reasoning">
-          <select
-            value={value.reasoning_effort}
-            onChange={(e) => execution("reasoning_effort", e.target.value)}
-          >
-            <option value="">Default</option>
-            {["low", "medium", "high", "xhigh", "max"].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          <BoardSelect
+            value={value.reasoning_effort || ""}
+            onChange={next => execution("reasoning_effort", next)}
+            options={[{ value: "", label: "Default" }, ...["low", "medium", "high", "xhigh", "max"].map(value => ({ value, label: value }))]}
+          />
         </Field>
       </div>
     </div>
@@ -158,14 +154,14 @@ export function TaskChatForm({ task, busy, onLink, inline = false, onCancel, onS
       if (draft.current === chat) onSaved?.();
     } catch (err) { setError((err as Error).message); } finally {setLinking(false)}
   };
-  const linkAction = <button disabled={blocked || !parseThreadID(chat)}>{submitLabel}</button>;
-  const cancelAction = inline && onCancel ? <button type="button" disabled={blocked} onClick={onCancel}>Cancel</button> : null;
+  const linkAction = <Button type="submit" disabled={blocked || !parseThreadID(chat)}>{submitLabel}</Button>;
+  const cancelAction = inline && onCancel ? <Button type="button" disabled={blocked} onClick={onCancel}>Cancel</Button> : null;
   return <form onSubmit={(e) => void submit(e)}>
     <Field label={inline ? `Codex chat for ${task.title}` : "Codex chat"} hint="Paste an existing chat ID or codex://threads/ link.">
-      <input required disabled={blocked} autoFocus={inline} value={chat} onChange={(e) => { draft.current = e.target.value; setChat(e.target.value); }} />
+      <BoardInput required disabled={blocked} autoFocus={inline} value={chat} onChange={(e) => { draft.current = e.target.value; setChat(e.target.value); }} />
     </Field>
-    {error && <p role="alert" className="error-note">{error}</p>}
-    {stale && <button type="button" disabled={blocked} onClick={() => { setBaseline(task); setChat(task.thread_id || ""); draft.current = task.thread_id || ""; setError(""); }}>Reload latest chat</button>}
+    {error && <Feedback role="alert" className="error-note">{error}</Feedback>}
+    {stale && <Button type="button" disabled={blocked} onClick={() => { setBaseline(task); setChat(task.thread_id || ""); draft.current = task.thread_id || ""; setError(""); }}>Reload latest chat</Button>}
     {(task.card_type || "task") === "task"
       ? <CreateChat task={task} disabled={busy || linking || stale} onBusyChange={setCreating} leadingAction={linkAction} trailingAction={cancelAction} />
       : <div className="form-actions">{linkAction}{cancelAction}</div>}

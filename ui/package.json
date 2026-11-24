@@ -12,6 +12,7 @@
     "build-storybook": "npm run storybook:worker && storybook build --disable-telemetry"
   },
   "dependencies": {
+    "@gravity-ui/uikit": "8.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
