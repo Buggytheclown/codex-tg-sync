@@ -37,7 +37,7 @@ export function PRControl({ task, busy, onSave }: { task: PRTask; busy: boolean;
           <ServiceIcon service="arcanum" className="ticket-brand" /><span>#{pr.id}</span>
         </Link>
         {onSave && <Button view="flat" size="s" className="card-footer-link ticket-edit" type="button" aria-label="Edit PR" title="Edit PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><EditIcon /></Button>}
-      </> : <Button view="flat" size="s" className="card-footer-link connection-empty" type="button" title="Add PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><ServiceIcon service="arcanum" className="connection-empty-icon" />Add PR</Button>}
+      </> : <Button view="flat" size="s" className="connection-empty" type="button" title="Add PR" aria-expanded={editing} disabled={busy || !onSave} onMouseDown={preserveFocus} onClick={() => setEditing(true)}><Button.Icon><ServiceIcon service="arcanum" className="connection-empty-icon" /></Button.Icon>Add PR</Button>}
     </div>
     {editing && onSave && <PRForm task={task} busy={busy} onSave={onSave} onClose={() => setEditing(false)} />}
   </div>;

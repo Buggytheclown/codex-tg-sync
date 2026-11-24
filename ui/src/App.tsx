@@ -25,13 +25,14 @@ import {
   arcanumReviewLink,
   taskSourceKind,
 } from "./model";
-import { Field, PromptFields, TaskChatForm } from "./forms";
+import { Field, TaskChatForm } from "./forms";
 import { EditIcon, ScheduleIcon, ServiceIcon, SourceIcon } from "./ServiceIcons";
 
 type Panel = "details" | "new-task" | "new-source" | "add-chat";
 import { SourceEditor } from "./SourceEditor";
 import { WorkflowForm } from "./Workflow";
 import { TicketControl } from "./TicketControl";
+import { trackerTicketKey } from "./ticket";
 import { PRControl } from "./PRControl";
 import { DetailPlaceholder } from "./DetailPlaceholder";
 import { useDetailPresence } from "./useDetailPresence";
@@ -1190,15 +1191,9 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         {panel === "details" && !detailPresent && <DetailPlaceholder />}
         <div ref={detailContent} className="detail-content" hidden={!detailPresent} aria-hidden={!detailVisible} inert={!detailVisible}>
         {(panel !== "details" || (selected && isSource(selected))) && <div className="panel-header">
-          <span className="eyebrow">
-            {panel === "details"
-              ? "SOURCE SETTINGS"
-              : panel === "new-source"
-                ? "NEW SOURCE"
-                : panel === "add-chat"
-                  ? "LINK A CHAT"
-                  : "NEW TASK"}
-          </span>
+          {panel === "new-task" ? <h2>New task</h2> : <span className="eyebrow">
+            {panel === "details" ? "SOURCE SETTINGS" : panel === "new-source" ? "NEW SOURCE" : "LINK A CHAT"}
+          </span>}
           {panel !== "details" && (
             <Button type="button" view="flat"
               className="icon-button"
@@ -1317,7 +1312,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
 }
 export function TaskExecutionBadge({ task }: { task: Pick<Task, "execution"> }) {
   const label = executionLabel(task);
-  return label ? <Label className={`execution ${label.toLowerCase()}`} size="xs" theme={label === "Running" ? "info" : "normal"}>{label}</Label> : null;
+  return label ? <Label className={`execution ${label.toLowerCase()}`} size="s" theme={label === "Running" ? "info" : "normal"}>{label}</Label> : null;
 }
 
 export function TaskInspector({
@@ -1429,7 +1424,7 @@ function TaskReferences({ task }: { task: Task }) {
 }
 function PriorityField({ value, onChange, form }: { value: Priority; onChange: (priority: Priority) => void; form?: string }) {
   const select = <BoardSelect label="Priority" value={value} options={priorityOptions} onChange={onChange} align="end" />;
-  return form ? <div className="field header-priority" data-overview-form={form}>{select}</div> : <Field label="Priority">{select}</Field>;
+  return form ? <div className="header-priority" data-overview-form={form}>{select}</div> : <Field label="Priority">{select}</Field>;
 }
 function RequestHistory({ task }: { task: Task }) {
   return (
@@ -1570,44 +1565,49 @@ export function NewTask({
   const [cardType, setCardType] = useState<"task" | "pr">("task");
   const [sourceURL, setSourceURL] = useState("");
   const [ticket, setTicket] = useState("");
-  const ticketRef = useRef("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [priority, setPriority] = useState<Priority>("normal");
+  const [error, setError] = useState("");
+  const [lookupError, setLookupError] = useState("");
+  const [lookupState, setLookupState] = useState<"idle" | "loading" | "applied">("idle");
   const titleEdited = useRef(false);
   const lookupGeneration = useRef(0);
   const lastLookup = useRef("");
   const submitting = useRef(false);
-  useEffect(
-    () => () => {
-      lookupGeneration.current++;
-    },
-    [],
-  );
-  const lookupTicket = async () => {
-    const value = ticketRef.current.trim();
-    if (!value || titleEdited.current || lastLookup.current === value) return;
-    lastLookup.current = value;
+  useEffect(() => () => { lookupGeneration.current++; }, []);
+
+  const resetLookup = () => {
+    lookupGeneration.current++;
+    lastLookup.current = "";
+    setLookupState("idle");
+    setLookupError("");
+  };
+  const changeTicket = (value: string) => {
+    resetLookup();
+    setTicket(value);
+    if (!titleEdited.current) setTitle("");
+  };
+  const lookupTicket = async (value: string, explicit = false) => {
+    const key = trackerTicketKey(value);
+    if (!key || lastLookup.current === key || (titleEdited.current && !explicit)) return;
+    lastLookup.current = key;
     const generation = ++lookupGeneration.current;
+    setLookupState("loading");
+    setLookupError("");
     try {
-      const issue = await api<{ summary: string; url: string }>(
-        "/v1/tracker/lookup",
-        "POST",
-        { ticket: value },
-      );
-      if (generation === lookupGeneration.current && !titleEdited.current) {
-        setTitle(issue.summary);
-        setError("");
-      }
-    } catch (e) {
-      if (generation === lookupGeneration.current) {
-        lastLookup.current = "";
-        setError((e as Error).message);
-      }
+      const issue = await api<{ summary: string }>("/v1/tracker/lookup", "POST", { ticket: key });
+      if (generation !== lookupGeneration.current) return;
+      titleEdited.current = false;
+      setTitle(issue.summary);
+      setLookupState("applied");
+    } catch (err) {
+      if (generation !== lookupGeneration.current) return;
+      lastLookup.current = "";
+      setLookupState("idle");
+      setLookupError((err as Error).message);
     }
   };
-  const [title, setTitle] = useState(""),
-    [description, setDescription] = useState(""),
-    [priority, setPriority] = useState<Priority>("normal"),
-    [config, setConfig] = useState(emptyConfig()),
-    [error, setError] = useState("");
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting.current) return;
@@ -1621,7 +1621,7 @@ export function NewTask({
         ticket_url: cardType === "task" ? ticket : "",
         source_url: cardType === "pr" ? sourceURL : "",
         column: "todo",
-        config,
+        config: emptyConfig(),
       });
     } catch (err) {
       setError((err as Error).message);
@@ -1631,103 +1631,58 @@ export function NewTask({
   };
   return (
     <div className="panel-body">
-      <h2>Something to work on</h2>
-      <p className="note">New manual tasks start in TODO.</p>
-      <form onSubmit={(e) => void submit(e)}>
-        <Field label="Card type">
-          <BoardSelect
-            label="Card type"
-            value={cardType}
-            options={[
-              { value: "task", label: "Task" },
-              { value: "pr", label: "PR" },
-            ]}
-            disabled={busy}
-            onChange={(value) => {
-              lookupGeneration.current++;
-              setCardType(value);
-            }}
-          />
-        </Field>
-        {cardType === "pr" && (
-          <Field label="Arcanum PR">
-            <BoardInput
-              required
-              value={sourceURL}
-              onChange={(event) => setSourceURL(event.target.value)}
-              placeholder="PR number or URL"
-            />
-          </Field>
-        )}
-        {cardType === "task" && (
-          <Field label="Tracker ticket">
-            <BoardInput
-              value={ticket}
-              placeholder="TASK-42 or Tracker URL"
-              onBlur={() => void lookupTicket()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void lookupTicket();
-                }
-              }}
-              onPaste={(e) => {
-                const value = e.clipboardData.getData("text");
-                e.preventDefault();
-                setTicket(value);
-                ticketRef.current = value;
-                lookupGeneration.current++;
-                lastLookup.current = "";
-                if (!titleEdited.current) setTitle("");
-                void lookupTicket();
-              }}
-              onChange={(e) => {
-                ticketRef.current = e.target.value;
-                setTicket(e.target.value);
-                lookupGeneration.current++;
-                lastLookup.current = "";
-                if (!titleEdited.current) setTitle("");
-              }}
-            />
-          </Field>
-        )}
-        {cardType === "task" && (
-          <Button
-            type="button"
-            onClick={() => {
-              lastLookup.current = "";
-              void lookupTicket();
-            }}
-          >
-            Load title
-          </Button>
-        )}
+      <form className="new-task-form" onSubmit={(e) => void submit(e)}>
         <Field label="Title">
-          <BoardInput
-            required
-            value={title}
-            onChange={(e) => {
-              titleEdited.current = !!e.target.value;
-              setTitle(e.target.value);
-            }}
-            placeholder="Give your task a name"
-          />
+          <BoardInput required value={title} onChange={(e) => {
+            resetLookup();
+            titleEdited.current = !!e.target.value;
+            setTitle(e.target.value);
+          }} />
         </Field>
         <Field label="Description">
-          <BoardTextArea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
+          <BoardTextArea rows={3} value={description} onChange={e => setDescription(e.target.value)} />
         </Field>
-        <PriorityField value={priority} onChange={setPriority} />
-        <PromptFields value={config} onChange={setConfig} />
-        {error && (
-          <Feedback role="alert" className="error-note">
-            {error}
-          </Feedback>
+        <div className="field-pair">
+          <Field label="Card type">
+            <BoardSelect label="Card type" value={cardType} disabled={busy}
+              options={[{ value: "task", label: "Task" }, { value: "pr", label: "PR" }]}
+              onChange={value => { resetLookup(); setCardType(value); }} />
+          </Field>
+          <PriorityField value={priority} onChange={setPriority} />
+        </div>
+        {cardType === "pr" ? (
+          <Field label="Arcanum PR">
+            <BoardInput required value={sourceURL} onChange={e => setSourceURL(e.target.value)} placeholder="PR number or URL" />
+          </Field>
+        ) : (
+          <div className="new-task-ticket">
+            <Field label="Tracker ticket">
+              <BoardInput value={ticket} placeholder="Ticket key or Tracker URL"
+                onChange={e => changeTicket(e.target.value)}
+                onBlur={() => void lookupTicket(ticket)}
+                onPaste={e => {
+                  const value = e.clipboardData.getData("text");
+                  e.preventDefault();
+                  changeTicket(value);
+                  void lookupTicket(value);
+                }}
+                onKeyDown={e => {
+                  if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void lookupTicket(ticket);
+                  }
+                }} />
+            </Field>
+            <Button type="button" loading={lookupState === "loading"}
+              disabled={busy || !trackerTicketKey(ticket) || lookupState === "applied"}
+              onClick={() => void lookupTicket(ticket, true)}>
+              {lookupState === "applied" ? "Title loaded" : "Use ticket title"}
+            </Button>
+            {lookupError && <Feedback className="lookup-error">{lookupError}</Feedback>}
+          </div>
         )}
-        <Button type="submit" view="action" disabled={busy}>
+        {error && <Feedback>{error}</Feedback>}
+        <Button type="submit" view="action" disabled={busy || lookupState === "loading"}>
           Create task
         </Button>
       </form>

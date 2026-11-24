@@ -9,9 +9,9 @@ export function DetailPlaceholder() {
       <div className="detail-heading">
         <div className="placeholder-title"><Bar width="68%" height="var(--type-title)" /></div>
         <div className="detail-badges">
-          <Bar className="placeholder-select" width="96px" height="var(--control-height)" />
+          <Bar width="96px" height="var(--control-compact)" />
           <Bar className="placeholder-execution" width="58px" height="var(--control-compact)" />
-          <Bar className="placeholder-select placeholder-priority" width="103px" height="var(--control-height)" />
+          <Bar className="placeholder-priority" width="103px" height="var(--control-compact)" />
         </div>
       </div>
       <div className="tabs placeholder-tabs">

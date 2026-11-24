@@ -1,10 +1,10 @@
-import { Button, Disclosure } from "@gravity-ui/uikit";
+import { Button } from "@gravity-ui/uikit";
 import { cloneElement, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
-import type { Polling, TaskConfig, ExecutionSettings, Task, TaskCard } from "./model";
+import type { Polling, ExecutionSettings, Task, TaskCard } from "./model";
 import { defaultPolling, parseThreadID } from "./model";
 import { CreateChat } from "./CreateChat";
-import { BoardInput, BoardSelect, BoardTextArea, Feedback } from "./controls";
+import { BoardInput, BoardSelect, Feedback } from "./controls";
 export function Field({
   label,
   children,
@@ -26,45 +26,6 @@ export function Field({
       })}
       {hint && <small id={`${id}-hint`}>{hint}</small>}
     </div>
-  );
-}
-export function PromptFields({
-  value,
-  onChange,
-}: {
-  value: TaskConfig;
-  onChange: (config: TaskConfig) => void;
-}) {
-  const update = (key: keyof TaskConfig, text: string) =>
-    onChange({ ...value, [key]: text });
-  return (
-    <>
-      <Field label="Initial prompt" hint="Used for the first launch request.">
-        <BoardTextArea
-          rows={5}
-          value={value.initial_prompt}
-          onChange={(e) => update("initial_prompt", e.target.value)}
-          placeholder="What should Codex do?"
-        />
-      </Field>
-      <Field
-        label="Continuation prompt"
-        hint="One prompt for resuming this same chat after a waiting condition."
-      >
-        <BoardTextArea
-          rows={4}
-          value={value.continuation_prompt}
-          onChange={(e) => update("continuation_prompt", e.target.value)}
-          placeholder="Check the new revision and follow up on the feedback."
-        />
-      </Field>
-      <Disclosure className="form-section" summary="Execution settings">
-        <ExecutionFields
-          value={value.execution}
-          onChange={(execution) => onChange({ ...value, execution })}
-        />
-      </Disclosure>
-    </>
   );
 }
 export function SourceFields({ value, onChange }: { value: Polling; onChange: (p: Polling) => void }) {

@@ -523,9 +523,9 @@ it("dismisses on an outside click while preserving inside clicks and destination
   await screen.findByDisplayValue("Other task");
   expect(new URLSearchParams(window.location.search).get("task")).toBe("task-2");
   fireEvent.click(screen.getByRole("button", { name: "＋ New task" }));
-  await screen.findByText("Something to work on");
+  await screen.findByRole("heading", { name: "New task" });
   fireEvent.keyDown(window, { key: "Escape" });
-  expect(screen.getByText("Something to work on")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "New task" })).toBeTruthy();
   expect(calls.every(call => call.method === "GET")).toBe(true);
 });
 it("keeps details selected when opening, choosing and cancelling Gravity selectors", async () => {

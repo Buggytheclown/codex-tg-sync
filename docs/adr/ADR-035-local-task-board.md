@@ -507,8 +507,14 @@ the board header retains its existing total unfinished count.
 
 ## Tracker task and empty development chat
 
-New Task forms can read a Tracker title on explicit ticket input. Manual title
-edits take precedence over late responses. This read is independent of board
+The New task form starts with Title and Description. Card type and Priority
+share a row. A Task can use a Tracker ticket, while a PR card requires its PR
+number or URL. Creation uses the default launch configuration. Prompts and
+execution settings can be edited later in Polling.
+
+Pasting or leaving a Tracker ticket fills an untouched title. The adjacent
+Use ticket title action can replace an existing title explicitly. Subsequent
+manual edits take precedence over late responses. This read is independent of board
 refreshes. The lookup uses the configured ya executable and returns only the key,
 title and canonical URL.
 

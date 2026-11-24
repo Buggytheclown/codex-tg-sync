@@ -22,7 +22,7 @@ export const Form: Story = {
   render: function CreateTaskStory() {
     const [saved, setSaved] = useState(false);
     return <aside className="detail-panel" style={{ maxWidth: "var(--inspector-width)" }}>
-      <div className="panel-header"><span className="eyebrow">NEW TASK</span></div>
+      <div className="panel-header"><h2>New task</h2></div>
       {saved
         ? <div className="panel-body">
           <Feedback className="info-note" role="status">Example task saved.</Feedback>

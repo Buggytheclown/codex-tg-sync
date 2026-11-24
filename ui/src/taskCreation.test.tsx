@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -83,6 +84,56 @@ it("autofills an empty title", async () => {
     ),
   );
 });
+it("starts with the brief and creates a manual task with default launch settings", async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  render(<NewTask busy={false} onSave={save} />);
+  expect(screen.getAllByRole("textbox").map(input => input.id)).toEqual(
+    ["Title", "Description", "Tracker ticket"].map(label => screen.getByLabelText(label).id),
+  );
+  expect(screen.queryByText(/initial prompt|continuation prompt|execution settings|something to work on/i)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan QA" } });
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Check the form." } });
+  fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith({
+    title: "Plan QA", description: "Check the form.", column: "todo", priority: "normal",
+    card_type: "task", ticket_url: "", source_url: "", config: emptyConfig(),
+  }));
+});
+
+it("uses a ticket title over a manual one only on explicit request", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ summary: "From Tracker" }) }));
+  render(<NewTask busy={false} onSave={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Manual" } });
+  const ticket = screen.getByLabelText("Tracker ticket");
+  fireEvent.change(ticket, { target: { value: "TASK-42" } });
+  fireEvent.keyDown(ticket, { key: "Enter" });
+  fireEvent.blur(ticket);
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Use ticket title" }));
+  expect(await screen.findByDisplayValue("From Tracker")).toBeTruthy();
+});
+
+it("ignores a late ticket lookup after switching to PR and saves only the PR link", async () => {
+  let finish!: (response: unknown) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => { finish = resolve; })));
+  const save = vi.fn().mockResolvedValue(undefined);
+  render(<NewTask busy={false} onSave={save} />);
+  const ticket = screen.getByLabelText("Tracker ticket");
+  fireEvent.change(ticket, { target: { value: "TASK-42" } });
+  fireEvent.blur(ticket);
+  fireEvent.click(screen.getByRole("combobox", { name: "Card type" }));
+  fireEvent.click(screen.getByRole("option", { name: "PR" }));
+  await act(async () => finish({ ok: true, json: async () => ({ summary: "Old ticket" }) }));
+  fireEvent.change(screen.getByLabelText("Arcanum PR"), { target: { value: "42" } });
+  expect(screen.queryByLabelText("Tracker ticket")).toBeNull();
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Review PR" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create task" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+    card_type: "pr", title: "Review PR", ticket_url: "", source_url: "42",
+  })));
+});
+
 it("opens a recovered chat with a plain URL", async () => {
   vi.stubGlobal(
     "fetch",

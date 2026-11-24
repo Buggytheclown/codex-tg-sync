@@ -31,7 +31,7 @@ export function TicketControl({ task, busy, onSave, onEditingChange }: {
           <ServiceIcon service="tracker" className="ticket-brand" /><span>{ticketLabel(url)}</span>
         </Link>
         <Button view="flat" size="s" className="card-footer-link ticket-edit" type="button" aria-label="Edit ticket" title="Edit ticket" disabled={busy} onClick={() => openEditor(true)}><EditIcon /></Button>
-      </> : <Button view="flat" size="s" className="card-footer-link connection-empty" type="button" disabled={busy} onClick={() => openEditor(true)}><ServiceIcon service="tracker" className="connection-empty-icon" />{url ? "Edit ticket" : "Add ticket"}</Button>}
+      </> : <Button view="flat" size="s" className="connection-empty" type="button" disabled={busy} onClick={() => openEditor(true)}><Button.Icon><ServiceIcon service="tracker" className="connection-empty-icon" /></Button.Icon>{url ? "Edit ticket" : "Add ticket"}</Button>}
     </div>
     {editing && <TicketForm task={task} busy={busy} onSave={onSave} onClose={() => openEditor(false)} />}
   </div>;

@@ -46,7 +46,6 @@
   --g-popup-border-radius: var(--radius);
 }
 
-.board-theme .g-button_view_action { --g-button-border-radius: var(--radius-pill); }
 .board-theme .g-button_view_normal { --g-button-border-width: var(--stroke); --g-button-border-color: var(--border); }
 .board-theme .g-button_view_flat-danger { --g-button-text-color: var(--danger); }
 .board-theme .source-item .g-button__text { display: flex; align-items: center; gap: var(--space-8); width: 100%; white-space: normal; }
