@@ -48,7 +48,7 @@
 
 .board-theme .g-button_view_normal { --g-button-border-width: var(--stroke); --g-button-border-color: var(--border); }
 .board-theme .g-button_view_flat-danger { --g-button-text-color: var(--danger); }
-.board-theme .source-item .g-button__text { display: flex; align-items: center; gap: var(--space-8); width: 100%; white-space: normal; }
+.board-theme .source-item .g-button__text { position: relative; display: flex; align-items: center; gap: var(--space-8); width: var(--source-content-width, 100%); white-space: normal; }
 .board-theme .source-item { --g-button-padding: 0px; --g-button-height: auto; }
 .board-theme .g-select-control { --g-select-focus-outline-color: var(--blue); }
 .board-theme .board-select-popup { max-width: min(var(--inspector-width), calc(100vw - var(--space-32))); }

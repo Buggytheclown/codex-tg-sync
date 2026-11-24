@@ -202,20 +202,27 @@ export function PRLaneHeader({ pr, roles, section, disclosure, onMoveDone, busy 
   const url = pr.url && arcanumReviewLink(pr.url)?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const extraRoles = personalLists.filter(role => role !== section && roles.has(role));
   const title = pr.summary || `PR #${pr.id}`;
-  return <div className="pr-lane-heading">
-    <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>
+  const author = section === "outgoing" ? undefined : pr.author;
+  const reviewers = section === "assigned" ? undefined : pr.reviewers;
+  return <div className="pr-lane-heading" onClick={disclosure && (event => {
+    if (event.target instanceof Element && !event.target.closest("a, button")) disclosure.toggle();
+  })}>
+    <div className="pr-lane-leading">
+      {disclosure && <button type="button" className="pr-lane-toggle" onClick={disclosure.toggle}
+        aria-label={title} aria-expanded={disclosure.expanded} aria-controls={disclosure.controls}>
+        <span className="pr-lane-chevron" aria-hidden="true" />
+      </button>}
+      <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>
+    </div>
     <div className="pr-lane-title">
-      {disclosure ? <button type="button" className="pr-lane-toggle" onClick={disclosure.toggle}
-        aria-expanded={disclosure.expanded} aria-controls={disclosure.controls}>
-        <span className="pr-lane-chevron" aria-hidden="true" /><strong>{title}</strong>
-      </button> : <strong>{title}</strong>}
+      <strong>{title}</strong>
       {extraRoles.length > 0 && <span className="pr-lane-roles">{extraRoles.map(role =>
         <Label key={role} size="2xs" theme={role === "outgoing" ? "info" : "utility"} className={`pr-lane-role ${role}`}>{boardSectionLabels[role]}</Label>
       )}</span>}
     </div>
-    {(pr.author || !!pr.reviewers?.length) && <div className="pr-lane-people">
-      {pr.author && <span>{pr.author}</span>}
-      {!!pr.reviewers?.length && <span>{pr.reviewers.map(reviewer =>
+    {(author || !!reviewers?.length) && <div className="pr-lane-people">
+      {author && <span>{author}</span>}
+      {!!reviewers?.length && <span>{reviewers.map(reviewer =>
         reviewer.action === "ship" ? `${reviewer.name} ✓` : reviewer.name).join(", ")}</span>}
     </div>}
     <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />

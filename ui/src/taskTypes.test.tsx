@@ -31,12 +31,36 @@ it("keeps the card brief in details and omits the issue list and update date fro
     <TaskCard task={compactTask(task("Check retry", { description: "Details of the retry" }))} selected={false} onSelect={vi.fn()} />
   </>);
   expect(screen.getByText("TEAM-42 Fix retry")).toBeTruthy();
-  expect(screen.getByText("author")).toBeTruthy();
+  expect(screen.queryByText("author")).toBeNull();
   expect(screen.getByText("reviewer ✓")).toBeTruthy();
   expect(screen.getByText("Review completed")).toBeTruthy();
   expect(screen.queryByText(/TEAM-99/)).toBeNull();
   expect(container.querySelector(".pr-lane-heading time")).toBeNull();
   expect(screen.queryByText("Details of the retry")).toBeNull();
+});
+
+it("shows the participants for the current section and keeps PR actions independent of folding", () => {
+  const pr = { id: "42", summary: "Fix retry", author: "author", reviewers: [{ name: "reviewer" }],
+    common_status: "merged", label: "Merged" };
+  const toggle = vi.fn(), moveDone = vi.fn();
+  const shared = { pr, roles: new Set(["assigned", "outgoing"] as const),
+    disclosure: { expanded: true, controls: "cards", toggle }, onMoveDone: moveDone };
+  const { rerender } = render(<PRLaneHeader {...shared} section="assigned" />);
+  expect(screen.queryByText("reviewer")).toBeNull();
+  fireEvent.click(screen.getByText("author"));
+  fireEvent.click(screen.getByText("Merged"));
+  fireEvent.click(screen.getByText("Fix retry"));
+  fireEvent.click(screen.getByRole("button", { name: "Fix retry", expanded: true }));
+  fireEvent.click(screen.getByRole("link", { name: "Open Arcanum PR #42" }));
+  fireEvent.click(screen.getByRole("button", { name: "Move all to Done" }));
+  expect(toggle).toHaveBeenCalledTimes(4);
+  expect(moveDone).toHaveBeenCalledOnce();
+  rerender(<PRLaneHeader {...shared} section="outgoing" />);
+  expect(screen.getByText("reviewer")).toBeTruthy();
+  expect(screen.queryByText("author")).toBeNull();
+  rerender(<PRLaneHeader {...shared} section="linked" />);
+  expect(screen.getByText("author")).toBeTruthy();
+  expect(screen.getByText("reviewer")).toBeTruthy();
 });
 
 it("renders conflicts as a red status in both PR headers and card details", () => {

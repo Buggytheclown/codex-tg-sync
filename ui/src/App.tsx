@@ -271,6 +271,7 @@ export function TaskCard({
 }) {
   const [linking, setLinking] = useState(false);
   const [editingTicket, setEditingTicket] = useState(false);
+  const [pointerFocus, setPointerFocus] = useState(false);
   const [controlError, setControlError] = useState("");
   const editingInline = linking || editingTicket;
   const rolesAtEdit = useRef({ initial: boardRoles, changed: false });
@@ -289,7 +290,14 @@ export function TaskCard({
       data-task-id={task.id}
       aria-busy={saving}
       onClick={onSelect}
-      onPointerDown={onPointerDown}
+      data-pointer-focus={pointerFocus || undefined}
+      onPointerDown={e => {
+        onPointerDown?.(e);
+        // The drag handler focuses the button programmatically during a click.
+        if (e.button === 0 && document.activeElement === e.currentTarget) setPointerFocus(true);
+      }}
+      onBlur={() => setPointerFocus(false)}
+      onKeyDown={() => setPointerFocus(false)}
       draggable={!disabled}
       onDragEnd={onDragEnd}
       onDragStart={(e) => {
@@ -579,7 +587,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .board-select-popup, .board-done-modal")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .board-select-popup, .board-done-modal")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
     window.addEventListener("keydown", rememberOverlayEscape, true);
@@ -1135,7 +1143,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
               <span className="source-symbol">
                 {kind ? <SourceIcon kind={kind} /> : source.polling?.type === "cron" ? <ScheduleIcon /> : "↗"}
               </span>
-              {!collapsed && <span><strong>{source.title}</strong><small>{status}</small></span>}
+              {!collapsed && <span className="source-label"><strong>{source.title}</strong><small>{status}</small></span>}
               <i className={`source-dot ${source.column === "polling" ? "active" : ""}`} aria-hidden="true" />
             </Button>;
           })}

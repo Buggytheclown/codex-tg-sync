@@ -166,7 +166,7 @@ content height while staying editable. The inspector scrolls when the content
 exceeds the window.
 Review/feedback icons follow the existing source classification and appear inline
 at the beginning of the task title, including wrapped card titles.
-The PR lane header shows Arcanum metadata and its status badge. The PR number opens Arcanum and the title expands or collapses its cards. A role badge identifies a role additional to the current section. The board
+The PR lane header shows reviewers in Outgoing, the author in Assigned, and both in Linked PRs when available. Click anywhere on a header with cards to expand or collapse it, or use Enter or Space on its leading disclosure button. The PR number opens Arcanum and the merged PR action opens its own confirmation. A role badge identifies a role additional to the current section. The board
 groups associated cards underneath it by task column. The detail panel can show
 cached PR metadata for an archived card without creating Arcanum polling demand.
 
