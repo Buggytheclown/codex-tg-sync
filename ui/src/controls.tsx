@@ -56,12 +56,16 @@ export function BoardSelect<T extends string>({
     onUpdate={([next]) => { if (next !== undefined && next !== value) onChange(next); }} />;
 }
 
-export function Feedback({ role = "alert", className, children }: {
+export function Feedback({ role = "alert", theme = role === "alert" ? "danger" : "info", title, actions, className, children }: {
   role?: "alert" | "status";
+  theme?: "danger" | "info" | "warning";
+  title?: string;
+  actions?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
   return <div role={role} className={className}>
-    <Alert size="s" theme={role === "alert" ? "danger" : "info"} message={children} />
+    <Alert size="s" theme={theme} title={title} message={children}
+      actions={actions && <Alert.Actions>{actions}</Alert.Actions>} />
   </div>;
 }

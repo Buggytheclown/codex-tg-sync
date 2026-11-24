@@ -1,9 +1,11 @@
+import { withInspectorBody } from "./storybook/inspectorBody";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { Field } from "./forms";
 import { BoardInput, BoardSelect, BoardTextArea, Feedback } from "./controls";
 
 const meta = {
+  decorators: [withInspectorBody],
   title: "Elements/Fields",
   component: Field,
   argTypes: { children: { control: false, table: { disable: true } } },

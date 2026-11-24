@@ -1,3 +1,4 @@
+import { Label } from "@gravity-ui/uikit";
 import { eventLabels } from "./EventGroups";
 import { formatTime } from "./model";
 import type { CardPollingRule, Column, PollingSummary } from "./model";
@@ -28,7 +29,7 @@ function countdown(scheduledAt: string, now: number) {
 }
 
 export function CardPollers({ polling, column }: { polling?: PollingSummary; column: Column }) {
-  if (!polling) return <span className="poll-chip">No polling</span>;
+  if (!polling) return <Label theme="unknown" size="xs" className="poll-chip">No polling</Label>;
   const paused = column !== "polling";
   const status = paused ? "Paused" : polling.problem ? "Needs configuration" : polling.last_error ? "Active · check failed" : "Active";
   const rules = polling.rules || (polling.type === "rules" ? [] : [{ type: polling.type }]);

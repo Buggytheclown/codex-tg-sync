@@ -2,14 +2,15 @@ import { BoardInput, BoardTextArea } from "./controls";
 import { Button, Link } from "@gravity-ui/uikit";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState } from "react";
-import { CardHeading } from "./App";
+import { CardSample } from "./storybook/CardSample";
+import { withInspectorBody } from "./storybook/inspectorBody";
 import { Field } from "./forms";
-import { exampleTask } from "./storybook/boardFixture";
+import { exampleCard, exampleTask } from "./storybook/boardFixture";
 
 const meta = {
   title: "Elements/Visual foundations",
   tags: ["autodocs"],
-  parameters: { docs: { description: { component: "These samples use the live tokens and rules in `ui/src/style.css`. The composed board shows them in context." } } },
+  parameters: { docs: { description: { component: "Start here for the board’s surfaces, primary and secondary actions, selected state, typography and spacing. Each example uses the board theme. See the [dense board](?path=/story/board-task-board--dense-board) for the same components together." } } },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -38,7 +39,9 @@ export const Surfaces: Story = {
 export const SemanticColors: Story = {
   render: () => <div style={{ maxWidth: 440 }}>
     <div className="form-actions">
-      <Button type="button" className="primary">Main action</Button>
+      <Button type="button" view="action">Main action</Button>
+      <Button type="button">Cancel</Button>
+      <Button type="button" size="s" view="outlined" selected>Selected rule</Button>
       <Link href="#example-reference">Reference link</Link>
     </div>
     <Field label="Task title"><BoardInput defaultValue="Review payment retries" /></Field>
@@ -54,17 +57,16 @@ export const SemanticColors: Story = {
 export const Typography: Story = {
   render: () => <div style={{ maxWidth: 420 }}>
     <header className="app-header"><div className="brand"><strong>Codex</strong></div></header>
-    <div className="card-with-link"><div className="task-card"><CardHeading task={exampleTask()} /></div></div>
+    <CardSample initial={exampleCard(exampleTask({ thread_id: "storybook-example-thread" }))} />
     <div className="detail-heading"><h2 className="detail-title">Inspect a payment retry</h2></div>
     <div className="panel-body"><Field label="Description" hint="Use a persistent hint when the field needs clarification."><BoardTextArea rows={2} /></Field></div>
   </div>,
 };
 
 const spacingSamples = [
-  ["Header actions", ".header-board-tools"],
-  ["Card content", ".task-card"],
-  ["Field label and input", ".field"],
-  ["Form actions", ".form-actions"],
+  ["Label to control", ".field", "gap"],
+  ["Between fields", ".field", "marginBottom"],
+  ["Between actions", ".form-actions", "gap"],
 ] as const;
 
 function SpacingExample() {
@@ -73,26 +75,21 @@ function SpacingExample() {
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
-    const update = () => setValues(spacingSamples.flatMap(([label, selector]) => {
-      const sample = root.querySelector(selector);
-      return sample ? [{ label, value: getComputedStyle(sample).gap }] : [];
+    const update = () => setValues(spacingSamples.flatMap(([label, selector, property]) => {
+      const element = root.querySelector(selector);
+      return element ? [{ label, value: getComputedStyle(element)[property] }] : [];
     }));
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
-  return <div ref={ref} style={{ maxWidth: 420 }}>
-    <header className="app-header"><div className="header-board-tools">
-      <Button type="button">Show Done</Button><Button type="button" className="primary">New task</Button>
-    </div></header>
-    <div className="card-with-link"><div className="task-card"><CardHeading task={exampleTask()} /></div></div>
-    <div className="panel-body">
-      <Field label="Name"><BoardInput defaultValue="Payment review" /></Field>
-      <div className="form-actions"><Button type="button" className="primary">Save settings</Button><Button type="button">Cancel</Button></div>
-    </div>
-    <dl>{values.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+  return <div ref={ref}>
+    <Field label="Name"><BoardInput defaultValue="Payment review" /></Field>
+    <Field label="Description" hint="Explain what the reviewer should check."><BoardTextArea rows={2} /></Field>
+    <div className="form-actions"><Button type="button" view="action">Save settings</Button><Button type="button">Cancel</Button></div>
+    <dl className="metadata">{values.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </div>;
 }
 
-/** Use the existing spacing for each context. The values shown here are resolved from the live stylesheet. */
-export const Spacing: Story = { render: () => <SpacingExample /> };
+/** Field and action spacing measured in the inspector layout. */
+export const Spacing: Story = { decorators: [withInspectorBody], render: () => <SpacingExample /> };

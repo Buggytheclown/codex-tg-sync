@@ -82,6 +82,11 @@ behavior. Render the product component for interactive examples. Verify the
 result in Canvas at a width where the UI actually displays it. Keep mocks and reusable synthetic
 data in [the Storybook fixture directory](src/storybook).
 
+Start a visual change in [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs).
+Its examples use the production task card, action and selection colors, and measured form spacing.
+Use the `withInspectorBody` decorator for standalone fields and form fragments so line wrapping and density match the inspector.
+Use `Feedback` for local or board-wide notices. Pass the recovery control through `actions`, and use the warning theme for a paused workflow.
+
 The board and its stories share the dark Gravity UI theme. Use Gravity
 `Button`, `Link`, `Checkbox`, `Disclosure` and `Dialog` for standard controls,
 and reuse the input and single-select adapters in `src/controls.tsx` with

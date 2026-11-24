@@ -74,7 +74,7 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
       </div></div>
     </div>
     {panel && <div id={editorID} className="rule-editor" role="region" aria-label={title[panel]}>
-      <div className="rule-editor-heading"><strong>{title[panel]}</strong><Button type="button" onClick={close}>Done</Button></div>
+      <div className="rule-editor-heading"><strong>{title[panel]}</strong><Button type="button" size="s" view="flat" onClick={close}>Done</Button></div>
       {panel === 'settings' && <>
         <Field label="Rule name"><BoardInput value={rule.title || ''} placeholder={`Rule ${index + 1}`} onChange={e => onChange({ ...rule, title: e.target.value })} /></Field>
         <Button type="button" aria-label={`Remove rule ${index + 1}`} onClick={onRemove}>Remove rule</Button>
@@ -109,7 +109,7 @@ export function PollingRules({ value, onChange, child = false, variables = true,
   const rules = value.config.rules || [];
   const update = (next: PollingRule[]) => onChange({ ...value, config: { ...value.config, rules: next } });
   return <div className="polling-rules">
-    <div className="polling-rules-heading"><h3>Rules <span>{rules.length}</span></h3><Button type="button" disabled={rules.length >= 20} onClick={() => update([...rules, defaultRule()])}>+ Add rule</Button></div>
+    <div className="polling-rules-heading"><h3>Rules <span>{rules.length}</span></h3><Button type="button" size="s" view="flat" disabled={rules.length >= 20} onClick={() => update([...rules, defaultRule()])}>+ Add rule</Button></div>
     {rules.map((rule, i) => <RuleCard key={rule.id} rule={rule} index={i} child={child} variables={variables} promptSettings={promptSettings}
       onChange={next => update(rules.map((old, j) => j === i ? next : old))} onRemove={() => update(rules.filter((_, j) => j !== i))} />)}
   </div>;

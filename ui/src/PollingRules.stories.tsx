@@ -1,9 +1,11 @@
+import { withInspectorBody } from "./storybook/inspectorBody";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { PollingRules } from "./PollingRules";
 import { exampleWaiting } from "./storybook/boardFixture";
 
 const meta = {
+  decorators: [withInspectorBody],
   title: "Polling/Task rules",
   component: PollingRules,
   tags: ["autodocs"],
@@ -17,6 +19,6 @@ export const EditRule: Story = {
   args: { value: exampleWaiting(), onChange: () => {} },
   render: function Editor() {
     const [value, setValue] = useState(exampleWaiting);
-    return <div className="panel-body" style={{ maxWidth: 480 }}><PollingRules value={value} onChange={setValue} /></div>;
+    return <PollingRules value={value} onChange={setValue} />;
   },
 };

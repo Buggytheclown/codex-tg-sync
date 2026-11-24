@@ -1,5 +1,6 @@
-import { Alert, Dialog } from "@gravity-ui/uikit";
+import { Dialog } from "@gravity-ui/uikit";
 import { useEffect, useId, useRef, useState } from "react";
+import { Feedback } from "./controls";
 import { api, APIError } from "./api";
 import { labels, type Column, type TaskCard } from "./model";
 
@@ -62,7 +63,7 @@ export function PRDoneDialog({ id, onClose, onMoved, onConflict }: {
     <Dialog.Body>
       {cards?.length ? <ul>{cards.map(card => <li key={card.id}>{card.title} <span>{labels[card.column]}</span></li>)}</ul>
         : cards ? <p>No open cards.</p> : !error && <p role="status">Loading cards…</p>}
-      {error && <div role="alert"><Alert theme="danger" message={error} /></div>}
+      {error && <Feedback>{error}</Feedback>}
     </Dialog.Body>
     <Dialog.Footer textButtonCancel="Cancel" textButtonApply="Move to Done"
       onClickButtonCancel={onClose} onClickButtonApply={() => void confirm()}

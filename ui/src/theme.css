@@ -14,7 +14,8 @@
   --g-color-base-danger-light: var(--danger-soft);
   --g-color-base-utility-light: var(--utility-soft);
   --g-color-text-brand: var(--action-hover);
-  --g-color-text-brand-contrast: #fff;
+  --g-color-text-brand-contrast: var(--on-action);
+  --g-color-text-brand-heavy: var(--selected-text);
   --g-color-text-primary: var(--text);
   --g-color-text-complementary: var(--secondary);
   --g-color-text-secondary: var(--secondary);

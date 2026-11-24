@@ -15,7 +15,7 @@ type Story = StoryObj<typeof meta>;
 
 function SourceExample({ type }: { type: Parameters<typeof exampleSource>[0] }) {
   const [task, setTask] = useState(() => exampleSource(type));
-  return <aside className="detail-panel" style={{ width: 480, maxWidth: "100%" }}>
+  return <aside className="detail-panel" style={{ maxWidth: "var(--inspector-width)" }}>
     <div className="panel-header"><span className="eyebrow">SOURCE SETTINGS</span></div>
     <div className="detail-heading"><h2>{task.title}</h2></div>
     <div className="panel-body">
@@ -47,7 +47,7 @@ export const FeedbackSource: Story = { args: ReviewSource.args, render: () => <S
 /** Connect a source with the same empty form and validation shown on the board. */
 export const CreateSource: Story = {
   args: ReviewSource.args,
-  render: () => <aside className="detail-panel" style={{ width: 480, maxWidth: "100%" }}>
+  render: () => <aside className="detail-panel" style={{ maxWidth: "var(--inspector-width)" }}>
     <div className="panel-header"><span className="eyebrow">NEW SOURCE</span></div>
     <NewSource busy={false} onSave={async input => ({ ...exampleSource(), ...input })} />
   </aside>,

@@ -318,7 +318,7 @@ it("shows why the board paused PR auto-linking", async () => {
     }) } as Response
     : original(path, options));
   render(<App />);
-  expect((await screen.findByText(notice)).getAttribute("role")).toBe("status");
+  expect((await screen.findByText(notice)).closest('[role="status"]')).not.toBeNull();
 });
 it.each(["inProgress", "in_progress", "running", "completed", "failed", "interrupted", ""])("moves %s execution feedback to the Codex icon", status => {
   const task = compactTask(makeTask({ execution: { last_seen_turn_status: status } }));

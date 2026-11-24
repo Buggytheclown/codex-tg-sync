@@ -1,3 +1,4 @@
+import { withInspectorBody } from "./storybook/inspectorBody";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button, Checkbox as GravityCheckbox, Disclosure, Link } from "@gravity-ui/uikit";
 import { BoardInput } from "./controls";
@@ -43,6 +44,7 @@ export const Checkbox: Story = {
 
 /** Use a disclosure to keep advanced settings available inside a form. */
 export const FormDisclosure: Story = {
+  decorators: [withInspectorBody],
   render: () => <Disclosure className="form-section" summary="Execution settings">
     <p className="note section-content">Shared by this task’s prompts.</p>
   </Disclosure>,

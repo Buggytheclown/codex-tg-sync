@@ -1,8 +1,6 @@
-import { useState } from "react";
+import { CardSample } from "./storybook/CardSample";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { TaskCard } from "./App";
-import { emptyConfig, taskSourceKind } from "./model";
-import type { TaskCard as Card } from "./model";
 import { exampleCard, examplePR, exampleSchedule, exampleTask } from "./storybook/boardFixture";
 
 const meta = {
@@ -18,26 +16,6 @@ const meta = {
 } satisfies Meta<typeof TaskCard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-function CardSample({ initial, saving = false, selected = false }: { initial: Card; saving?: boolean; selected?: boolean }) {
-  const [task, setTask] = useState(initial);
-  const [active, setActive] = useState(selected);
-  return <div style={{ width: 300, maxWidth: "100%" }}>
-    <TaskCard task={task} selected={active} saving={saving} controlsDisabled={saving}
-      sourceKind={taskSourceKind(task)}
-      onSelect={() => setActive(!active)} onPriority={async priority => setTask(current => ({ ...current, priority }))}
-      onTicket={async (ticket_url, version) => {
-        const updated = { ...task, ticket_url, version: version + 1 };
-        setTask(updated);
-        return updated;
-      }}
-      onLink={async (thread_id, version) => {
-        const updated = { ...task, thread_id, version: version + 1 };
-        setTask(updated);
-        return { ...updated, config: emptyConfig(), polling: undefined, requests: [] };
-      }} />
-  </div>;
-}
 
 /** Use an ordinary task for work that belongs to a card independent of its external references. */
 export const TaskExample: Story = {

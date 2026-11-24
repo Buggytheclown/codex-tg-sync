@@ -211,7 +211,7 @@ export function SourceEditor({
           </div></div>
         </div>
         {panel && <div id={editorID} className="rule-editor" role="region" aria-label={panelTitles[panel]}>
-          <div className="rule-editor-heading"><strong>{panelTitles[panel]}</strong><Button type="button" onClick={close}>Done</Button></div>
+          <div className="rule-editor-heading"><strong>{panelTitles[panel]}</strong><Button type="button" size="s" view="flat" onClick={close}>Done</Button></div>
           {panel === 'source' && <SourceFields value={polling} onChange={setPolling} />}
           {panel === 'events' && (polling.type === 'pr_changes_source'
             ? <EventGroups allowed={{ request_changes: 'Request changes', merge_checks_failed: 'Required merge checks failed' }} config={eventConfig} onChange={config => setPolling({ ...polling, config: { ...config, check_merge_failures: undefined } })} />
@@ -243,11 +243,11 @@ export function SourceEditor({
       </div>}
       {task && <Disclosure className="form-section" summary="Polling status"><PollingDiagnostics task={task} /></Disclosure>}
       {feedback && <Feedback role={feedback.role} className={feedback.role === "alert" ? "error-note" : "info-note"}>{feedback.text}</Feedback>}
-      {stale && <div className="readiness-banner"><p>This source changed. Your draft has been preserved.</p><Button type="button" disabled={busyNow} onClick={() => {
+      {stale && <Feedback role="status" theme="warning" className="readiness-notice" actions={<Button type="button" disabled={busyNow} onClick={() => {
         const latest = task!.polling!; const child = latest.action.child_definition!;
         setPolling(latest); setBaseline(latest); setDefinition(child); setWaiting(asRules(child.polling || childWaiting(latest.type), child.config.continuation_prompt));
         setRepeat(!!child.polling); setWaitingConfigured(!!child.polling); setTrustedAuthors((latest.action.initial_launch?.authors || []).join(", ")); setVersion(task!.version); setFeedback(undefined);
-      }}>Reload latest source</Button></div>}
+      }}>Reload latest source</Button>}>This source changed. Your draft has been preserved.</Feedback>}
       <div className="source-footer workflow-footer"><p className="future-notice">Changes apply only to future tasks</p>
       <Button view="action" type="submit" disabled={busyNow}>
         {task ? "Save source" : "Create source"}

@@ -1146,16 +1146,15 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         if (motion.current!.suppressClick(e.nativeEvent)) { e.preventDefault(); e.stopPropagation(); }
       }}>
         {error && (
-          <div role="alert" className="error-banner">
-            <span>{error}</span>
+          <Feedback className="board-notice" actions={<>
             {overviewFailureID && overviewDrafts.current.get(overviewFailureID)?.failed && overviewFailureID !== visibleSelection && <Button type="button" onClick={() => {
               const failedTask = tasks.find(task => task.id === overviewFailureID);
               if (failedTask) select(failedTask);
             }}>Open failed task</Button>}
             <Button type="button" onClick={() => void refresh()}>Refresh</Button>
-          </div>
+          </>}>{error}</Feedback>
         )}
-        {personalPRs.ticket_match_notice && <div role="status" className="error-banner">{personalPRs.ticket_match_notice}</div>}
+        {personalPRs.ticket_match_notice && <Feedback role="status" theme="warning" className="board-notice">{personalPRs.ticket_match_notice}</Feedback>}
         {renderSection("outgoing")}
         {renderSection("assigned")}
         {renderSection("unlinked")}
@@ -1213,13 +1212,12 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         </div>}
         {panel === "details" && selected && detailError && (
           <div className="panel-body">
-            <Feedback role="alert" className="error-note">{detailError}</Feedback>
-            <Button type="button" onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</Button>
+            <Feedback className="error-note" actions={<Button type="button" onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</Button>}>{detailError}</Feedback>
           </div>
         )}
         {panel === "details" && selectedID && !selected ? (
           <div className="panel-body"><h2>{selectedCard?.title || "Task details"}</h2>
-            {detailError ? <><Feedback role="alert" className="error-note">{detailError}</Feedback><Button type="button" onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</Button></> : <p role="status">Loading details…</p>}
+            {detailError ? <Feedback className="error-note" actions={<Button type="button" onClick={() => setManualDetailRevision((n) => n + 1)}>Retry details</Button>}>{detailError}</Feedback> : <p role="status">Loading details…</p>}
           </div>
         ) : panel === "details" && selected && isSource(selected) ? (
           <>
@@ -1508,10 +1506,13 @@ function OverviewForm({ task, busy, onSave, drafts, onFailure, children }: {
     <DescriptionField value={description} onChange={description => change({ description })} />
   </form>;
   const feedback = (draft.stale || draft.error || draft.message || draft.failed) && <div className="overview-save">
-    {draft.stale && <p className="readiness-banner">This task changed. Reload latest settings before saving. Your draft has been preserved.</p>}
-    {draft.stale && <Button type="button" disabled={busy || !!draft.pending} onClick={() => draft.reload()}>Reload latest overview</Button>}
-    {draft.error ? <Feedback role="alert" className="error-note">{draft.error}</Feedback> : draft.message && <Feedback role="status" className="overview-status">{draft.message}</Feedback>}
-    {draft.failed && !draft.stale && <Button type="button" disabled={busy || !!draft.pending} onClick={() => draft.enqueue(true)}>Retry overview save</Button>}
+    {draft.stale && <Feedback role="status" theme="warning" className="readiness-notice"
+      actions={<Button type="button" disabled={busy || !!draft.pending} onClick={() => draft.reload()}>Reload latest overview</Button>}>
+      This task changed. Reload latest settings before saving. Your draft has been preserved.
+    </Feedback>}
+    {draft.error ? <Feedback className="error-note" actions={draft.failed && !draft.stale &&
+      <Button type="button" disabled={busy || !!draft.pending} onClick={() => draft.enqueue(true)}>Retry overview save</Button>}>{draft.error}</Feedback>
+      : draft.message && <Feedback role="status" className="overview-status">{draft.message}</Feedback>}
   </div>;
   const priorityEditor = <PriorityField form={formID} value={priority} onChange={priority => {
     change({ priority });

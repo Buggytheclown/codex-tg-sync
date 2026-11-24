@@ -80,7 +80,10 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
     <form className="workflow-editor" onSubmit={e => void save(e)}>
       {!waiting && <h2>Polling</h2>}
       {waiting ? <PollingRules value={waiting} onChange={setWaiting} promptSettings={executionSettings} /> : <><p className="note">No waiting configured.</p><Button type="button" disabled={disabled} onClick={() => setWaiting(newRules())}>Configure waiting</Button></>}
-      {missingChat && <div className="readiness-banner" role="status"><strong>Codex chat required</strong><p>Prompt rules continue this task’s linked chat.</p><Button type="button" disabled={disabled} onClick={() => setShowChat(true)}>Link chat</Button></div>}
+      {missingChat && <Feedback role="status" theme="warning" title="Codex chat required" className="readiness-notice"
+        actions={<Button type="button" disabled={disabled} onClick={() => setShowChat(true)}>Link chat</Button>}>
+        Prompt rules continue this task’s linked chat.
+      </Feedback>}
       <Disclosure className="form-section initial-launch" summary="Initial launch · prompt and source">
         <div className="section-content"><p className="note">Existing launch requests keep their frozen prompt and settings.</p><Field label="Initial prompt"><BoardTextArea rows={4} value={config.initial_prompt} onChange={e => setConfig({ ...config, initial_prompt: e.target.value })} /></Field>
           <Field label="Source URL" hint="Task provenance. Waiting uses the PR ID above."><BoardInput type="url" value={sourceURL} onChange={e => setSourceURL(e.target.value)} /></Field>
@@ -88,7 +91,10 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
           {!waiting && <Field label="Default continuation prompt"><BoardTextArea rows={3} value={config.continuation_prompt} onChange={e => setConfig({ ...config, continuation_prompt: e.target.value })} /></Field>}
         </div>
       </Disclosure>
-      {stale && <div className="readiness-banner"><p>This task changed. Your draft has been preserved.</p><Button type="button" disabled={disabled} onClick={reload}>Reload latest settings</Button></div>}
+      {stale && <Feedback role="status" theme="warning" className="readiness-notice"
+        actions={<Button type="button" disabled={disabled} onClick={reload}>Reload latest settings</Button>}>
+        This task changed. Your draft has been preserved.
+      </Feedback>}
       {feedback && <Feedback role={feedback.role} className={feedback.role === "alert" ? "error-note" : "info-note"}>{feedback.text}</Feedback>}
       <div className="form-actions workflow-footer"><Button view="action" type="submit" disabled={disabled}>Save settings</Button>
         <Button type="button" disabled={disabled || stale || dirty || !!readiness || task.column === 'polling'} title={dirty ? 'Save settings before activating waiting.' : readiness || undefined} onClick={() => void activate()}>Activate waiting</Button></div>

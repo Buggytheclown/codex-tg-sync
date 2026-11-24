@@ -1,4 +1,5 @@
 import type { Task } from "./model";
+import { Feedback } from "./controls";
 import { formatTime, pollingLabel } from "./model";
 export function PollingDiagnostics({ task }: { task: Task }) {
   const p = task.polling;
@@ -40,7 +41,7 @@ export function PollingDiagnostics({ task }: { task: Task }) {
               <dd>{formatTime(p.last_success_at)}</dd>
             </div>
           </dl>
-          {p.last_error && <p className="error-note">{p.last_error}</p>}
+          {p.last_error && <Feedback className="error-note">{p.last_error}</Feedback>}
         </>
       ) : (
         <p>No polling settings. Add them in the Polling tab.</p>

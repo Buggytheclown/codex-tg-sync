@@ -1,3 +1,4 @@
+import { Feedback } from "./controls";
 import { Button } from "@gravity-ui/uikit";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -7,10 +8,10 @@ import { loadMockNetwork } from "./storybook/mockNetwork";
 
 function AddChatExample() {
   const [added, setAdded] = useState<{ id: string; title: string }>();
-  return <aside className="detail-panel" style={{ width: 480, maxWidth: "100%" }}>
+  return <aside className="detail-panel" style={{ maxWidth: "var(--inspector-width)" }}>
     <div className="panel-header"><span className="eyebrow">LINK A CHAT</span></div>
     {added ? <div className="panel-body">
-      <p role="status" className="info-note">Added {added.title || added.id} to TODO.</p>
+      <Feedback role="status" className="info-note">Added {added.title || added.id} to TODO.</Feedback>
       <Button type="button" onClick={() => setAdded(undefined)}>Add another chat</Button>
     </div> : <AddChat busy={false} onSave={async (id, title) => setAdded({ id, title })} />}
   </aside>;

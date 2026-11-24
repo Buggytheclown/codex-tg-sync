@@ -1,3 +1,4 @@
+import { withInspectorBody } from "./storybook/inspectorBody";
 import { useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { PRControl } from "./PRControl";
@@ -5,6 +6,7 @@ import { arcanumReviewLink } from "./model";
 import { exampleTask } from "./storybook/boardFixture";
 
 const meta = {
+  decorators: [withInspectorBody],
   title: "Details/PR link",
   component: PRControl,
   tags: ["autodocs"],
@@ -16,18 +18,16 @@ type Story = StoryObj<typeof meta>;
 function PRLinkExample({ linked = false, failOnce = false }: { linked?: boolean; failOnce?: boolean }) {
   const [task, setTask] = useState(() => exampleTask({ linked_pr_id: linked ? "9101" : "" }));
   const rejectNext = useRef(failOnce);
-  return <div className="panel-body" style={{ width: 480, maxWidth: "100%" }}>
-    <div className="pr-connection">
-      <PRControl task={task} busy={false} onSave={async (url, version) => {
-        if (rejectNext.current) {
-          rejectNext.current = false;
-          throw new Error("The demo PR link could not be saved. Try again.");
-        }
-        const next = { ...task, linked_pr_id: arcanumReviewLink(url)?.id || "", version: version + 1 };
-        setTask(next);
-        return next;
-      }} />
-    </div>
+  return <div className="pr-connection">
+    <PRControl task={task} busy={false} onSave={async (url, version) => {
+      if (rejectNext.current) {
+        rejectNext.current = false;
+        throw new Error("The demo PR link could not be saved. Try again.");
+      }
+      const next = { ...task, linked_pr_id: arcanumReviewLink(url)?.id || "", version: version + 1 };
+      setTask(next);
+      return next;
+    }} />
   </div>;
 }
 

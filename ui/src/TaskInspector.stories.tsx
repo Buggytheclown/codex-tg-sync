@@ -60,7 +60,7 @@ function InspectorExample({ initialTab = "overview", failOnce = false, signal }:
     const { expected_version, ...changes } = input as SaveInput;
     return update(changes, expected_version);
   }
-  return <aside className="detail-panel" aria-label="Task details and settings" style={{ width: 480, maxWidth: "100%" }}>
+  return <aside className="detail-panel" aria-label="Task details and settings" style={{ maxWidth: "var(--inspector-width)" }}>
     <TaskInspector task={task} busy={false} drafts={drafts.current} tab={tab} sourceKind={taskSourceKind(task)}
       onTabChange={setTab} onFailure={() => {}}
       onSaveOverview={async input => {
