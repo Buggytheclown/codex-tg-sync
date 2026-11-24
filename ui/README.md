@@ -90,11 +90,25 @@ Use `Feedback` for local or board-wide notices. Pass the recovery control throug
 The board and its stories share the dark Gravity UI theme. Use Gravity
 `Button`, `Link`, `Checkbox`, `Disclosure` and `Dialog` for standard controls,
 and reuse the input and single-select adapters in `src/controls.tsx` with
-`Field` for labels and hints. Use the board tokens from `src/style.css`
+`Field` for labels and hints. Use the board tokens from [tokens.css](src/tokens.css)
 when theming a control. Reuse product components for PR headings, statuses and
 card pollers. For visual review, compare the dense board and the affected
 stories in a desktop viewport under the shared dark theme. Check that long
 titles fit, statuses remain readable and actions can be used without overlaps.
+
+### Choosing a token
+
+Use [tokens.css](src/tokens.css) for board appearance. The Gravity mappings, Storybook Manager, Docs and Canvas consume the same palette. Start with the nearest story in [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs).
+
+| Decision | Board convention |
+| --- | --- |
+| Color | Page, card and footer are the three solid surfaces. Use primary, secondary or muted text on them. Neutral fills and dividing lines use the shared white ink at fixed strengths. Links are blue, actions purple and observed PR states keep their semantic colors. Check text on its actual background, including filled labels. |
+| Type | Meta for compact status details, caption for labels and hints, control for actions, body for card titles, section for group headings and title for the inspector. Use the existing regular, medium and bold font faces. |
+| Space | 2, 4 and 6 px for details, 8 and 12 px within a group, 16, 20, 24 and 32 px between groups or along panel edges. Field and action spacing refer to this scale. |
+| Shape and size | Small corners for chips, standard corners for controls and panels, card corners for larger groups. Pills use the pill radius; equal-sided dots use 50%. Use the shared dot, icon, control and focus sizes when the role matches. |
+| Motion | Fast for control feedback, standard for movement and expanded duration for disclosure. CSS transitions and Web Animations read the same timings. |
+
+Keep component geometry local when it describes a specific constraint. Examples include the space for the priority selector, the shell's track minima and the rule label column. Lane widths 850/650/390 px change the metadata and column layout; card widths 230/210 px change poller and priority layout. CSS query conditions require literal thresholds. Logo artwork, skeleton text lengths, spinner rotation and drag landing keyframes describe individual shapes or gestures. For a new shared value, identify the role or layout threshold an existing step cannot cover.
 
 ## Operator behavior
 
@@ -139,7 +153,7 @@ and missing static/API assets.
 ## Appearance
 
 The board uses an Arcanum-inspired dark theme with gray-purple surfaces, blue
-links and purple primary actions. Shared color tokens in `src/style.css` cover
+links and purple primary actions. Shared color tokens in [tokens.css](src/tokens.css) cover
 the board, inspector, forms, diagnostics and workflow states. YS Text loads from
 `yastatic.net`; if the font CDN is unavailable, the system sans-serif fallback
 keeps the board usable. Gravity UI controls use the same color tokens in the
@@ -153,7 +167,7 @@ content height while staying editable. The inspector scrolls when the content
 exceeds the window.
 Review/feedback icons follow the existing source classification and appear inline
 at the beginning of the task title, including wrapped card titles.
-The PR lane header shows Arcanum metadata and its status badge. The board
+The PR lane header shows Arcanum metadata and its status badge. The PR number opens Arcanum and the title expands or collapses its cards. A role badge identifies a role additional to the current section. The board
 groups associated cards underneath it by task column. The detail panel can show
 cached PR metadata for an archived card without creating Arcanum polling demand.
 

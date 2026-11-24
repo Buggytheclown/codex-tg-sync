@@ -30,7 +30,7 @@ it("renders conflicts as a red status in both PR headers and card details", () =
   };
   const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", pr_status: status }));
   render(<>
-    <PRLaneHeader pr={{ id: "42", summary: "PR with conflicts", updated_at: "2026-01-01T12:00:00Z", ...status }} roles={new Set()} collapsedOnly />
+    <PRLaneHeader pr={{ id: "42", summary: "PR with conflicts", updated_at: "2026-01-01T12:00:00Z", ...status }} roles={new Set()} section="outgoing" />
     <PRStatusBadge task={pr} />
   </>);
   const badges = screen.getAllByText("Conflicts", { exact: true });
@@ -218,7 +218,7 @@ it("confirms the full merged PR group and keeps moved cards in the explicit arch
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
   const link = await screen.findByRole("link", { name: "Open Arcanum PR #42" });
-  expect(link.closest("details")?.open).toBe(false);
+  expect(within(link.closest<HTMLElement>(".pr-lane")!).getByRole("button", { name: "Merged fixture" }).getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Visible work" } });
   fireEvent.click(screen.getByRole("button", { name: "Move all to Done" }));

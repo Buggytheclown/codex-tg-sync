@@ -537,9 +537,10 @@ The board stacks independent collapsible Outgoing, Assigned and w/o PRs
 sections. Each PR section sorts lanes by Arcanum update time.
 Outgoing includes draft PRs where the configured login is author or coauthor.
 Assigned includes published open PRs awaiting that login. Either list may
-display PRs without a local card. A PR in both lists has two role tags and
-one lane, in Outgoing when expanded or in the expanded Assigned section
-otherwise. Supplemental linked PRs use their last known roles. A linked PR
+display PRs without a local card. A PR in both lists has one lane, in
+Outgoing when expanded or in the expanded Assigned section otherwise. The
+section supplies the primary role and the lane shows any additional role.
+The PR number opens Arcanum. The title toggles cards when the lane contains any. Supplemental linked PRs use their last known roles. A linked PR
 without a known role has a lane in the conditional Linked PRs section.
 The frame-free section heading uses a divider before the count and indents its
 lanes and unlinked cards. The heading sticks to the scrollport within its

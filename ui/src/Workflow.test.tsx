@@ -90,7 +90,7 @@ it('saves failed merge checks as an independent ANY condition', async () => {
   const t = task({ polling: polling() });
   const save = vi.fn(async input => ({ ...t, ...input, version: 2 }));
   render(<WorkflowForm task={t} busy={false} onSave={save} onActivate={vi.fn()} onLink={vi.fn()} />);
-  fireEvent.click(screen.getAllByRole('button', { name: 'Rule events' })[0]);
+  fireEvent.click(screen.getAllByRole('button', { description: 'Rule events' })[0]);
   fireEvent.click(screen.getByRole('button', { name: '+ OR event' }));
   fireEvent.click(screen.getByRole('combobox', { name: 'Event 3.1' }));
   fireEvent.click(screen.getByRole('option', { name: 'Required merge checks failed' }));
@@ -101,12 +101,12 @@ it('saves failed merge checks as an independent ANY condition', async () => {
 });
 
 function ruleSource() {
- const trigger=screen.getAllByRole('button',{name:'Rule source'})[0];
+ const trigger=screen.getAllByRole('button',{description:'Rule source'})[0];
  if(trigger.getAttribute('aria-expanded')!=='true')fireEvent.click(trigger);
  return screen.getByLabelText('PR ID');
 }
 function rulePrompt() {
- const trigger=screen.getAllByRole('button',{name:'Prompt action'})[0];
+ const trigger=screen.getAllByRole('button',{description:'Prompt action'})[0];
  if(trigger.getAttribute('aria-expanded')!=='true')fireEvent.click(trigger);
  return screen.getByLabelText('Continuation prompt');
 }
@@ -132,7 +132,7 @@ it('edits shared execution inside prompt actions and preserves hidden permission
   fireEvent.click(within(panel).getByRole('combobox', { name: 'Reasoning' }));
   fireEvent.click(screen.getByRole('option', { name: 'high' }));
   fireEvent.click(within(panel).getByRole('button', { name: 'Done' }));
-  fireEvent.click(screen.getAllByRole('button', { name: 'Prompt action' })[1]);
+  fireEvent.click(screen.getAllByRole('button', { description: 'Prompt action' })[1]);
   expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('chosen-model');
   fireEvent.click(screen.getByRole('combobox', { name: 'Prompt launch' }));
   fireEvent.click(screen.getByRole('option', { name: 'No launch' }));

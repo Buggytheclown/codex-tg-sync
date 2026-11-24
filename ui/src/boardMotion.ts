@@ -1,3 +1,4 @@
+import { motionTiming } from "./motionTiming";
 import type { Column } from "./model";
 
 export type DropPosition = { column: Column; beforeID: string; lane?: string };
@@ -221,7 +222,7 @@ export class BoardMotion {
         record.animation = element.animate([
           { transform: `translate(${oldX - x}px, ${oldY - y}px)` },
           { transform: "translate(0, 0)" },
-        ], { duration: 190, easing: "cubic-bezier(.2,.8,.2,1)" });
+        ], motionTiming(element, "standard", "standard"));
         record.animation.onfinish = () => { record.animation = undefined; };
       }
     }

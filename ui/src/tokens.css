@@ -1,0 +1,121 @@
+/* YS Text matches Arcanum; system fonts remain available offline. */
+@font-face {
+  font-family: "YS Text";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://yastatic.net/s3/home/fonts/ys/4/text-regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "YS Text";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("https://yastatic.net/s3/home/fonts/ys/4/text-medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "YS Text";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("https://yastatic.net/s3/home/fonts/ys/4/text-bold.woff2") format("woff2");
+}
+
+/* The board, Gravity adapters and Storybook use these roles on the same dark surfaces. */
+:root {
+  --background: #2d2c33;
+  --surface: #38373e;
+  --footer: #323138;
+
+  /* Three text strengths. Layers and borders use the same neutral ink. */
+  --white: #fff;
+  --text: color-mix(in srgb, var(--white) 85%, transparent);
+  --secondary: color-mix(in srgb, var(--white) 72%, transparent);
+  --muted: color-mix(in srgb, var(--white) 61%, transparent);
+  --layer-quiet: color-mix(in srgb, var(--white) 3%, transparent);
+  --layer-raised: color-mix(in srgb, var(--white) 6%, transparent);
+  --soft: color-mix(in srgb, var(--white) 10%, transparent);
+  --border-soft: color-mix(in srgb, var(--white) 15%, transparent);
+  --border: color-mix(in srgb, var(--white) 20%, transparent);
+  --border-hover: color-mix(in srgb, var(--white) 30%, transparent);
+
+  --action: #a06aff;
+  --action-hover: #a978ff;
+  --on-action: #21182e;
+  --selected-text: #dec7ff;
+  --action-tint: color-mix(in srgb, var(--action) 7%, transparent);
+  --action-line: color-mix(in srgb, var(--action) 45%, transparent);
+  --utility-soft: color-mix(in srgb, var(--action) 20%, transparent);
+  --utility-border: color-mix(in srgb, var(--action) 80%, transparent);
+
+  --blue: #78aaff;
+  --blue-hover: #9ac1ff;
+  --blue-soft: color-mix(in srgb, var(--blue) 16%, transparent);
+  --blue-border: color-mix(in srgb, var(--blue) 80%, transparent);
+  --amber: #ffcb38;
+  --amber-soft: color-mix(in srgb, var(--amber) 20%, transparent);
+  --amber-border: color-mix(in srgb, var(--amber) 80%, transparent);
+  --danger: #ff8585;
+  --danger-soft: #ff2a2a33;
+  --positive: #79e6a6;
+  --positive-soft: #1fd66b33;
+  /* Arcanum gives draft PRs a blue-grey identity. */
+  --draft-text: #bbcedd;
+  --draft-fill: #60809c59;
+
+  --board-font-family: "YS Text", "Helvetica Neue", Arial, Helvetica, sans-serif;
+  --type-meta: 11px;
+  --type-caption: 12px;
+  --type-control: 13px;
+  --type-body: 14px;
+  --type-section: 16px;
+  --type-title: 20px;
+  --tracking-title: -.3px;
+  --tracking-label: .5px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+  --leading-compact: 1.4;
+  --leading-body: 1.5;
+  --leading-prose: 1.6;
+
+  /* 2–6 for details, 8–12 inside groups, 16–32 between sections. */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+
+  --radius-small: 6px;
+  --radius: 10px;
+  --card-radius: 15px;
+  --radius-pill: 999px;
+  --opacity-subdued: .45;
+  --stroke: 1px;
+  --focus-width: 2px;
+  --focus-offset: 3px;
+  --dot-size: 6px;
+  --icon-small: 14px;
+  --icon-medium: 18px;
+  --icon-large: 24px;
+  --control-compact: 24px;
+  --control-height: 30px;
+  --target-coarse: 44px;
+  --card-shadow: 0 2px 4px #00000012;
+  --shadow-raised: 0 2px 4px #00000020;
+  --shadow-drag: 0 18px 36px #0006, 0 3px 8px #0004;
+
+  --motion-fast: 150ms;
+  --motion-standard: 190ms;
+  --motion-expand: 220ms;
+  --ease-standard: cubic-bezier(.2,.8,.2,1);
+  --ease-expand: cubic-bezier(.2,.75,.25,1);
+  --field-gap: var(--space-6);
+  --action-gap: var(--space-8);
+  --field-spacing: var(--space-16);
+  --inspector-width: 480px;
+}

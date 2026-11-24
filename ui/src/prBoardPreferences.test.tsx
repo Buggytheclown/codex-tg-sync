@@ -36,11 +36,13 @@ const section = (name: string) => screen.getByRole("region", { name });
 const count = (name: string) => section(name).querySelector(".board-section-count")?.textContent;
 async function lane(id: string) {
   const header = await screen.findByRole("link", { name: `Open Arcanum PR #${id}` });
-  const details = header.closest("details");
-  if (!details) throw new Error(`Missing expandable lane for PR #${id}`);
-  return details;
+  const row = header.closest<HTMLElement>(".pr-lane");
+  if (!row) throw new Error(`Missing lane for PR #${id}`);
+  return row;
 }
-const toggle = (details: HTMLDetailsElement) => fireEvent.click(details.querySelector("summary")!);
+const laneToggle = (row: HTMLElement) => within(row).getByRole("button", { name: /^(Review|PR) #/ });
+const isExpanded = (row: HTMLElement) => laneToggle(row).getAttribute("aria-expanded") === "true";
+const toggle = (row: HTMLElement) => fireEvent.click(laneToggle(row));
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -54,7 +56,12 @@ it("restores collapsed sections and individual lanes, including all sections col
   const first = render(<App />);
   const lowerLane = await lane("42");
   const upperLane = await lane("43");
-  expect(lowerLane.open).toBe(true);
+  expect(isExpanded(lowerLane)).toBe(true);
+  const link = within(lowerLane).getByRole("link", { name: "Open Arcanum PR #42" });
+  expect(link.closest("button,summary")).toBeNull();
+  expect(within(lowerLane).queryByText("Outgoing")).toBeNull();
+  fireEvent.click(link);
+  expect(isExpanded(lowerLane)).toBe(true);
   toggle(lowerLane);
   toggle(upperLane);
   toggle(upperLane);
@@ -63,15 +70,15 @@ it("restores collapsed sections and individual lanes, including all sections col
   first.unmount();
 
   const second = render(<App />);
-  expect((await lane("42")).open).toBe(false);
-  expect((await lane("43")).open).toBe(true);
+  expect(isExpanded(await lane("42"))).toBe(false);
+  expect(isExpanded(await lane("43"))).toBe(true);
   expect(disclosure("Outgoing").getAttribute("aria-expanded")).toBe("true");
   expect(disclosure("Assigned").getAttribute("aria-expanded")).toBe("false");
   expect(disclosure("w/o PRs").getAttribute("aria-expanded")).toBe("false");
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "No matching PR" } });
   expect(screen.queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "" } });
-  expect((await lane("42")).open).toBe(false);
+  expect(isExpanded(await lane("42"))).toBe(false);
   fireEvent.click(disclosure("Outgoing"));
   second.unmount();
 
@@ -81,7 +88,7 @@ it("restores collapsed sections and individual lanes, including all sections col
   }
   expect(screen.queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull();
   fireEvent.click(disclosure("Outgoing"));
-  expect((await lane("42")).open).toBe(false);
+  expect(isExpanded(await lane("42"))).toBe(false);
   expect(window.localStorage.getItem(collapseKey("43"))).toBeNull();
 });
 
@@ -199,7 +206,7 @@ it("cleans up IDs only after both full lists are current, including hidden or ca
   });
   await waitFor(() => expect(within(section("Outgoing")).queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull());
   fireEvent.click(disclosure("Assigned"));
-  expect((await lane("52")).open).toBe(false);
+  expect(isExpanded(await lane("52"))).toBe(false);
   expect(screen.queryByText(/Showing saved PRs/)).toBeNull();
   fireEvent.click(disclosure("Assigned"));
   expect(window.localStorage.getItem(collapseKey("42"))).toBe("true");
@@ -213,7 +220,7 @@ it("cleans up IDs only after both full lists are current, including hidden or ca
   toggle(await lane("43"));
   expect(window.localStorage.getItem(collapseKey("52"))).toBeNull();
   update({ outgoing: { status: "current", items: [pr("42"), pr("43")] }, assigned: { status: "current", items: [] } });
-  expect((await lane("42")).open).toBe(true);
+  expect(isExpanded(await lane("42"))).toBe(true);
   await waitFor(() => expect(window.localStorage.getItem(collapseKey("81"))).toBeNull());
 });
 
@@ -222,14 +229,14 @@ it("uses defaults for malformed storage and remains interactive when storage thr
   window.localStorage.setItem(filtersKey, '["outgoing", "broken"]');
   window.localStorage.setItem(collapseKey("42"), "broken");
   const first = render(<App />);
-  expect((await lane("42")).open).toBe(true);
+  expect(isExpanded(await lane("42"))).toBe(true);
   expect(disclosure("Assigned").getAttribute("aria-expanded")).toBe("true");
   first.unmount();
   vi.spyOn(window, "localStorage", "get").mockImplementation(() => { throw new Error("Storage disabled"); });
   render(<App />);
   const details = await lane("42");
   toggle(details);
-  expect(details.open).toBe(false);
+  expect(isExpanded(details)).toBe(false);
   fireEvent.click(disclosure("Assigned"));
   expect(disclosure("Assigned").getAttribute("aria-expanded")).toBe("false");
 });

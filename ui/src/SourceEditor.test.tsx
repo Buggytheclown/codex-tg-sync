@@ -12,8 +12,8 @@ function source(type = 'pr_changes_source'): Task {
   polling.action.child_definition = { title: 'Fix {{pr_title}}', description: 'Keep description', config: { ...emptyConfig(), initial_prompt: 'Fix the feedback' } };
   return { id: 'source', title: 'PR fixes', description: '', column: 'polling', position: 1, thread_id: '', source_url: '', source_key: '', version: 3, config: emptyConfig(), requests: [], created_at: '', updated_at: '', polling };
 }
-function panel(name: string) {
-  const trigger = screen.getAllByRole('button', { name })[0];
+function panel(description: string) {
+  const trigger = screen.getAllByRole('button', { description })[0];
   if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
 }
 function choose(label: string, option: string) {
@@ -25,8 +25,9 @@ it('separates Arcanum PR, explicit events, template, status and prompt controls'
   const save = vi.fn(async (polling: Polling) => ({ ...t, polling, version: 4 }));
   render(<SourceEditor task={t} busy={false} onSave={save} />);
   expect(screen.queryByText('Workflow steps')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Source settings' }).textContent).toContain('Arcanum PR');
-  expect(screen.getAllByRole('button', { name: 'Source events' }).map(b => b.textContent)).toEqual(['Request changes', 'Merge checks failed']);
+  expect(screen.getByRole('button', { description: 'Source settings' }).textContent).toContain('Arcanum PR');
+  expect(screen.getByRole('button', { name: 'Request changes', description: 'Source events' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Merge checks failed', description: 'Source events' })).toBeTruthy();
   expect(screen.queryByLabelText('Initial prompt')).toBeNull();
   panel('Source settings');
   expect(screen.getByText(/PR status: 30 seconds/)).toBeTruthy();
@@ -70,7 +71,7 @@ it('keeps destinations and launch modes valid while retaining drafts', async () 
 it('preserves the exact legacy feedback setting until event edits', async () => {
   const t = source(); const save = vi.fn(async (polling: Polling) => ({ ...t, polling, version: 4 }));
   render(<SourceEditor task={t} busy={false} onSave={save} />);
-  expect(screen.getAllByRole('button', { name: 'Source events' }).map(b => b.textContent)).toEqual(['Request changes']);
+  expect(screen.getAllByRole('button', { description: 'Source events' }).map(b => b.textContent)).toEqual(['Request changes']);
   fireEvent.click(screen.getByRole('button', { name: 'Save source' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save.mock.calls[0][0].config).toEqual(t.polling!.config);
@@ -80,13 +81,13 @@ it('selects PR scope separately and preserves the template when switching to Cro
   t.polling!.action.initial_launch = { mode: 'trusted_authors', authors: ['alice'] };
   const save = vi.fn(async (polling: Polling) => ({ ...t, polling, version: 4 }));
   render(<SourceEditor task={t} busy={false} onSave={save} />);
-  expect(screen.getByRole('button', { name: 'Source events' }).textContent).toBe('Assigned as reviewer');
+  expect(screen.getByRole('button', { description: 'Source events' }).textContent).toBe('Assigned as reviewer');
   panel('Source settings');
   choose('PR selection', 'PRs I authored');
-  expect(screen.getByRole('button', { name: 'Source events' }).textContent).toBe('Request changes');
+  expect(screen.getByRole('button', { description: 'Source events' }).textContent).toBe('Request changes');
   choose('Event source', 'Cron schedule');
   fireEvent.change(screen.getByRole('textbox', { name: 'Cron schedule' }), { target: { value: '0 10 * * 2' } });
-  expect(screen.getByRole('button', { name: 'Source events' }).textContent).toContain('Scheduled time');
+  expect(screen.getByRole('button', { description: 'Source events' }).textContent).toContain('Scheduled time');
   fireEvent.click(screen.getByRole('button', { name: 'Save source' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save.mock.calls[0][0]).toMatchObject({ type: 'cron', config: { cron: '0 10 * * 2' }, action: { initial_launch: { mode: 'manual' }, child_definition: { title: 'Fix {{pr_title}}', config: { initial_prompt: 'Fix the feedback' } } } });
@@ -94,7 +95,7 @@ it('selects PR scope separately and preserves the template when switching to Cro
 it('closes the source menu and settings locally, restoring trigger focus', () => {
   render(<SourceEditor task={source()} busy={false} onSave={vi.fn()} />);
   const bubbled = vi.fn(); window.addEventListener('keydown', bubbled);
-  const trigger = screen.getByRole('button', { name: 'Source settings' }); panel('Source settings');
+  const trigger = screen.getByRole('button', { description: 'Source settings' }); panel('Source settings');
   const select = screen.getByRole('combobox', { name: 'Event source' });
   fireEvent.click(select); fireEvent.keyDown(select, { key: 'Escape' });
   expect(screen.queryByText(/PR status: 30 seconds/)).toBeTruthy();

@@ -37,5 +37,18 @@ export const Empty: Story = { args: { task: exampleTask(), busy: false }, render
 /** Edit the PR number or clear the input to unlink it. */
 export const Linked: Story = { args: Empty.args, render: () => <PRLinkExample linked /> };
 
-/** Try a malformed link for validation, or a valid link for a simulated first-save failure and retry. */
-export const SaveError: Story = { args: Empty.args, render: () => <PRLinkExample linked failOnce /> };
+/** The first save failed. Inspect the retained ID and save again to recover. */
+export const SaveError: Story = {
+  args: Empty.args,
+  render: () => <PRLinkExample linked failOnce />,
+  parameters: { docs: { description: { story: "Open the [PR link save error](?path=/story/details-pr-link--save-error) to inspect the retained draft and retry. In this inline example, edit the link and save to exercise the failure." } } },
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Edit PR" }).focus({ preventScroll: true });
+    await userEvent.keyboard("{Enter}");
+    const field = canvas.getByRole("textbox", { name: "PR ID or URL" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "9102");
+    await userEvent.click(canvas.getByRole("button", { name: "Save PR" }));
+    await canvas.findByRole("alert");
+  },
+};

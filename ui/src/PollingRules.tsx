@@ -64,13 +64,13 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
     </div>
     <div className="rule-card-body">
       <div className="rule-card-row"><span className="rule-row-label">When</span><div className="rule-blocks">
-        <Button type="button" view="outlined" size="s" className="rule-block" aria-label="Rule source" selected={panel === 'source'} aria-expanded={panel === 'source'} aria-controls={panel === 'source' ? editorID : undefined} onClick={e => toggle('source', e)}>{source}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
-        {rule.type === 'cron' ? <Button type="button" view="outlined" size="s" className="rule-block" aria-label="Schedule settings" title={`${rule.config.cron || ''} · ${rule.config.timezone || ''}`} onClick={e => toggle('source', e)}>{scheduleLabel(rule.config)}</Button>
+        <Button type="button" view="outlined" size="s" className="rule-block" title="Rule source" selected={panel === 'source'} aria-expanded={panel === 'source'} aria-controls={panel === 'source' ? editorID : undefined} onClick={e => toggle('source', e)}>{source}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
+        {rule.type === 'cron' ? <Button type="button" view="outlined" size="s" className="rule-block" title={`${rule.config.cron || ''} · ${rule.config.timezone || ''}`} onClick={e => toggle('source', e)}>{scheduleLabel(rule.config)}</Button>
           : <EventSummary groups={groups} expanded={panel === 'events'} controls={editorID} onClick={e => toggle('events', e)} />}
       </div></div>
       <div className="rule-card-row rule-then"><span className="rule-row-label">Then</span><div className="rule-blocks">
         <BoardSelect label="After-event status" value={column} options={[{ value: 'inbox', label: 'Inbox' }, { value: 'todo', label: 'TODO' }, { value: 'done', label: 'Done' }]} onChange={setColumn} className="rule-target" />
-        <Button type="button" view="outlined" size="s" className="rule-block" aria-label="Prompt action" selected={panel === 'run'} aria-expanded={panel === 'run'} aria-controls={panel === 'run' ? editorID : undefined} onClick={e => toggle('run', e)}>{launchOptions.find(option => option.value === launch)!.label}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
+        <Button type="button" view="outlined" size="s" className="rule-block" title="Prompt action" selected={panel === 'run'} aria-expanded={panel === 'run'} aria-controls={panel === 'run' ? editorID : undefined} onClick={e => toggle('run', e)}>{launchOptions.find(option => option.value === launch)!.label}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
       </div></div>
     </div>
     {panel && <div id={editorID} className="rule-editor" role="region" aria-label={title[panel]}>

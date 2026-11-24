@@ -7,7 +7,7 @@ export const eventLabels: Record<string, string> = { new_commit: 'Any new commit
 export function EventSummary({ groups, onClick, expanded, controls, label = 'Rule events' }: {
   groups: string[][]; onClick: (event: MouseEvent<HTMLButtonElement>) => void; expanded: boolean; controls?: string; label?: string;
 }) {
-  const block = (group: string[], key: number) => <Button key={key} type="button" view="outlined" size="s" className="rule-block rule-event-block" aria-label={label} selected={expanded} aria-expanded={expanded} aria-controls={expanded ? controls : undefined} onClick={onClick}>
+  const block = (group: string[], key: number) => <Button key={key} type="button" view="outlined" size="s" className="rule-block rule-event-block" title={label} selected={expanded} aria-expanded={expanded} aria-controls={expanded ? controls : undefined} onClick={onClick}>
     {group.length ? group.map((term, ti) => <Fragment key={ti}>{ti > 0 && <span className="event-operator"> AND </span>}<span>{term === 'merge_checks_failed' ? 'Merge checks failed' : eventLabels[term] || term}</span></Fragment>) : 'Choose event'}
   </Button>;
   return groups.length ? groups.map((group, gi) => <span className="rule-condition-group" key={gi}>{gi > 0 && <span className="event-operator">OR</span>}{block(group, gi)}</span>) : block([], 0);

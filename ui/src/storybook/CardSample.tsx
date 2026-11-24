@@ -6,7 +6,7 @@ import type { TaskCard as Card } from "../model";
 export function CardSample({ initial, saving = false, selected = false }: { initial: Card; saving?: boolean; selected?: boolean }) {
   const [task, setTask] = useState(initial);
   const [active, setActive] = useState(selected);
-  return <div style={{ width: 300, maxWidth: "100%" }}>
+  return <div style={{ width: "var(--story-card-width)", maxWidth: "100%" }}>
     <TaskCard task={task} selected={active} saving={saving} controlsDisabled={saving}
       sourceKind={taskSourceKind(task)}
       onSelect={() => setActive(!active)} onPriority={async priority => setTask(current => ({ ...current, priority }))}

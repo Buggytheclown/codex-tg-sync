@@ -194,24 +194,25 @@ export function personalBoardLayout(
   return { lanes, groups, counts, sectionsByPR, loose, laneByCard };
 }
 
-export function PRLaneHeader({ pr, roles, collapsedOnly = false, onToggleLane, onMoveDone, busy }: {
-  pr: PersonalPR; roles: ReadonlySet<PersonalListID>; collapsedOnly?: boolean; onToggleLane?: () => void; onMoveDone?: () => void; busy?: boolean;
+export function PRLaneHeader({ pr, roles, section, disclosure, onMoveDone, busy }: {
+  pr: PersonalPR; roles: ReadonlySet<PersonalListID>; section: PRSectionID;
+  disclosure?: { expanded: boolean; controls: string; toggle: () => void };
+  onMoveDone?: () => void; busy?: boolean;
 }) {
   const url = pr.url && arcanumReviewLink(pr.url)?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
-  const Header = collapsedOnly ? "div" : "summary";
-  return <Header className="pr-lane-heading" onClick={onToggleLane && (event => {
-    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest("a,button"))) return;
-    event.preventDefault();
-    onToggleLane();
-  })}>
-    <span className={collapsedOnly ? "" : "pr-lane-chevron"} aria-hidden="true" />
+  const extraRoles = personalLists.filter(role => role !== section && roles.has(role));
+  const title = pr.summary || `PR #${pr.id}`;
+  return <div className="pr-lane-heading">
     <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>
-    <span className="pr-lane-title">
-      <strong>{pr.summary}</strong>
-      {!!roles.size && <span className="pr-lane-roles">{personalLists.filter(role => roles.has(role)).map(role =>
+    <div className="pr-lane-title">
+      {disclosure ? <button type="button" className="pr-lane-toggle" onClick={disclosure.toggle}
+        aria-expanded={disclosure.expanded} aria-controls={disclosure.controls}>
+        <span className="pr-lane-chevron" aria-hidden="true" /><strong>{title}</strong>
+      </button> : <strong>{title}</strong>}
+      {extraRoles.length > 0 && <span className="pr-lane-roles">{extraRoles.map(role =>
         <Label key={role} size="2xs" theme={role === "outgoing" ? "info" : "utility"} className={`pr-lane-role ${role}`}>{boardSectionLabels[role]}</Label>
       )}</span>}
-    </span>
+    </div>
     {pr.issues?.length ? <span className="pr-lane-issues">{pr.issues.join(", ")}</span> : null}
     {pr.author && <span className="pr-lane-author">{pr.author}</span>}
     {pr.reviewers?.length ? <span className="pr-lane-reviewers">
@@ -221,6 +222,6 @@ export function PRLaneHeader({ pr, roles, collapsedOnly = false, onToggleLane, o
     {pr.updated_at && <time className="pr-lane-updated" dateTime={pr.updated_at}>{new Date(pr.updated_at).toLocaleString(undefined, {
       month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
     })}</time>}
-    {onMoveDone && <Button view="flat" className="pr-done-button" type="button" onClick={event => { event.preventDefault(); onMoveDone(); }} disabled={busy}>Move all to Done</Button>}
-  </Header>;
+    {onMoveDone && <Button view="flat" className="pr-done-button" type="button" onClick={onMoveDone} disabled={busy}>Move all to Done</Button>}
+  </div>;
 }

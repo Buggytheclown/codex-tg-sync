@@ -1,13 +1,24 @@
 .board-theme.g-root {
   --g-font-family-sans: var(--board-font-family);
+  --g-text-caption-2-font-size: var(--type-meta);
+  --g-text-body-1-font-size: var(--type-control);
+  --g-text-body-2-font-size: var(--type-body);
+  --g-text-body-3-font-size: var(--type-section);
+  --g-text-subheader-1-font-size: var(--type-control);
+  --g-text-subheader-2-font-size: var(--type-body);
+  --g-text-subheader-3-font-size: var(--type-section);
+  --g-text-header-1-font-size: var(--type-title);
   --g-color-base-background: var(--background);
   --g-color-base-float: var(--surface);
   --g-color-base-brand: var(--action);
   --g-color-base-brand-hover: var(--action-hover);
   --g-color-base-selection: var(--utility-soft);
-  --g-color-base-selection-hover: var(--selection);
-  --g-color-base-generic: #ffffff12;
+  --g-color-base-selection-hover: var(--action-line);
+  --g-color-base-generic: var(--layer-raised);
   --g-color-base-generic-hover: var(--soft);
+  --g-color-base-neutral-light: var(--soft);
+  --g-color-base-misc-light: var(--soft);
+  --g-color-text-misc-heavy: var(--muted);
   --g-color-base-info-light: var(--blue-soft);
   --g-color-base-positive-light: var(--positive-soft);
   --g-color-base-warning-light: var(--amber-soft);
@@ -24,21 +35,22 @@
   --g-color-text-link-hover: var(--blue-hover);
   --g-color-text-info-heavy: var(--blue-hover);
   --g-color-text-positive-heavy: var(--positive);
-  --g-color-text-warning-heavy: #fdd72a;
+  --g-color-text-warning-heavy: var(--amber);
   --g-color-text-danger: var(--danger);
   --g-color-text-danger-heavy: var(--danger);
   --g-color-line-brand: var(--action);
   --g-color-line-focus: var(--blue);
   --g-color-line-generic: var(--border);
+  --g-border-radius-s: var(--radius-small);
   --g-border-radius-m: var(--radius);
   --g-popup-border-radius: var(--radius);
 }
 
-.board-theme .g-button_view_action { --g-button-border-radius: 999px; }
-.board-theme .g-button_view_normal { --g-button-border-width: 1px; --g-button-border-color: var(--border); }
+.board-theme .g-button_view_action { --g-button-border-radius: var(--radius-pill); }
+.board-theme .g-button_view_normal { --g-button-border-width: var(--stroke); --g-button-border-color: var(--border); }
 .board-theme .g-button_view_flat-danger { --g-button-text-color: var(--danger); }
-.board-theme .source-item .g-button__text { display: flex; align-items: center; gap: 8px; width: 100%; white-space: normal; }
+.board-theme .source-item .g-button__text { display: flex; align-items: center; gap: var(--space-8); width: 100%; white-space: normal; }
 .board-theme .source-item { --g-button-padding: 0px; --g-button-height: auto; }
 .board-theme .g-select-control { --g-select-focus-outline-color: var(--blue); }
-.board-theme .board-select-popup { max-width: min(460px, calc(100vw - 32px)); }
-.board-theme.g-root { font-size: 14px; }
+.board-theme .board-select-popup { max-width: min(var(--inspector-width), calc(100vw - var(--space-32))); }
+.board-theme.g-root { font-size: var(--type-body); }

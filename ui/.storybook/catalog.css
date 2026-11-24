@@ -1,0 +1,11 @@
+/* Canvas fixtures: a typical board column and a wider side-by-side status inventory. */
+:root {
+  --story-card-width: 300px;
+  --story-status-width: 660px;
+}
+
+.story-card-widths { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-16); }
+.story-card-widths section { max-width: 100%; }
+.story-card-widths h3 { margin-bottom: var(--space-8); }
+/* A three-column PR lane at a 1280px desktop viewport produces a roughly 200px card. */
+.story-card-narrow { --story-card-width: 200px; }

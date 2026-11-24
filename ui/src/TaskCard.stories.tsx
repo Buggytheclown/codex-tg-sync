@@ -28,9 +28,22 @@ export const PullRequest: Story = { args: { task: exampleCard(examplePR()), sele
 /** A Schedule card uses the same controls and shows its scheduled poller. */
 export const Schedule: Story = { args: { task: exampleCard(exampleSchedule()) } };
 
-/** Verify that long task names wrap within the same card footprint. */
+const longTitleCard = exampleCard(examplePR());
+
+/** Compare the same title, priority and polling rules at narrow and typical desktop column widths. */
 export const LongTitle: Story = {
-  args: { task: exampleCard(exampleTask({ title: "Confirm that temporary payment failures with a long upstream description can be retried safely" })) },
+  args: { task: {
+    ...longTitleCard,
+    title: "Confirm that temporary payment failures with a long upstream description can be retried safely",
+    polling: { ...longTitleCard.polling!, rules: [
+      { type: "pr_wait", condition_groups: [["request_changes"]] },
+      { type: "pr_wait", condition_groups: [["pr_merged"]] },
+    ] },
+  } },
+  render: ({ task }) => <div className="story-card-widths">
+    <section className="story-card-narrow"><h3>Narrow column</h3><CardSample initial={task} /></section>
+    <section><h3>Typical column</h3><CardSample initial={task} /></section>
+  </div>,
 };
 
 /** The saving state reserves position feedback inside the existing card. */

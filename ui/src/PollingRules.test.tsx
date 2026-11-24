@@ -23,18 +23,18 @@ it('shows compact When/Then blocks and opens source and prompt settings separate
  const card=document.querySelector('.polling-rule')!;
  const then=within(card.querySelector('.rule-then') as HTMLElement);
  expect(then.getByRole('combobox',{name:'After-event status'}).textContent).toContain('TODO');
- expect(then.getByRole('button',{name:'Prompt action'}).textContent).toContain('ТГ аппрув + промпт');
- fireEvent.click(screen.getByRole('button',{name:'Rule source'}));
+ expect(then.getByRole('button',{description:'Prompt action'}).textContent).toContain('ТГ аппрув + промпт');
+ fireEvent.click(screen.getByRole('button',{description:'Rule source'}));
  expect((screen.getByLabelText('PR ID') as HTMLInputElement).value).toBe('42');
  expect(screen.getByText(/PR status: 30 seconds/)).toBeTruthy();
  expect(screen.queryByLabelText('Check every · seconds')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Done'}));
- fireEvent.click(screen.getByRole('button',{name:'Prompt action'}));
+ fireEvent.click(screen.getByRole('button',{description:'Prompt action'}));
  expect(screen.queryByLabelText('PR ID')).toBeNull();
  expect((screen.getByLabelText('Continuation prompt') as HTMLTextAreaElement).value).toBe('Keep my instruction');
 });
 it('keeps status and launch choices valid and preserves the prompt through mode changes',()=>{
- const changed=setup();fireEvent.click(screen.getByRole('button',{name:'Prompt action'}));
+ const changed=setup();fireEvent.click(screen.getByRole('button',{description:'Prompt action'}));
  choose('Prompt launch','Автозапуск + промпт');
  expect(changed.mock.calls.at(-1)![0].config.rules[0].action).toMatchObject({type:'resume_task',column:'todo',auto_start:true,prompt:'Keep my instruction'});
  choose('After-event status','Done');
@@ -47,17 +47,17 @@ it('keeps status and launch choices valid and preserves the prompt through mode 
  expect(screen.getByRole('combobox',{name:'After-event status'}).textContent).toContain('Inbox');
 });
 it('edits AND/OR groups without losing source or action settings',()=>{
- const changed=setup();fireEvent.click(screen.getAllByRole('button',{name:'Rule events'})[0]);
+ const changed=setup();fireEvent.click(screen.getAllByRole('button',{description:'Rule events'})[0]);
  fireEvent.click(screen.getAllByRole('button',{name:'+ AND'})[0]);
  choose('Event 1.2','All tracked issues resolved');
  fireEvent.click(screen.getByRole('button',{name:'Remove event 2.1'}));
  const p=changed.mock.calls.at(-1)![0];expect(p.config.rules[0]).toMatchObject({config:{pr_id:'42',condition_groups:[['request_changes','all_resolved']]},action:{column:'todo',prompt:'Keep my instruction'}});
  fireEvent.click(screen.getByRole('button',{name:'Done'}));
- expect(screen.getByRole('button',{name:'Rule events'}).textContent).toContain('AND');
+ expect(screen.getByRole('button',{description:'Rule events'}).textContent).toContain('AND');
 });
 it('closes only the active settings panel on Escape and restores trigger focus',()=>{
  setup();const bubbled=vi.fn();window.addEventListener('keydown',bubbled);
- const trigger=screen.getByRole('button',{name:'Rule source'});fireEvent.click(trigger);
+ const trigger=screen.getByRole('button',{description:'Rule source'});fireEvent.click(trigger);
  fireEvent.keyDown(screen.getByLabelText('PR ID'),{key:'Escape'});
  expect(screen.queryByLabelText('PR ID')).toBeNull();expect(document.activeElement).toBe(trigger);expect(bubbled).not.toHaveBeenCalled();
  fireEvent.click(trigger);fireEvent.keyDown(trigger,{key:'Escape'});expect(trigger.getAttribute('aria-expanded')).toBe('false');expect(bubbled).not.toHaveBeenCalled();
@@ -76,13 +76,13 @@ it('adds a schedule and removes only the selected rule from its settings',()=>{
 it('keeps copied source PR placeholders editable in the source block',()=>{
  const p=configured();p.config.rules![0].config.pr_id='{{pr_id}}';
  render(<PollingRules value={p} onChange={vi.fn()} child />);
- expect(screen.getByRole('button',{name:'Rule source'}).textContent).toContain('Source PR');
- fireEvent.click(screen.getByRole('button',{name:'Rule source'}));
+ expect(screen.getByRole('button',{description:'Rule source'}).textContent).toContain('Source PR');
+ fireEvent.click(screen.getByRole('button',{description:'Rule source'}));
  const id=screen.getByLabelText('PR ID') as HTMLInputElement;expect(id.value).toBe('{{pr_id}}');expect(id.readOnly).toBe(false);
 });
 it('preserves an old interval while showing the shared schedule and editing another PR field',()=>{
  const value=configured();value.config.rules![0].config.interval_seconds=1200;
- const changed=setup(value);fireEvent.click(screen.getByRole('button',{name:'Rule source'}));
+ const changed=setup(value);fireEvent.click(screen.getByRole('button',{description:'Rule source'}));
  expect(screen.queryByLabelText('Check every · seconds')).toBeNull();
  expect(screen.getByText(/PR status: 30 seconds/)).toBeTruthy();
  fireEvent.change(screen.getByLabelText('PR ID'),{target:{value:'43'}});

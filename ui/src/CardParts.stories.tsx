@@ -12,7 +12,7 @@ const meta = {
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
-const frame = { width: 280, maxWidth: "100%" };
+const frame = { width: "var(--story-card-width)", maxWidth: "100%" };
 
 /** Keep card identity and type alongside its primary title, with a separate priority control. */
 export const Heading: Story = {
@@ -69,11 +69,23 @@ function Footer({ linked, failOnce = false }: { linked: boolean; failOnce?: bool
 
 /** Compare linked references and attachment actions. Use Tab to reach Edit ticket or Edit Codex chat. */
 export const FooterOverview: Story = {
-  render: () => <div style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
+  render: () => <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-16)" }}>
     <section style={frame}><h3>Linked</h3><Footer linked /></section>
     <section style={frame}><h3>Unlinked</h3><Footer linked={false} /></section>
   </div>,
 };
 
-/** Open either editor, change its value and save. Its first save fails while retaining the input. */
-export const FooterEditErrors: Story = { render: () => <Footer linked failOnce /> };
+/** The ticket draft is preserved after a failed save. Retry it or use the chat editor to exercise the same recovery. */
+export const FooterEditErrors: Story = {
+  render: () => <Footer linked failOnce />,
+  parameters: { docs: { description: { story: "Open the [ticket save error](?path=/story/cards-card-parts--footer-edit-errors) to inspect the retained draft and retry. In this inline example, edit the link and save to exercise the failure." } } },
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Edit ticket" }).focus({ preventScroll: true });
+    await userEvent.keyboard("{Enter}");
+    const field = canvas.getByRole("textbox", { name: "Ticket URL" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "DEMO-78");
+    await userEvent.click(canvas.getByRole("button", { name: "Save ticket" }));
+    await canvas.findByRole("alert");
+  },
+};

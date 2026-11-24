@@ -15,7 +15,7 @@ type Story = StoryObj<typeof meta>;
 
 /** Use the action view for the main form action, normal for its companion and flat for inline actions. */
 export const FormActions: Story = {
-  render: () => <div style={{ display: "grid", gap: 12, justifyItems: "start" }}>
+  render: () => <div style={{ display: "grid", gap: "var(--space-12)", justifyItems: "start" }}>
     <div className="form-actions" style={{ margin: 0 }}>
       <Button view="action">Save settings</Button>
       <Button>Cancel</Button>

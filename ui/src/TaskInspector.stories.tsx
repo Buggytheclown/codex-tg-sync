@@ -93,8 +93,17 @@ type Story = StoryObj<typeof meta>;
 /** The real inspector on its own. Switch between tabs and edit the title to see autosave. See ui/src/App.tsx. */
 export const Overview: Story = { render: (_args, { abortSignal }) => <InspectorExample signal={abortSignal} /> };
 
-/** Edit the title and move focus away. Retry the first failed write to save the retained draft. */
-export const RetrySave: Story = { render: (_args, { abortSignal }) => <InspectorExample failOnce signal={abortSignal} /> };
+/** Retry the failed autosave to keep the edited title. */
+export const RetrySave: Story = {
+  render: (_args, { abortSignal }) => <InspectorExample failOnce signal={abortSignal} />,
+  play: async ({ canvas, userEvent }) => {
+    const title = canvas.getByRole("textbox", { name: "Title" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "Verify the updated settlement");
+    await userEvent.tab();
+    await canvas.findByRole("button", { name: "Retry overview save" }, { timeout: 5000 });
+  },
+};
 
 /** Review and edit a configured Polling workflow. */
 export const Polling: Story = { render: (_args, { abortSignal }) => <InspectorExample initialTab="polling" signal={abortSignal} /> };

@@ -1,4 +1,4 @@
 import { addons } from "storybook/manager-api";
-import { catalogTheme } from "./theme";
+import { createCatalogTheme } from "./theme";
 
-addons.setConfig({ theme: catalogTheme });
+addons.setConfig({ theme: createCatalogTheme() });

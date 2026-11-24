@@ -1,13 +1,19 @@
 import { create } from "storybook/theming";
 
-export const catalogTheme = create({
-  base: "dark",
-  fontBase: 'var(--board-font-family, "YS Text", "Helvetica Neue", Arial, sans-serif)',
-  brandTitle: "Codex TG",
-  appBg: "#2d2c33",
-  appContentBg: "#2d2c33",
-  appPreviewBg: "#2d2c33",
-  barBg: "#323138",
-  inputBg: "#38373e",
-  colorSecondary: "#6ea0f2",
-});
+export function createCatalogTheme() {
+  // Storybook derives more colors in JS and requires resolved color values.
+  const tokens = getComputedStyle(document.documentElement);
+  const value = (name: string) => tokens.getPropertyValue(name).trim();
+  const background = value("--background");
+  return create({
+    base: "dark",
+    fontBase: value("--board-font-family"),
+    brandTitle: "Codex TG",
+    appBg: background,
+    appContentBg: background,
+    appPreviewBg: background,
+    barBg: value("--footer"),
+    inputBg: value("--surface"),
+    colorSecondary: value("--blue-hover"),
+  });
+}

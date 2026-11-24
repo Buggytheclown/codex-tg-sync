@@ -1,8 +1,9 @@
 import type { MouseEvent } from "react";
 import type { Preview } from "@storybook/react-vite";
-import { catalogTheme } from "./theme";
+import { createCatalogTheme } from "./theme";
 import { BoardTheme } from "../src/theme";
 import "../src/style.css";
+import "./catalog.css";
 
 function previewLink(event: MouseEvent) {
   if (!(event.target instanceof Element)) return;
@@ -19,7 +20,7 @@ const preview: Preview = {
     </div>
   </BoardTheme>],
   parameters: {
-    docs: { theme: catalogTheme },
+    docs: { theme: createCatalogTheme() },
     options: { storySort: { order: ["Board", "Elements", "Cards", "Polling", "Details"] } },
   },
 };

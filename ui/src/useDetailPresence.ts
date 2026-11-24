@@ -1,3 +1,4 @@
+import { motionTiming } from "./motionTiming";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
@@ -24,7 +25,7 @@ export function useDetailPresence(ref: RefObject<HTMLElement | null>, visible: b
       : visual.current || { opacity: visible ? "0" : "1", transform: visible ? "translateY(-12px)" : "none" };
     const to = { opacity: visible ? "1" : "0", transform: visible ? "none" : "translateY(-10px)" };
     const animation = node.animate([from, to], {
-      duration: visible ? 220 : 140, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both",
+      ...motionTiming(node, visible ? "expand" : "fast", "standard"), fill: "both",
     });
     animation.onfinish = () => {
       if (generation.current !== current) return;

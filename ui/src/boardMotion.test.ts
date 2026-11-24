@@ -15,7 +15,10 @@ it("ignores hover lift during hit testing and refresh, but animates a real reord
   };
   vi.spyOn(card, "getBoundingClientRect").mockImplementation(rect);
   const style = getComputedStyle(card);
-  vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({ ...style, transform: `matrix(1, 0, 0, 1, 0, ${lift})` }) as CSSStyleDeclaration);
+  vi.spyOn(window, "getComputedStyle").mockImplementation(() => {
+    style.transform = `matrix(1, 0, 0, 1, 0, ${lift})`;
+    return style;
+  });
   vi.stubGlobal("DOMMatrix", class { m41 = 0; m42: number; constructor(value: string) { this.m42 = Number(value.slice(7, -1).split(',')[5]); } });
   const cancel = vi.fn();
   const animate = vi.fn(() => ({ cancel, onfinish: null }));

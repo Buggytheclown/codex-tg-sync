@@ -7,7 +7,7 @@ const meta = {
   title: "Polling/Card pollers",
   component: CardPollers,
   tags: ["autodocs"],
-  decorators: [Story => <div className="card-with-link" style={{ maxWidth: 280 }}>
+  decorators: [Story => <div className="card-with-link" style={{ maxWidth: "var(--story-card-width)" }}>
     <div className="task-card"><Story /></div>
   </div>],
   parameters: { docs: { description: { component: "Show the compact poller summary inside an actual card container. Use the Polling tab for configuration. See `ui/src/CardPollers.tsx`." } } },

@@ -18,11 +18,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const feedbackGroup = { display: "grid", gap: 8 };
+const feedbackGroup = { display: "grid", gap: "var(--space-8)" };
 
 /** Compare local form feedback with an error affecting the entire board. The buttons show placement. */
 export const Overview: Story = {
-  render: () => <div style={{ display: "grid", gap: 16 }}>
+  render: () => <div style={{ display: "grid", gap: "var(--space-16)" }}>
     <section style={feedbackGroup}>
       <h3>Form validation</h3>
       <Feedback role="alert">Enter a positive PR ID or an Arcanum review URL.</Feedback>

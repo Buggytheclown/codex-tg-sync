@@ -17,16 +17,16 @@ type Story = StoryObj<typeof meta>;
 
 /** Choose a surface by role. The task footer has its own quieter surface. */
 export const Surfaces: Story = {
-  render: () => <div style={{ display: "grid", gap: 12, maxWidth: 440 }}>
+  render: () => <div style={{ display: "grid", gap: "var(--space-12)", maxWidth: "var(--inspector-width)" }}>
     {[
       ["--background", "Page"],
       ["--surface", "Task surface"],
       ["--footer", "Compact footer"],
     ].map(([variable, label]) => <div key={variable} style={{
-      background: `var(${variable})`, border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 12,
+      background: `var(${variable})`, border: "var(--stroke) solid var(--border)", borderRadius: "var(--radius)", padding: "var(--space-12)",
     }}>
       <h3>{label} <code>{variable}</code></h3>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, paddingTop: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-12)", paddingTop: "var(--space-8)" }}>
         <span style={{ color: "var(--text)" }}>Main text</span>
         <span style={{ color: "var(--secondary)" }}>Secondary text</span>
         <span style={{ color: "var(--muted)" }}>Muted text</span>
@@ -37,7 +37,7 @@ export const Surfaces: Story = {
 
 /** Compare action and link accents. Press Tab to inspect the shared focus outline on the button, link and field. */
 export const SemanticColors: Story = {
-  render: () => <div style={{ maxWidth: 440 }}>
+  render: () => <div style={{ maxWidth: "var(--inspector-width)" }}>
     <div className="form-actions">
       <Button type="button" view="action">Main action</Button>
       <Button type="button">Cancel</Button>
@@ -45,17 +45,17 @@ export const SemanticColors: Story = {
       <Link href="#example-reference">Reference link</Link>
     </div>
     <Field label="Task title"><BoardInput defaultValue="Review payment retries" /></Field>
-    <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
+    <div style={{ display: "grid", gap: "var(--space-8)", marginTop: "var(--space-16)" }}>
       {["--border", "--border-soft", "--border-hover"].map(variable => <div key={variable} style={{
-        border: `1px solid var(${variable})`, borderRadius: "var(--radius)", padding: 8,
+        border: `var(--stroke) solid var(${variable})`, borderRadius: "var(--radius)", padding: "var(--space-8)",
       }}><code>{variable}</code></div>)}
     </div>
   </div>,
 };
 
-/** Keep metadata at the compact scale while giving the inspector title its own hierarchy. */
+/** Use meta for compact status details, caption for labels and hints, control for actions, body for card titles, section for group headings and title for the inspector. */
 export const Typography: Story = {
-  render: () => <div style={{ maxWidth: 420 }}>
+  render: () => <div style={{ maxWidth: "var(--inspector-width)" }}>
     <header className="app-header"><div className="brand"><strong>Codex</strong></div></header>
     <CardSample initial={exampleCard(exampleTask({ thread_id: "storybook-example-thread" }))} />
     <div className="detail-heading"><h2 className="detail-title">Inspect a payment retry</h2></div>
@@ -91,5 +91,5 @@ function SpacingExample() {
   </div>;
 }
 
-/** Field and action spacing measured in the inspector layout. */
+/** Use the 2–6px steps for details, 8–12px inside groups and 16–32px between groups. This example measures the actual form in the inspector. */
 export const Spacing: Story = { decorators: [withInspectorBody], render: () => <SpacingExample /> };

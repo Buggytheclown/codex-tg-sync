@@ -578,7 +578,7 @@ it("retains unsaved Polling settings and its tab when reopening the dismissed ca
   fireEvent.change(prID, { target: { value: "456" } });
   fireEvent.keyDown(prID, { key: "Escape" });
   expect(screen.queryByLabelText("PR ID")).toBeNull();
-  fireEvent.keyDown(screen.getAllByRole("button", { name: "Rule source" })[0], { key: "Escape" });
+  fireEvent.keyDown(screen.getAllByRole("button", { description: "Rule source" })[0], { key: "Escape" });
   await screen.findByRole("img", { name: "No task selected" });
   fireEvent.click(screen.getByRole("button", { name: /TASK Review the next revision/ }));
   await screen.findByRole("tab", { name: "Polling", selected: true });
@@ -611,7 +611,7 @@ it("retains a source's unsaved child definition across outside dismissal", async
   })];
   window.history.replaceState(null, "", "/?task=source");
   render(<App />);
-  await screen.findByRole("button", { name: "Task template" });
+  await screen.findByRole("button", { description: "Task template" });
   sourcePanel("Task template");
   const childTitle = screen.getByLabelText("Task title");
   fireEvent.change(childTitle, { target: { value: "Unsaved child title" } });
@@ -1154,7 +1154,7 @@ describe("board operator flows", () => {
     expect(source.querySelector('.source-dot')).not.toBeNull();
     expect(source.getAttribute('title')).toContain('Paused · Done');
     fireEvent.click(source);
-    await screen.findByRole('button', { name: 'Source settings' });
+    await screen.findByRole('button', { description: 'Source settings' });
     fireEvent.click(screen.getByRole("button", { name: "Expand sources" }));
     expect(screen.getByText("Paused · Done")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Collapse sources" }));
@@ -1164,7 +1164,7 @@ describe("board operator flows", () => {
     rows = [sourceTask()];
     window.history.replaceState(null, "", "/?task=source");
     render(<App />);
-    await screen.findByRole("button", { name: "Task template" });
+    await screen.findByRole("button", { description: "Task template" });
     expect(
       screen.getByRole("heading", { name: "Source" }),
     ).toBeTruthy();
@@ -1964,7 +1964,7 @@ it("adds a merged Done rule and preserves its conflicting draft", async () => {
   fireEvent.change(ruleSource(1), { target: { value: '123' } });
   const cards = document.querySelectorAll('.polling-rule');
   const card = within(cards[1] as HTMLElement);
-  fireEvent.click(card.getAllByRole('button', { name: 'Rule events' })[0]);
+  fireEvent.click(card.getAllByRole('button', { description: 'Rule events' })[0]);
   chooseOption(card.getByLabelText('Event 1.1'), 'pr_merged');
   fireEvent.click(card.getByRole('button', { name: 'Remove event 2.1' }));
   fireEvent.click(card.getByRole('combobox', { name: 'After-event status' }));
@@ -2056,7 +2056,7 @@ it("keeps feedback discovery and child event expressions independent", async () 
   chooseOption(screen.getByLabelText('Event 2.1'), 'merge_checks_failed');
   fireEvent.click(screen.getByLabelText('Copy waiting rules'));
   const card = within(document.querySelector('.source-child-rules .polling-rule') as HTMLElement);
-  fireEvent.click(card.getAllByRole('button', { name: 'Rule events' })[0]);
+  fireEvent.click(card.getAllByRole('button', { description: 'Rule events' })[0]);
   fireEvent.click(card.getByRole('button', { name: '+ OR event' }));
   chooseOption(card.getByLabelText('Event 3.1'), 'merge_checks_failed');
   fireEvent.change(rulePrompt(), { target: { value: 'Inspect PR feedback and merge checks' } });
@@ -2068,26 +2068,26 @@ it("keeps feedback discovery and child event expressions independent", async () 
 });
 
 function ruleSource(index=0) {
- const trigger=screen.getAllByRole('button',{name:'Rule source'})[index];
+ const trigger=screen.getAllByRole('button',{description:'Rule source'})[index];
  if(trigger.getAttribute('aria-expanded')!=='true')fireEvent.click(trigger);
  return within(trigger.closest('.polling-rule') as HTMLElement).getByLabelText('PR ID');
 }
 function rulePrompt(index=0) {
- const trigger=screen.getAllByRole('button',{name:'Prompt action'})[index];
+ const trigger=screen.getAllByRole('button',{description:'Prompt action'})[index];
  if(trigger.getAttribute('aria-expanded')!=='true')fireEvent.click(trigger);
  return within(trigger.closest('.polling-rule') as HTMLElement).getByLabelText('Continuation prompt');
 }
 
-function sourcePanel(name: string) {
- const trigger=screen.getAllByRole('button',{name})[0];
+function sourcePanel(description: string) {
+ const trigger=screen.getAllByRole('button',{description})[0];
  if(trigger.getAttribute('aria-expanded')!=='true')fireEvent.click(trigger);
 }
 function initialPrompt() {
- if(screen.queryByRole('button',{name:'Initial prompt action'})) sourcePanel('Initial prompt action');
+ if(screen.queryByRole('button',{description:'Initial prompt action'})) sourcePanel('Initial prompt action');
  return screen.getByLabelText('Initial prompt');
 }
 async function findInitialPrompt() {
- await waitFor(()=>expect(screen.queryByLabelText('Initial prompt') || screen.queryByRole('button',{name:'Initial prompt action'})).toBeTruthy());
+ await waitFor(()=>expect(screen.queryByLabelText('Initial prompt') || screen.queryByRole('button',{description:'Initial prompt action'})).toBeTruthy());
  return initialPrompt();
 }
 function chooseSource(option: string) {

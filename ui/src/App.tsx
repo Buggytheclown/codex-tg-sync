@@ -1029,12 +1029,14 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const canMove = pr.lifecycle === "merged" && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
     const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
     const folded = collapsedPRs.has(pr.id);
-    const content = cards.length > 0 ? <details className="pr-lane" open={!folded}>
-      <PRLaneHeader pr={pr} roles={roles} onToggleLane={() => toggleLane(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
-      <div className="pr-lane-body" inert={folded} aria-hidden={folded || undefined}>
-        {renderColumns(cards, pr.id, false, section, [...roles].join(","))}
-      </div>
-    </details> : <div className="pr-lane"><PRLaneHeader pr={pr} roles={roles} collapsedOnly onMoveDone={onMoveDone} busy={busy || !!drag} /></div>;
+    const bodyID = `pr-lane-${section}-${pr.id}-body`;
+    const disclosure = cards.length ? { expanded: !folded, controls: bodyID, toggle: () => toggleLane(pr.id) } : undefined;
+    const content = <div className="pr-lane" data-expanded={disclosure?.expanded}>
+      <PRLaneHeader pr={pr} roles={roles} section={section} disclosure={disclosure} onMoveDone={onMoveDone} busy={busy || !!drag} />
+      {disclosure && <div className="pr-lane-disclosure" id={bodyID} inert={folded} aria-hidden={folded || undefined}>
+        <div className="pr-lane-body">{renderColumns(cards, pr.id, false, section, [...roles].join(","))}</div>
+      </div>}
+    </div>;
     return { id: pr.id, content };
   });
   const renderSection = (id: BoardSectionID) => <BoardSection id={id}

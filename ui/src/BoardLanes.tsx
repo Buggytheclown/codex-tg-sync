@@ -1,3 +1,4 @@
+import { motionTiming } from "./motionTiming";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 type Lane = { id: string; content: ReactNode };
@@ -57,7 +58,7 @@ function LaneSlot({ row, onExit }: { row: LaneRow; onExit: (id: string) => void 
     // disclosure or data updates. A fixed pixel target can jump on completion.
     slot.classList.add("pr-lane-slot-moving");
     const current = slot.animate([{ gridTemplateRows: `${from}fr` }, { gridTemplateRows: `${to}fr` }], {
-      duration: 220, easing: "cubic-bezier(.2,.75,.25,1)", fill: "both",
+      ...motionTiming(slot, "expand", "expand"), fill: "both",
     });
     running.current = { animation: current, from, to };
     current.onfinish = () => {
