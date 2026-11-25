@@ -49,7 +49,7 @@ import { CardPollers, CompactPoller } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRDoneDialog } from "./PRDoneDialog";
 import {
-  acceptPersonalBoard, cardMatchesQuery, loadingPersonalBoard, personalBoardLayout,
+  acceptPersonalBoard, cardMatchesQuery, isClosedPR, loadingPersonalBoard, personalBoardLayout,
   personalListNotice, PausedWatchMarker, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
 } from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
@@ -1043,7 +1043,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     );
   };
   const renderPRLanes = (section: "outgoing" | "assigned" | "linked") => layout.groups[section].map(({ pr, roles, cards, pausedWatches }) => {
-    const canMove = pr.lifecycle === "merged" && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
+    const canMove = isClosedPR(pr.lifecycle) && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
     const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
     const folded = collapsedPRs.has(pr.id);
     const bodyID = `pr-lane-${section}-${pr.id}-body`;
@@ -1424,7 +1424,10 @@ function CodexConnection({ task, linking, disabled, onToggle }: { task: Pick<Tas
   const running = !!task.thread_id && executionLabel(task) === "Running";
   const icon = <>
     <ServiceIcon service="codex" className="codex-logo" />
-    {running && <span className="codex-running-ring" role="status" aria-label="Codex running" />}
+    {running && <svg className="codex-running-ring" viewBox="0 0 32 32" role="status" aria-label="Codex running" focusable="false">
+      <circle cx="16" cy="16" r="15" />
+      <circle className="codex-running-arc" cx="16" cy="16" r="15" pathLength="100" strokeDasharray="25 75" strokeLinecap="round" />
+    </svg>}
     {!task.thread_id && <span className="codex-add" aria-hidden="true">＋</span>}
   </>;
   return <span className="codex-connection">{task.thread_id

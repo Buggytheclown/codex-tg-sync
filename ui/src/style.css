@@ -250,13 +250,13 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .codex-unlinked .codex-logo { filter: grayscale(1); opacity: var(--opacity-subdued); }
 .codex-add { position: absolute; right: -2px; bottom: -1px; width: var(--icon-small); height: var(--icon-small); display: grid; place-items: center; font-size: var(--type-meta); line-height: 1; border-radius: 50%; color: var(--secondary); background: var(--footer); box-shadow: 0 0 0 var(--stroke) var(--border-soft); }
 .codex-running-ring {
-  position: absolute; left: 0; top: 50%; translate: 0 -50%; pointer-events: none;
-  width: 100%; aspect-ratio: 1; box-sizing: border-box; border-radius: 50%;
-  border: 1.5px solid var(--blue-soft); border-top-color: var(--blue-hover); border-right-color: var(--blue);
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  fill: none; stroke: var(--blue-soft); stroke-width: 1.5;
 }
+.codex-running-arc { stroke: var(--blue-hover); transform-origin: center; }
 @keyframes codex-running-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: no-preference) {
-  .codex-running-ring { animation: codex-running-turn 1.8s linear infinite; }
+  .codex-running-arc { animation: codex-running-turn 2.4s linear infinite; }
 }
 @media (hover: none) {
   .ticket-actions .ticket-edit { position: static; transform: none; width: var(--control-compact); height: var(--control-compact); opacity: 1; pointer-events: auto; }

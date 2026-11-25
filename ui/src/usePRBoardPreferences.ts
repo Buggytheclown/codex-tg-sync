@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { boardSections, type BoardSectionID, type PersonalBoard } from "./PersonalPRBoard";
+import { boardSections, isClosedPR, type BoardSectionID, type PersonalBoard } from "./PersonalPRBoard";
 
 const filtersKey = "codex-tg.pr-filters";
 const sectionsKey = "codex-tg.pr-sections.v1";
@@ -102,8 +102,12 @@ export function usePRBoardPreferences(board: PersonalBoard, getStorage: () => Bo
     const { outgoing, assigned } = board;
     if (!Array.isArray(outgoing.items) || !Array.isArray(assigned.items)) return;
     const linked = board.linked || [];
-    const retained = new Set([...outgoing.items, ...assigned.items, ...linked].map(pr => pr.id));
-    for (const pr of linked) if (pr.lifecycle === "merged") terminal.current.add(pr.id);
+    const rows = [...outgoing.items, ...assigned.items, ...linked];
+    const retained = new Set(rows.map(pr => pr.id));
+    for (const pr of rows) {
+      if (isClosedPR(pr.lifecycle)) terminal.current.add(pr.id);
+      else if (pr.lifecycle === "open") terminal.current.delete(pr.id);
+    }
     for (const id of board.hidden_merged_ids || []) terminal.current.add(id);
     const complete = outgoing.status === "current" && assigned.status === "current";
     const keep = (id: string) => retained.has(id) || !complete && !terminal.current.has(id);

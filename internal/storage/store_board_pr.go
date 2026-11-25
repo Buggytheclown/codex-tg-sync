@@ -88,12 +88,12 @@ func validateBoardPRID(pr string) error {
 }
 
 func previewPRDoneTx(ctx context.Context, tx *sql.Tx, pr string) ([]model.PRDoneCard, error) {
-	var merged bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM arcanum_pr_metadata WHERE pr_id=? AND lifecycle='merged')`, pr).Scan(&merged); err != nil {
+	status, err := readPRStatus(ctx, tx, pr)
+	if err != nil {
 		return nil, err
 	}
-	if !merged {
-		return nil, fmt.Errorf("%w: merge is not confirmed", ErrTaskConflict)
+	if status.Lifecycle != "merged" && status.Lifecycle != "discarded" {
+		return nil, fmt.Errorf("%w: PR must be merged or discarded", ErrTaskConflict)
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.version,t.title,t.column FROM tasks t WHERE `+activeBoardCardsSQL+` AND (`+effectivePRSQL+`)=? ORDER BY t.position,t.id`, pr)
 	if err != nil {
@@ -178,9 +178,10 @@ func (s *Store) BoardPRs(ctx context.Context, openIDs []string, outgoingKey, ass
  SELECT DISTINCT (`+effectivePRSQL+`) FROM tasks t WHERE `+activeBoardCardsSQL+` AND (`+effectivePRSQL+`)<>''
  ), wanted(id) AS (SELECT id FROM active UNION SELECT value FROM json_each(?) WHERE value IS NOT NULL)
  SELECT w.id, a.id IS NOT NULL,
- CASE WHEN m.lifecycle='merged' THEN 'merged' ELSE coalesce(b.lifecycle,'') END,
+ coalesce(b.lifecycle,''),
  coalesce(b.summary,''),coalesce(b.url,''),coalesce(b.author,''),coalesce(b.updated_at,''),coalesce(b.observed_at,''),coalesce(b.failed_at,'')>coalesce(b.observed_at,''),
  coalesce(b.lifecycle='merged' AND b.header_complete,0),
+ coalesce(m.lifecycle,''),coalesce(m.common_status,''),coalesce(m.last_success_at,''),
  EXISTS(SELECT 1 FROM arcanum_board_membership WHERE list_key=? AND pr_id=w.id),
  EXISTS(SELECT 1 FROM arcanum_board_membership WHERE list_key=? AND pr_id=w.id)
  FROM wanted w LEFT JOIN active a ON a.id=w.id LEFT JOIN arcanum_pr_metadata m ON m.pr_id=w.id
@@ -192,9 +193,15 @@ func (s *Store) BoardPRs(ctx context.Context, openIDs []string, outgoingKey, ass
 	result := make(map[string]model.BoardPRInfo)
 	for rows.Next() {
 		var pr model.BoardPRInfo
-		var updated, observed string
-		if err := rows.Scan(&pr.ID, &pr.Active, &pr.Lifecycle, &pr.Summary, &pr.URL, &pr.Author, &updated, &observed, &pr.LookupFailed, &pr.HasMergedHeader, &pr.Outgoing, &pr.Assigned); err != nil {
+		var updated, observed, lifecycle, common, success string
+		if err := rows.Scan(&pr.ID, &pr.Active, &pr.Lifecycle, &pr.Summary, &pr.URL, &pr.Author, &updated, &observed, &pr.LookupFailed, &pr.HasMergedHeader, &lifecycle, &common, &success, &pr.Outgoing, &pr.Assigned); err != nil {
 			return nil, err
+		}
+		status := projectPRStatus(pr.ID, lifecycle, common, "", success, "", pr.Lifecycle, observed, time.Now())
+		pr.Lifecycle = status.Lifecycle
+		pr.CommonStatus = status.CommonStatus
+		if status.Lifecycle == "merged" || status.Lifecycle == "discarded" {
+			pr.CommonStatus = status.Lifecycle
 		}
 		pr.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
 		pr.ObservedAt, _ = time.Parse(time.RFC3339Nano, observed)

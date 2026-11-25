@@ -1,0 +1,22 @@
+{
+  "uploading":            { "label": "Uploading",            "tone": "info" },
+  "errors":               { "label": "Errors",               "tone": "danger" },
+  "configuration_failed": { "label": "Configuration failed", "tone": "danger" },
+  "conflicts":            { "label": "Conflicts",            "tone": "danger" },
+  "no_changes":           { "label": "No changes",           "tone": "neutral" },
+  "draft":                { "label": "Draft",                "tone": "draft" },
+  "waiting_for_checks":   { "label": "Waiting for checks",   "tone": "info" },
+  "publish_failed":       { "label": "Publish failed",       "tone": "danger" },
+  "waiting_for_review":   { "label": "Waiting for review",   "tone": "info" },
+  "review_in_progress":   { "label": "Review in progress",   "tone": "info" },
+  "waiting_for_changes":  { "label": "Waiting for changes",  "tone": "warning" },
+  "shipped":              { "label": "Shipped",              "tone": "success" },
+  "review_completed":     { "label": "Review completed",     "tone": "success" },
+  "ready_to_merge":       { "label": "Ready to merge",       "tone": "success" },
+  "merging":              { "label": "Merging",              "tone": "info" },
+  "merge_failed":         { "label": "Merge failed",         "tone": "danger" },
+  "merged":               { "label": "Merged",               "tone": "success" },
+  "discarded":            { "label": "Discarded",            "tone": "neutral" },
+  "unknown":              { "label": "Status unknown",       "tone": "neutral" },
+  "open":                 { "label": "Open",                 "tone": "neutral" }
+}

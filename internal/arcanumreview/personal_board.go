@@ -77,6 +77,12 @@ func (r *SharedReader) loadPersonalSearch(ctx context.Context, query string) (sa
 	data, err := r.store.GetState(ctx, personalSearchKey(query))
 	if err == nil && data != "" {
 		err = json.Unmarshal([]byte(data), &saved)
+		for i := range saved.Items {
+			row := &saved.Items[i]
+			if raw, legacy := strings.CutPrefix(row.Label, "Unknown · "); legacy {
+				row.Label = model.PRStatusLabel(row.Lifecycle, raw)
+			}
+		}
 	}
 	return saved, err
 }
@@ -93,7 +99,7 @@ func (r *SharedReader) savePersonalSearch(ctx context.Context, query string, res
 		}
 		row := PersonalPR{ID: strconv.FormatInt(item.ID, 10), URL: item.URL, Summary: item.Summary,
 			Author: item.Author.Name, Issues: item.Issues, UpdatedAt: &item.UpdatedAt, Lifecycle: item.Snapshot.Status,
-			CommonStatus: item.CommonStatus}
+			CommonStatus: item.Snapshot.CommonStatus}
 		if item.Status == "draft" && row.CommonStatus == "" {
 			row.CommonStatus = "draft"
 		}
@@ -250,7 +256,7 @@ func (r *SharedReader) addLinkedRows(ctx context.Context, store linkedBoardStore
 	filter := func(rows []PersonalPR) []PersonalPR {
 		return slices.DeleteFunc(rows, func(row PersonalPR) bool {
 			fact := facts[row.ID]
-			return fact.Lifecycle == "merged" || fact.Active && fact.Lifecycle == "discarded"
+			return fact.Lifecycle == "merged" || fact.Lifecycle == "discarded"
 		})
 	}
 	snapshot.Outgoing.Items = filter(snapshot.Outgoing.Items)
@@ -282,14 +288,9 @@ func (r *SharedReader) addLinkedRows(ctx context.Context, store linkedBoardStore
 		if linked.Author == "" {
 			linked.Author = saved.Author
 		}
-		switch linked.Lifecycle {
-		case "merged":
-			linked.Label = "Merged"
-		case "discarded":
-			linked.Label = "Discarded"
-		case "open":
-			linked.Label = "Open"
-		default:
+		linked.CommonStatus = fact.CommonStatus
+		linked.Label = model.PRStatusLabel(linked.Lifecycle, linked.CommonStatus)
+		if linked.Label == "" {
 			linked.Label = "Status pending"
 			if fact.LookupFailed {
 				linked.Label = "Status unavailable"

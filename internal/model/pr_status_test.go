@@ -2,8 +2,16 @@ package model
 
 import "testing"
 
-func TestPRStatusLabelConflicts(t *testing.T) {
-	if got := PRStatusLabel("open", "conflicts"); got != "Conflicts" {
-		t.Fatalf("conflicts label = %q", got)
+func TestPRStatusLabel(t *testing.T) {
+	for _, tt := range []struct{ lifecycle, common, want string }{
+		{"open", "merging", "Merging"}, {"merging", "", "Merging"},
+		{"open", "merge_failed", "Merge failed"}, {"open", "shipped", "Shipped"},
+		{"merged", "merging", "Merged"}, {"discarded", "draft", "Discarded"},
+		{"open", "", "Open"}, {"open", "unknown", "Status unknown"},
+		{"open", "new_arc_state", "new_arc_state"}, {"", "", ""},
+	} {
+		if got := PRStatusLabel(tt.lifecycle, tt.common); got != tt.want {
+			t.Errorf("PRStatusLabel(%q, %q) = %q, want %q", tt.lifecycle, tt.common, got, tt.want)
+		}
 	}
 }

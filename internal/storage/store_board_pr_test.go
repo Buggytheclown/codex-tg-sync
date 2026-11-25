@@ -205,3 +205,73 @@ func TestOpenLegacyBoardAddsPRLinkAndPreservesFixName(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscardedPRDoneRechecksLatestLifecycle(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	task, err := s.CreateTask(ctx, model.CreateTaskInput{CardType: model.CardPR, SourceURL: "42", Title: "Work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	publishBoard := func(lifecycle string, observed time.Time) {
+		t.Helper()
+		if err := s.PublishBoardPR(ctx, model.BoardPRInfo{ID: "42", Lifecycle: lifecycle, ObservedAt: observed}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publishBoard("discarded", at)
+	preview, err := s.PreviewPRDone(ctx, "42")
+	if err != nil || len(preview) != 1 || preview[0].ID != task.ID {
+		t.Fatalf("discarded preview: %+v, %v", preview, err)
+	}
+	cards := []model.TaskVersion{{ID: task.ID, Version: task.Version}}
+	if err := s.RecordPRMetadata(ctx, "42", "open", "waiting_for_review", true, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MovePRDone(ctx, "42", cards); !errors.Is(err, ErrTaskConflict) {
+		t.Fatalf("reopened PR: %v", err)
+	}
+	publishBoard("discarded", at.Add(2*time.Minute))
+	moved, err := s.MovePRDone(ctx, "42", cards)
+	if err != nil || len(moved) != 1 || moved[0].Column != model.TaskDone {
+		t.Fatalf("discarded move: %+v, %v", moved, err)
+	}
+}
+
+func TestArchivedDiscardedPRWaitsForPositiveReopen(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	search := func(login string) *arcanumreview.SharedReader {
+		t.Helper()
+		r := arcanumreview.NewSharedReader(arcanumreview.NewCLIClient("ya", &ticketSearchRunner{}), s)
+		r.ConfigurePersonalBoard(login)
+		if err := r.SetDemand(ctx, arcanumreview.Demand{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.SearchOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	c, err := s.CreateTask(ctx, model.CreateTaskInput{CardType: model.CardPR, SourceURL: "42", Title: "Test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := search("alice")
+	if err = s.PublishBoardPR(ctx, model.BoardPRInfo{ID: "42", Lifecycle: "discarded", ObservedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.MovePRDone(ctx, "42", []model.TaskVersion{{ID: c.ID, Version: c.Version}}); err != nil {
+		t.Fatal(err)
+	}
+	board, err := r.PersonalBoard(ctx)
+	if err != nil || len(board.Linked)+len(board.Outgoing.Items)+len(board.Assigned.Items) != 0 {
+		t.Fatalf("stale PR after Done: %+v, %v", board, err)
+	}
+	// A different personal query has no cooldown and returns a fresh open result.
+	board, err = search("bob").PersonalBoard(ctx)
+	if err != nil || len(board.Outgoing.Items) != 1 || board.Outgoing.Items[0].Lifecycle != "open" {
+		t.Fatalf("reopened PR: %+v, %v", board, err)
+	}
+}

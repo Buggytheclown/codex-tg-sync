@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ArcStatusBadge } from "./PRStatusBadge";
 import { TaskExecutionBadge } from "./App";
+import statusCatalog from "../../internal/model/pr_statuses.json";
 import { labels } from "./model";
 
 const meta = {
@@ -18,14 +19,7 @@ export const StatusOverview: Story = {
     <section style={{ display: "grid", gap: "var(--space-8)" }}>
       <h3>Arcanum PR</h3>
       <div style={{ display: "flex", gap: "var(--space-8)", flexWrap: "wrap" }}>
-        <ArcStatusBadge status={{ common_status: "draft", label: "Draft" }} />
-        <ArcStatusBadge status={{ common_status: "waiting_for_review", label: "Waiting for review" }} />
-        <ArcStatusBadge status={{ common_status: "waiting_for_checks", label: "Waiting for checks" }} />
-        <ArcStatusBadge status={{ common_status: "waiting_for_changes", label: "Waiting for changes" }} />
-        <ArcStatusBadge status={{ lifecycle: "open", common_status: "review_completed", label: "Review completed" }} />
-        <ArcStatusBadge status={{ common_status: "ready_to_merge", label: "Ready to merge" }} />
-        <ArcStatusBadge status={{ lifecycle: "open", common_status: "conflicts" }} />
-        <ArcStatusBadge status={{ lifecycle: "merged", label: "Merged" }} />
+        {Object.keys(statusCatalog).map(code => <ArcStatusBadge key={code} status={{ common_status: code }} />)}
         <ArcStatusBadge status={{ common_status: "waiting_for_review", label: "Waiting for review", stale: true,
           last_success_at: "2026-01-15T09:00:00Z" }} />
         <ArcStatusBadge status={{ unavailable: true }} />

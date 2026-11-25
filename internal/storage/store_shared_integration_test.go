@@ -134,3 +134,42 @@ func TestPersonalSearchLinksExistingCardThroughStorage(t *testing.T) {
 		t.Fatalf("board: %+v, %v", board, err)
 	}
 }
+
+type mergingSearchRunner struct{}
+
+func (mergingSearchRunner) Run(_ context.Context, _ string, args ...string) ([]byte, error) {
+	if !slices.Contains(args, "search") {
+		return nil, fmt.Errorf("unexpected read: %v", args)
+	}
+	return []byte(`{"review_requests":[{"id":42,"author":{"name":"alice"},"summary":"Example","updated_at":"2026-01-02T10:00:00Z","full_status":"merging"}],"total_count":1}`), nil
+}
+
+func TestSearchMergingReachesCardAndLinkedPR(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+	task, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTaskPRLink(ctx, task.ID, model.SetTaskPRLinkInput{ExpectedVersion: task.Version, PR: "42"}); err != nil {
+		t.Fatal(err)
+	}
+	reader := arcanumreview.NewSharedReader(arcanumreview.NewCLIClient("ya", mergingSearchRunner{}), s)
+	if err := reader.SetDemand(ctx, arcanumreview.Demand{PRs: map[int64]arcanumreview.PRNeed{42: {Author: "alice"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.SearchOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.PublishOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	card, err := s.GetTaskCard(ctx, task.ID)
+	if err != nil || card.PRStatus == nil || card.PRStatus.Lifecycle != "open" || card.PRStatus.Label != "Merging" {
+		t.Fatalf("card status: %+v, %v", card, err)
+	}
+	board, err := reader.PersonalBoard(ctx)
+	if err != nil || len(board.Linked) != 1 || board.Linked[0].CommonStatus != "merging" || board.Linked[0].Label != "Merging" {
+		t.Fatalf("linked status: %+v, %v", board, err)
+	}
+}

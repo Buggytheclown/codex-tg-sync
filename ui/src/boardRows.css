@@ -46,7 +46,8 @@
 .pr-lane-disclosure > .pr-lane-body { border-radius: 0 0 var(--radius) var(--radius); }
 .board-row.selected { background: linear-gradient(var(--action-tint),var(--action-tint)), var(--surface); box-shadow: inset 2px 0 var(--action); }
 .board-row-fields {
-  display: grid; grid-template-columns: var(--row-chat,24px) 24px 104px 96px 142px minmax(0,1fr);
+  --row-chat: var(--space-32);
+  display: grid; grid-template-columns: var(--row-chat) 24px 104px 96px 142px minmax(0,1fr);
   align-items: center; gap: var(--space-8); padding: var(--space-2) var(--space-8);
   min-height: calc(var(--row-height, 40px) - var(--stroke));
 }
@@ -88,7 +89,11 @@
   display: grid; place-items: center; width: 10px; height: 10px; border-radius: 50%;
   font: var(--type-meta)/1 var(--board-font-family); background: var(--footer); color: var(--secondary); box-shadow: 0 0 0 1px var(--border-soft);
 }
-.board-row-fields .codex-connection, .board-row-fields .card-codex-link { margin: 0; width: var(--control-compact); min-width: 0; }
+.board-row-fields .codex-connection { margin: 0; width: var(--row-chat); }
+.board-row-fields .card-codex-link, .board-row-fields .codex-logo {
+  width: var(--space-32); height: var(--space-32);
+}
+.board-row-fields .codex-edit { top: 0; }
 .board-row-fields .card-codex-link .g-button__text { display: grid; place-items: center; margin: 0; }
 .board-row-fields .codex-unlinked .codex-logo { opacity: var(--opacity-subdued); }
 .board-row-fields .codex-add { width: 10px; height: 10px; right: 0; bottom: 1px; }
@@ -96,7 +101,7 @@
 .board-row > .error-note { grid-column: 1 / -1; }
 @container taskrow (max-width: 600px) {
   .board-row-fields {
-    grid-template-columns: var(--row-chat,24px) 24px 46px 44px minmax(0,1fr);
+    grid-template-columns: var(--row-chat) 24px 46px 44px minmax(0,1fr);
     row-gap: var(--space-2); padding-block: var(--space-6);
   }
   .board-row-fields .row-status { grid-column: 3 / 5; }
@@ -106,8 +111,8 @@
 @media (pointer: coarse) {
   .board-row-fields { min-height: var(--target-coarse); }
   .board-row-fields .card-grip { min-width: var(--control-height); min-height: var(--target-coarse); }
-  .board-row-fields { --row-chat: 52px; }
-  .board-row-fields .codex-connection { width: var(--row-chat); align-items: center; }
+  .board-row-fields { --row-chat: calc(var(--space-32) + var(--space-4) + var(--control-compact)); }
+  .board-row-fields .codex-connection { gap: var(--space-4); align-items: center; }
   .board-row-fields .codex-connection .codex-edit { position: static; width: var(--control-compact); height: var(--control-compact); }
   .board-row-fields .ticket-actions > a { flex: 1; }
   .board-row-fields .ticket-actions:has(.ticket-edit) .ticket-brand { display: none; }

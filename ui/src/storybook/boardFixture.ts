@@ -4,7 +4,7 @@ import type { PersonalBoard } from "../PersonalPRBoard";
 import { compareTasks, placeTask } from "../taskOrder";
 import { normalizeTicketInput } from "../ticket";
 
-export const demoPR = { review: "9101", conflicts: "9102", merged: "9103" } as const;
+export const demoPR = { review: "9101", conflicts: "9102", merged: "9103", discarded: "9104" } as const;
 const stamp = "2026-01-15T09:00:00Z";
 
 export function exampleTask(changes: Partial<Task> = {}): Task {
@@ -116,6 +116,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
     { ...exampleSource(), id: id("source") },
     exampleTask({ id: id("merged-inbox"), linked_pr_id: demoPR.merged, title: "Verify merged changes", column: "inbox" }),
     exampleTask({ id: id("merged-todo"), linked_pr_id: demoPR.merged, title: "Close the rollout checklist" }),
+    exampleTask({ id: id("discarded-task"), linked_pr_id: demoPR.discarded, title: "Archive the abandoned experiment" }),
     exampleTask({ id: id("done"), title: "Record the previous rollout", column: "done", done_at: stamp }),
   ];
   const tasks = new Map(sample.map(task => [task.id, task]));
@@ -134,6 +135,10 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
     }
   }
   const related = (pr: string) => [...tasks.values()].filter(task => task.column !== "done" && effectivePRID(task) === pr).sort(compareTasks);
+  const closedPRs = [
+    { id: demoPR.merged, summary: "Rollout checklist", lifecycle: "merged", common_status: "merged", label: "Merged", outgoing: true },
+    { id: demoPR.discarded, summary: "Retry experiment", lifecycle: "discarded", common_status: "discarded", label: "Discarded", outgoing: true },
+  ];
   function extraPRs(section: keyof typeof densePRs): PersonalPR[] {
     return dense ? densePRs[section].filter(pr => section !== "linked" || related(pr.id).length > 0)
       .map(pr => ({ lifecycle: "open", author: "demo-author", updated_at: "2026-01-14T09:00:00Z", ...pr })) : [];
@@ -191,10 +196,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
         id: demoPR.conflicts, summary: refreshed ? "Currency rounding · refreshed snapshot" : "Currency rounding",
         lifecycle: "open", author: "demo-reviewer", common_status: "conflicts", label: "Conflicts",
       }, ...extraPRs("assigned")] },
-      linked: [...(related(demoPR.merged).length ? [{
-        id: demoPR.merged, summary: "Rollout checklist", lifecycle: "merged",
-        common_status: "merged", label: "Merged", outgoing: true,
-      }] : []), ...extraPRs("linked")],
+      linked: [...closedPRs.filter(pr => related(pr.id).length), ...extraPRs("linked")],
     }),
     refreshPRs() { refreshed = true; },
     save,
@@ -209,12 +211,12 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
       }
       return tasks.get(taskID);
     },
-    preview: (pr: string) => pr === demoPR.merged
+    preview: (pr: string) => closedPRs.some(item => item.id === pr)
       ? related(pr).map(({ id, version, title, column }) => ({ id, version, title, column }))
       : [],
     completePR(pr: string, submitted: CardVersion[]) {
       const active = related(pr);
-      if (pr !== demoPR.merged || !active.length || active.length !== submitted.length ||
+      if (!closedPRs.some(item => item.id === pr) || !active.length || active.length !== submitted.length ||
         !active.every(task => submitted.some(card => card.id === task.id && card.version === task.version))) return;
       return active.map(task => exampleCard(save(task.id, task.version, { column: "done" })!));
     },

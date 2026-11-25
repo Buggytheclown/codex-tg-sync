@@ -194,3 +194,14 @@ func TestPersonalSearchReconcilesTicketsOnCompletePass(t *testing.T) {
 		t.Fatalf("verified empty and recovery: %+v, %v, matches %+v", board, err, store.matches)
 	}
 }
+
+func TestPersonalBoardReadsCachedMergingLabel(t *testing.T) {
+	store := &memoryReadStore{state: map[string]string{}}
+	reader := NewSharedReader(nil, store)
+	reader.ConfigurePersonalBoard("reviewer")
+	store.state[personalSearchKey(AssignedQuery("reviewer"))] = `{"at":"2026-01-02T12:00:00Z","items":[{"id":"42","label":"Unknown · merging","common_status":"merging"}]}`
+	board, err := reader.PersonalBoard(context.Background())
+	if err != nil || len(board.Assigned.Items) != 1 || board.Assigned.Items[0].Label != "Merging" {
+		t.Fatalf("cached merging PR: %+v, %v", board, err)
+	}
+}

@@ -65,6 +65,6 @@ describe("Storybook board state", () => {
         id: card.id, column: "done", version: card.version + 1, done_at: expect.any(String),
       }));
     }
-    expect(board.personalPRs().linked).toEqual([]);
+    expect(board.personalPRs().linked?.map(pr => pr.id)).toEqual([demoPR.discarded]);
   });
 });

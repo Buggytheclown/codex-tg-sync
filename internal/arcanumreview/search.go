@@ -52,6 +52,15 @@ type SearchResult struct {
 
 func (p SearchItem) snapshot() PRSnapshot {
 	s := PRSnapshot{RevisionKnown: p.Diffs != nil, ID: p.ID, Author: p.Author, Status: p.Lifecycle, CommonStatus: p.CommonStatus}
+	// Arcanum maps these full statuses to pending_review. Keep the phase
+	// separately so readers can display it without treating it as a merge.
+	switch p.Lifecycle {
+	case "uploading", "errors", "configuration_failed", "conflicts", "no_changes", "merging", "merge_failed":
+		s.Status = "open"
+		if s.CommonStatus == "" {
+			s.CommonStatus = p.Lifecycle
+		}
+	}
 	if p.CommonStatus == "merged" && (s.Status == "" || s.Status == "merged") {
 		s.Status = "merged"
 	}

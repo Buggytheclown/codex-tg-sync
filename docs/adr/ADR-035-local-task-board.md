@@ -573,8 +573,8 @@ open lists. Each ID has a ten-minute budget. Board-only starts have a
 shared thirty-second budget. A confirmed Merged is persisted before the
 poller can act and does not need further status polling.
 
-A merged lane offers a versioned, atomic Move all to Done. The server
-rechecks local membership and estimates no membership from visible UI rows.
+Merged and discarded PR lanes offer a versioned, atomic Move all to Done. The server
+rechecks the observed lifecycle and local membership and estimates no membership from visible UI rows.
 When the last active card moves, the lane leaves the board and its cards
 are accessible in the explicitly opened Done archive.
 
@@ -615,8 +615,8 @@ inside the creation form.
 
 ## Compact task rows
 
-Each expanded PR lane and the unlinked section display one manually ordered list of active cards. Rows within a PR start 16 px inside its heading edge. A blue ring rotates around the linked
-chat icon during a running turn and stays still with reduced motion. Desktop rows are 40 px tall. Narrow rows place the ticket and title
+Each expanded PR lane and the unlinked section display one manually ordered list of active cards. Rows within a PR start 16 px inside its heading edge. The chat control occupies a 32 px square. During a running turn a short blue arc
+travels around its stationary icon and stays still with reduced motion. Desktop rows are 40 px tall. Narrow rows place the ticket and title
 on a second line. Chat, priority, status, polling, ticket and title use shared
 column widths. Missing chat and editable ticket links keep their add controls.
 An empty polling cell reserves its width. The title icon identifies the card type.
@@ -632,3 +632,9 @@ line marks the drop edge. The toolbar offers other statuses in the search slot,
 including empty statuses in the same lane. Dropping between active rows changes only their order. Status controls and toolbar
 targets preserve the stored position. Existing boards retain their visible order on upgrade. The Done target and Escape cancellation
 use the existing board commands.
+
+
+PR badges use the shared labels and tones in `internal/model/pr_statuses.json` for Arcanum’s
+`CommonStatus` and `ReviewRequestFullStatus`. Merging is an in-progress state. Confirmed
+Merged and Discarded take precedence over review details. Unrecognized codes retain
+their original spelling and a neutral tone.

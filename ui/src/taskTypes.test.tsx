@@ -63,9 +63,15 @@ it("shows the participants for the current section and keeps PR actions independ
   expect(screen.getByText("reviewer")).toBeTruthy();
 });
 
-it("renders conflicts as a red status in both PR headers and card details", () => {
+it.each([
+  ["conflicts", "Conflicts", "danger"],
+  ["merging", "Merging", "info"],
+  ["merge_failed", "Merge failed", "danger"],
+  ["unknown", "Status unknown", "neutral"],
+  ["future_value", "future_value", "neutral"],
+])("renders %s consistently in PR headers and card details with older cached labels", (code, label, tone) => {
   const status = {
-    label: "Unknown · conflicts", lifecycle: "open", common_status: "conflicts",
+    label: `Unknown · ${code}`, lifecycle: "open", common_status: code,
     stale: false, unavailable: false, last_attempt_at: "", last_success_at: "",
   };
   const pr = compactTask(task("Fixes", { card_type: "pr", arcanum_pr_id: "42", pr_status: status }));
@@ -73,10 +79,10 @@ it("renders conflicts as a red status in both PR headers and card details", () =
     <PRLaneHeader pr={{ id: "42", summary: "PR with conflicts", updated_at: "2026-01-01T12:00:00Z", ...status }} roles={new Set()} section="outgoing" />
     <PRStatusBadge task={pr} />
   </>);
-  const badges = screen.getAllByText("Conflicts", { exact: true });
+  const badges = screen.getAllByText(label, { exact: true });
   expect(badges).toHaveLength(2);
-  expect(badges.every(badge => badge.closest(".arc-status-danger") !== null)).toBe(true);
-  expect(screen.queryByText("Unknown · conflicts")).toBeNull();
+  expect(badges.every(badge => badge.closest(`.arc-status-${tone}`) !== null)).toBe(true);
+  expect(screen.queryByText(status.label)).toBeNull();
 });
 
 it("accepts another supported PR URL format without reporting a false save conflict", async () => {
@@ -245,7 +251,7 @@ it("groups only by explicit PR ID independently of collapsed sections", () => {
   expect(collapsed.groups.assigned.map(lane => lane.pr.id)).toEqual(["41"]);
 });
 
-it("confirms the full merged PR group and keeps moved cards in the explicit archive", async () => {
+it.each(["merged", "discarded"])("confirms the full %s PR group and keeps moved cards in the explicit archive", async lifecycle => {
   const ticket = "https://st.yandex-team.ru/TEAM-42";
   let rows = [
     task("substantial", { title: "Visible work", linked_pr_id: "42", ticket_url: ticket }),
@@ -265,7 +271,7 @@ it("confirms the full merged PR group and keeps moved cards in the explicit arch
       outgoing: { status: "stale", items: [] }, assigned: { status: "stale", items: [] },
       linked: [
         ...(rows.some(row => row.linked_pr_id === "42" && row.column !== "done") ?
-          [{ id: "42", summary: "Merged fixture", lifecycle: "merged", label: "Merged", common_status: "", outgoing: true }] : []),
+          [{ id: "42", summary: "Closed fixture", lifecycle, label: lifecycle === "merged" ? "Merged" : "Discarded", common_status: "", outgoing: true }] : []),
         { id: "43", summary: "Open fixture", lifecycle: "open", label: "Open", common_status: "", outgoing: true },
       ],
     };
@@ -285,7 +291,7 @@ it("confirms the full merged PR group and keeps moved cards in the explicit arch
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
   const link = await screen.findByRole("link", { name: "Open Arcanum PR #42" });
-  expect(within(link.closest<HTMLElement>(".pr-lane")!).getByRole("button", { name: "Merged fixture" }).getAttribute("aria-expanded")).toBe("false");
+  expect(within(link.closest<HTMLElement>(".pr-lane")!).getByRole("button", { name: "Closed fixture" }).getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Visible work" } });
   fireEvent.click(screen.getByRole("button", { name: "Move all to Done" }));

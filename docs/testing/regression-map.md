@@ -596,7 +596,7 @@ For live Telegram QA, verify:
   exact set and version fencing, atomic rollback and explicit archive status.
 - `ui/src/taskTypes.test.tsx` covers explicit ID grouping, independent chips,
   the PR link outside the card footer, and previewing the full set for a
-  collapsed merged lane. Archive and drag tests cover Done and reopening.
+  collapsed merged or discarded lane. Archive and drag tests cover Done and reopening.
 
 ### Shared Arcanum reads and Done archive
 

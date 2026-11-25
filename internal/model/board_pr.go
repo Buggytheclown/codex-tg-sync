@@ -13,6 +13,7 @@ type PRTicketObservation struct {
 type BoardPRInfo struct {
 	ID              string
 	Lifecycle       string
+	CommonStatus    string
 	Summary         string
 	URL             string
 	Author          string

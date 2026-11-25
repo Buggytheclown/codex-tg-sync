@@ -50,6 +50,10 @@ export const loadingPersonalBoard: PersonalBoard = {
   assigned: { status: "loading", items: [] },
 };
 
+export function isClosedPR(lifecycle?: string) {
+  return lifecycle === "merged" || lifecycle === "discarded";
+}
+
 function compareUpdated(a?: string, b?: string) {
   if (!a || !b) return Number(!!a) - Number(!!b);
   const milliseconds = Date.parse(a) - Date.parse(b);
@@ -68,15 +72,17 @@ function hasListSnapshot(list: PersonalPRList) {
   return list.status === "current" || list.status === "stale";
 }
 
-function acceptPersonalPRList(previous: PersonalPRList, next: PersonalPRList): PersonalPRList {
+function acceptPersonalPRList(previous: PersonalPRList, next: PersonalPRList, discarded: ReadonlySet<string>): PersonalPRList {
   return next.status === "error" && !next.last_success_at && hasListSnapshot(previous)
-    ? { ...previous, status: "stale" }
+    ? { ...previous, items: previous.items.filter(pr => !discarded.has(pr.id)), status: "stale" }
     : next;
 }
 
 export function acceptPersonalBoard(previous: PersonalBoard, next: PersonalBoard): PersonalBoard {
-  const outgoing = acceptPersonalPRList(previous.outgoing, next.outgoing);
-  const assigned = acceptPersonalPRList(previous.assigned, next.assigned);
+  const discarded = new Set([...(previous.linked || []), ...(next.linked || [])]
+    .filter(pr => pr.lifecycle === "discarded").map(pr => pr.id));
+  const outgoing = acceptPersonalPRList(previous.outgoing, next.outgoing, discarded);
+  const assigned = acceptPersonalPRList(previous.assigned, next.assigned, discarded);
   // A successful local response can confirm Merged while one open list is
   // unavailable. Its cached rows must not revive that PR after Done.
   const merged = new Set([
@@ -155,7 +161,7 @@ export function personalBoardLayout(
   for (const card of cards) {
     const id = effectivePRID(card);
     const linkedLane = id ? byID.get(id) : undefined;
-    if (linkedLane?.roles.size && linkedLane.pr.lifecycle !== "merged" && linkedLane.pr.lifecycle !== "discarded"
+    if (linkedLane?.roles.size && !isClosedPR(linkedLane.pr.lifecycle)
       && pausedWatchFor(card, linkedLane.pr.id)) {
       linkedLane.pausedWatches.set(card.id, card.title);
     }

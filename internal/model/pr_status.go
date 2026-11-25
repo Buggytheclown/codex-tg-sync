@@ -1,24 +1,30 @@
 package model
 
-// Unknown API values remain visible facts, never inferred merge readiness.
+import (
+	_ "embed"
+	"encoding/json"
+)
+
+// CommonStatus and ReviewRequestFullStatus from Arcanum. The board reads the same catalog.
+//
+//go:embed pr_statuses.json
+var prStatusCatalog []byte
+
+var prStatuses map[string]struct{ Label string }
+
+func init() {
+	if err := json.Unmarshal(prStatusCatalog, &prStatuses); err != nil {
+		panic(err)
+	}
+}
+
 func PRStatusLabel(lifecycle, common string) string {
-	if lifecycle == "merged" {
-		return "Merged"
+	state := common
+	if state == "" || lifecycle == "merged" || lifecycle == "discarded" {
+		state = lifecycle
 	}
-	labels := map[string]string{
-		"draft": "Draft", "discarded": "Discarded", "merged": "Merged",
-		"waiting_for_review": "Waiting for review", "waiting_for_changes": "Waiting for changes",
-		"waiting_for_checks": "Waiting for checks", "review_completed": "Review completed",
-		"ready_to_merge": "Ready to merge", "conflicts": "Conflicts",
+	if status, ok := prStatuses[state]; ok {
+		return status.Label
 	}
-	if label := labels[common]; label != "" {
-		return label
-	}
-	if common != "" {
-		return "Unknown · " + common
-	}
-	if lifecycle != "" {
-		return "Unknown · " + lifecycle
-	}
-	return ""
+	return state
 }

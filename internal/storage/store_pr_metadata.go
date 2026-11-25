@@ -101,12 +101,6 @@ func projectPRStatus(prID, lifecycle, common, attempt, success, problem, boardLi
 		at, err := time.Parse(time.RFC3339Nano, success)
 		p.Stale = lifecycle != "merged" && (problem != "" || err != nil || now.Sub(at) > time.Minute)
 		p.Label = model.PRStatusLabel(lifecycle, common)
-		if common == "" && lifecycle == "open" {
-			p.Label = "Open"
-		}
-		if lifecycle == "discarded" {
-			p.Label = "Discarded"
-		}
 	}
 	return p
 }
@@ -115,14 +109,19 @@ func (s *Store) taskPRStatus(ctx context.Context, t *model.Task) error {
 	if id == "" {
 		return nil
 	}
+	status, err := readPRStatus(ctx, s.db, id)
+	t.PRStatus = status
+	return err
+}
+
+func readPRStatus(ctx context.Context, db projectionReader, id string) (*model.PRStatus, error) {
 	var lifecycle, common, attempt, success, problem, boardLifecycle, observed string
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(m.lifecycle,''),coalesce(m.common_status,''),coalesce(m.last_attempt_at,''),
+	err := db.QueryRowContext(ctx, `SELECT coalesce(m.lifecycle,''),coalesce(m.common_status,''),coalesce(m.last_attempt_at,''),
  coalesce(m.last_success_at,''),coalesce(m.last_error,''),coalesce(b.lifecycle,''),coalesce(b.observed_at,'')
  FROM (SELECT ? AS id) p LEFT JOIN arcanum_pr_metadata m ON m.pr_id=p.id LEFT JOIN arcanum_board_pr b ON b.pr_id=p.id`, id).
 		Scan(&lifecycle, &common, &attempt, &success, &problem, &boardLifecycle, &observed)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	t.PRStatus = projectPRStatus(id, lifecycle, common, attempt, success, problem, boardLifecycle, observed, time.Now())
-	return nil
+	return projectPRStatus(id, lifecycle, common, attempt, success, problem, boardLifecycle, observed, time.Now()), nil
 }

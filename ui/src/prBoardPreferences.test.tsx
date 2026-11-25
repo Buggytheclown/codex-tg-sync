@@ -168,6 +168,15 @@ it("never reopens a confirmed merge from the cached feed after Done", () => {
   expect(personalBoardLayout(again, new Set(), [], "", new Map()).groups.outgoing.map(lane => lane.pr.id)).toEqual(["43"]);
 });
 
+it("forgets a discarded PR in fallback rows and accepts it after a fresh reopen", () => {
+  const open: PersonalBoard = { outgoing: { status: "current", items: [pr("42")] }, assigned: { status: "current", items: [] } };
+  const partial: PersonalBoard = { ...open, outgoing: { status: "error", items: [] } };
+  const discarded = acceptPersonalBoard(open, { ...partial, linked: [{ ...pr("42"), lifecycle: "discarded" }] });
+  const done = acceptPersonalBoard(discarded, partial);
+  expect(done.outgoing.items).toEqual([]);
+  expect(acceptPersonalBoard(done, open).outgoing.items).toEqual(open.outgoing.items);
+});
+
 it("preserves the modal chat draft across successive PR role updates", async () => {
   const update = mockBoard();
   const outgoing = { status: "current" as const, items: [pr("42"), pr("43")] };

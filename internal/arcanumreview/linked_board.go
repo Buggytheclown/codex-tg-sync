@@ -87,14 +87,20 @@ func (r *SharedReader) cacheBoardSearch(ctx context.Context, result SearchResult
 	if !ok || len(result.Items) == 0 {
 		return nil
 	}
-	active, err := board.BoardPRs(ctx, nil, "", "")
+	ids := make([]string, 0, len(result.Items))
+	for _, item := range result.Items {
+		ids = append(ids, strconv.FormatInt(item.ID, 10))
+	}
+	facts, err := board.BoardPRs(ctx, ids, "", "")
 	if err != nil {
 		return err
 	}
 	var failures []error
 	for _, item := range result.Items {
 		detail := searchBoardInfo(item, started)
-		if !active[detail.ID].Active || detail.Lifecycle == "" {
+		fact := facts[detail.ID]
+		reopened := fact.Lifecycle == "discarded" && detail.Lifecycle == "open"
+		if detail.Lifecycle == "" || (!fact.Active && !reopened) {
 			continue
 		}
 		if detail.Lifecycle == "merged" {
