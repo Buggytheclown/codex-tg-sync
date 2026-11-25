@@ -84,8 +84,8 @@ it("shows the same source icon on a renamed source and its generated card", asyn
   render(<App />);
   const source = await screen.findByRole("button", { name: /Renamed source/ });
   expect(source.querySelector('[data-source-kind="review"]')).not.toBeNull();
-  const card = screen.getByRole("button", { name: /Custom child.*No polling/ });
-  expect(card.querySelector('.card-title strong > [data-source-kind="review"]')).not.toBeNull();
+  const card = screen.getByRole("button", { name: /TASK Custom child/ });
+  expect(card.querySelector('.card-title strong [data-source-kind="review"]')).not.toBeNull();
   expect(calls.every(c => c.method === "GET")).toBe(true);
 });
 it("prefixes only source-derived review and feedback titles, leaving ordinary tasks unmarked", async () => {
@@ -93,11 +93,11 @@ it("prefixes only source-derived review and feedback titles, leaving ordinary ta
     makeTask({ id: "feedback", title: "Feedback", source_key: "arcanum_changes:456" }),
     makeTask({ id: "ordinary", title: "PR review with comments", source_url: "https://a.yandex-team.ru/review/789" })];
   render(<App />);
-  const ordinary = await screen.findByRole("button", { name: /PR review with comments.*No polling/ });
+  const ordinary = await screen.findByRole("button", { name: /TASK PR review with comments/ });
   expect(ordinary.querySelector(".origin-icon")).toBeNull();
   for (const [id, kind] of [["review", "review"], ["feedback", "feedback"]]) {
     const card = document.querySelector(`[data-task-id="${id}"]`)!;
-    expect(card.querySelector(`.card-title strong > [data-source-kind="${kind}"]`)).not.toBeNull();
+    expect(card.querySelector(`.card-title strong [data-source-kind="${kind}"]`)).not.toBeNull();
   }
   fireEvent.click(ordinary);
   await screen.findByLabelText("Title");
@@ -442,15 +442,14 @@ it.each(["blur", "Enter", "CmdEnter"])("saves the header title with %s through t
   expect(calls.filter(call => call.method === "PATCH")).toHaveLength(1);
   expect(rows[0].description).toBe("Check comments");
 });
-it("keeps the board quiet while retaining task and empty-column affordances", async () => {
+it("keeps empty status groups quiet and offers task creation in the header", async () => {
   render(<App />);
   await screen.findByRole("button", { name: /TASK Review the next revision/ });
   for (const text of ["YOUR WORKSPACE", "Local workspace", "Local task board", "Create tasks as work arrives.", "HOW IT WORKS", "Incoming", "Next up", "Reading a card leaves its state unchanged.", "Prompt rules choose Telegram approval or automatic start.", "Select a card to see its details."]) {
     expect(screen.queryByText(text)).toBeNull();
   }
-  const empty = within(screen.getByRole("region", { name: "Inbox column" })).getByRole("img", { name: "Inbox is empty" });
-  expect(empty.textContent).toBe("");
-  expect(screen.getByRole("button", { name: "Add a task" })).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Inbox column" })).queryByRole("heading")).toBeNull();
+  expect(screen.getByRole("button", { name: /New task/ })).toBeTruthy();
   expect(calls.every(call => call.method === "GET")).toBe(true);
 });
 it("shows a noninteractive empty inspector when no card is selected", async () => {
@@ -936,7 +935,9 @@ it("offers one card priority control and separate keyboard targets for ticket an
   const select = await screen.findByLabelText("Priority for Review the next revision");
   const wrapper = select.closest<HTMLElement>(".card-with-link")!;
   const card = within(wrapper).getByRole("button", { name: /TASK Review the next revision/ });
-  expect(within(wrapper).getAllByRole("combobox")).toHaveLength(1);
+  expect(within(wrapper).getAllByRole("combobox")).toHaveLength(2);
+  expect(within(wrapper).getByRole("combobox", { name: "Status for Review the next revision" })).toBeTruthy();
+  expect(wrapper.querySelector(".row-poll")?.textContent).toBe("");
   expect(card.querySelector("a, select, input, textarea, button")).toBeNull();
   expect(within(wrapper).queryByRole("img", { name: "High priority" })).toBeNull();
   for (const target of [select, within(wrapper).getByRole("link", { name: "TASK-123" }), within(wrapper).getByRole("button", { name: "Edit ticket" }), within(wrapper).getByRole("link", { name: /Open in Codex/ })]) {

@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from "react";
+import { Button } from "@gravity-ui/uikit";
 import { screen, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { App } from "./App";
@@ -9,9 +11,9 @@ const meta = {
   component: App,
   tags: ["!autodocs"],
   parameters: { layout: "fullscreen", controls: { disable: true } },
-  render: (_args, { loaded }) => {
+  render: (args, { loaded }) => {
     const { session } = loaded as { session: ReturnType<typeof createBoardSession> };
-    return <App key={session.id} getViewStorage={session.getViewStorage} />;
+    return <App {...args} key={session.id} getViewStorage={session.getViewStorage} />;
   },
   loaders: [async context => {
     const session = createBoardSession(context.parameters.board as BoardOptions | undefined ?? {});
@@ -34,6 +36,36 @@ type Story = StoryObj<typeof App>;
 
 /** Use the real board to compare the section, PR lane and empty column. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
+
+/** The aligned list shares selection, commands, PR lanes and inspector with the full board. */
+export const AlignedRows: Story = {
+  name: "Доска с выровненными строками",
+
+};
+
+const densityOptions = [
+  { height: 36, label: "Компактно" },
+  { height: 40, label: "Для чтения" },
+  { height: 48, label: "Просторно" },
+] as const;
+
+function DensityPreview({ children }: { children: ReactNode }) {
+  const [density, setDensity] = useState<36 | 40 | 48>(40);
+  return <div className="cr-density-preview" data-density={density}>
+    <div className="cr-density-controls" role="group" aria-label="Высота строки">
+      {densityOptions.map(({ height, label }) =>
+        <Button key={height} size="m" selected={density === height} aria-pressed={density === height}
+          onClick={() => setDensity(height)}>{label} · {height} px</Button>)}
+    </div>
+    {children}
+  </div>;
+}
+
+export const RowDensity: Story = {
+  ...AlignedRows,
+  name: "Высота и читаемость строк",
+  decorators: [Story => <DensityPreview><Story /></DensityPreview>],
+};
 
 /** Use the same long titles and section hierarchy at desktop widths. Expand Assigned to compare its rows. */
 export const DenseBoard: Story = { parameters: { board: { dense: true } } };

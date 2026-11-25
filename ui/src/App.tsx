@@ -1,3 +1,5 @@
+import FileText from "@gravity-ui/icons/FileText";
+import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
 import { FixChatName } from "./CreateChat";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -40,7 +42,7 @@ import { useDetailPresence } from "./useDetailPresence";
 import { DescriptionField } from "./DescriptionField";
 import { BoardInput, BoardSelect, BoardTextArea, Feedback } from "./controls";
 import { Button, Card as GravityCard, Disclosure, Label, Link, Tab as GravityTab, TabList } from "@gravity-ui/uikit";
-import { CardPollers } from "./CardPollers";
+import { CardPollers, CompactPoller } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRDoneDialog } from "./PRDoneDialog";
 import {
@@ -206,14 +208,16 @@ export function CardHeading({ task, sourceKind }: {
   </>;
 }
 
-export function CardPriority({ task, disabled, onChange }: {
+export function CardPriority({ task, disabled, onChange, compact }: {
+  compact?: boolean;
   task: Pick<Card, "priority" | "title">;
   disabled?: boolean;
   onChange: (priority: Priority) => void;
 }) {
+  const current = priorityOptions.find(option => option.value === task.priority) ?? priorityOptions[1];
   return <BoardSelect className={`card-priority ${task.priority || "normal"}`} aria-label={`Priority for ${task.title}`}
     title={`${task.priority || "normal"} priority`} value={task.priority || "normal"} disabled={disabled}
-    options={priorityOptions} onChange={onChange} align="end" view="clear" />;
+    options={priorityOptions} selectedText={compact ? <><span aria-hidden="true">{current.icon}</span><span className="row-sr-only">{current.label}</span></> : undefined} onChange={onChange} align="end" view="clear" />;
 }
 
 export function CardFooter({ task, disabled, linking, onTicket, onTicketEdit, onToggleChat }: {
@@ -249,7 +253,9 @@ export function TaskCard({
   boardSection,
   boardRoles,
   onInlineEditing,
+  onMove,
 }: {
+  onMove?: (column: Column) => void;
   task: Card;
   sourceKind?: SourceKind;
   selected: boolean;
@@ -283,10 +289,11 @@ export function TaskCard({
     if (!editingInline || !onInlineEditing) return;
     return onInlineEditing(task.id, { lane: boardLane, section: boardSection, roles: rolesAtEdit.current });
   }, [editingInline, onInlineEditing, boardLane, boardSection, task.id]);
-  return (
-    <GravityCard view="outlined" className={`card-with-link${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
+  const titleButton = (
     <button
       className={`task-card ${selected ? "selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}
+      title={onMove ? task.title : undefined}
+      aria-label={onMove ? `${(task.card_type || "task").toUpperCase()} ${task.title}` : undefined}
       data-task-id={task.id}
       aria-busy={saving}
       onClick={onSelect}
@@ -312,19 +319,39 @@ export function TaskCard({
           Saving position…
         </span>
       )}
-      <CardHeading task={task} sourceKind={sourceKind} />
-      <CardPollers polling={task.polling} column={task.column} />
+      {onMove ? <span className="card-title"><strong><span className="card-grip" aria-hidden="true">
+        {task.card_type === "pr" ? <CodePullRequest /> : task.card_type === "schedule" ? <ScheduleIcon /> : <FileText />}
+      </span>{sourceKind && <SourceIcon kind={sourceKind} />}<span>{task.title}</span></strong></span> : <>
+        <CardHeading task={task} sourceKind={sourceKind} />
+        <CardPollers polling={task.polling} column={task.column} />
+      </>}
       {task.requests?.some((r) =>
         ["pending_approval", "starting"].includes(r.status),
       ) && <span className="request-hint">Launch request · Telegram</span>}
     </button>
-      <CardPriority task={task} disabled={controlsDisabled || !onPriority}
-        onChange={priority => {
-          setControlError("");
-          void onPriority?.(priority).catch(err => setControlError(err.message));
-        }} />
-    <CardFooter task={task} disabled={controlsDisabled} linking={linking} onTicket={onTicket}
-      onTicketEdit={setEditingTicket} onToggleChat={onLink ? () => setLinking(!linking) : undefined} />
+  );
+  const priorityField = <CardPriority task={task} compact={!!onMove} disabled={controlsDisabled || !onPriority}
+    onChange={priority => {
+      setControlError("");
+      void onPriority?.(priority).catch(err => setControlError(err.message));
+    }} />;
+  const toggleChat = onLink ? () => setLinking(!linking) : undefined;
+  return (
+    <GravityCard view="outlined" className={`card-with-link${onMove ? " board-row" : ""}${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
+    {onMove ? <div className="board-row-fields">
+      <CodexConnection task={task} linking={linking} disabled={controlsDisabled || !onLink} onToggle={() => toggleChat?.()} />
+      {priorityField}
+      <div className={`row-status ${task.column}`}><span className="column-dot" />
+        <BoardSelect aria-label={`Status for ${task.title}`} value={task.column} options={columnOptions} view="clear" disabled={controlsDisabled} onChange={onMove} />
+      </div>
+      <span className="row-poll"><CompactPoller polling={task.polling} column={task.column} /></span>
+      <div className="row-ticket">{onTicket && task.card_type !== "pr"
+        ? <TicketControl task={task} busy={controlsDisabled} onSave={onTicket} onEditingChange={setEditingTicket} />
+        : <span title="Tracker unavailable for PR cards"><ServiceIcon service="tracker" className="connection-empty-icon" /></span>}</div>
+      {titleButton}
+    </div> : <>{titleButton}{priorityField}
+      <CardFooter task={task} disabled={controlsDisabled} linking={linking} onTicket={onTicket}
+        onTicketEdit={setEditingTicket} onToggleChat={toggleChat} /></>}
     {linking && onLink && <TaskChatDialog task={task} busy={controlsDisabled} onLink={onLink} submitLabel={task.thread_id ? "Save chat" : "Link chat"} onClose={() => setLinking(false)} />}
     {controlError && <Feedback role="alert" className="error-note">{controlError}</Feedback>}
     </GravityCard>
@@ -397,7 +424,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   });
   const [activationRequested, setActivationRequested] = useState(false);
   const [connection, setConnection] = useState("Connecting"),
-    [loaded, setLoaded] = useState(false),
     [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState<{ id: string; height: number } | null>(null);
   const [insertion, setInsertion] = useState<DropPosition | null>(null);
@@ -445,7 +471,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         setActiveTasks(fresh.filter(card=>card.column!=="done"));
         const activeIDs=new Set(fresh.filter(card=>card.column!=="done").map(card=>card.id));
         setDoneTasks(current=>current.filter(card=>!activeIDs.has(card.id)));
-        setLoaded(true);
         if (refreshError.current) setError("");
         refreshError.current = false;
       }
@@ -919,6 +944,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const lane = cardID && layout.laneByCard.get(cardID);
     return lane ? layout.lanes.find(group => group.pr.id === lane)!.cards : layout.loose;
   };
+  const movingCard = drag ? tasks.find(task => task.id === drag.id) : undefined;
   const beginDrag = (id: string, height: number) => {
     const laneCards = doneTasks.some(card => card.id === id) ? doneTasks : cardsInLane(id);
     const task = laneCards.find(t => t.id === id);
@@ -941,7 +967,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   };
   const selectedSourceKind = selected ? taskSourceKind(selected, sources.find(source => source.id === selected.source_task_id)) : undefined;
   const renderColumns = (cards: Card[], lane?: string, archive = false, section?: BoardSectionID, roles?: string) => (
-    <div className={`board-columns${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
+    <div className={`board-columns row-list${movingCard && (archive || lane === activeLaneFor(movingCard)) ? " show-drop-zones" : ""}${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
       {columns.filter(column => archive ? column === "done" : column !== "done").map((column) => {
         const list = cards
           .filter((t) => t.column === column)
@@ -974,18 +1000,13 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             }}
             onDrop={(e) => drop(e, column)}
           >
-            <div className="column-heading">
+            {(archive || (movingCard && lane === activeLaneFor(movingCard))) && <div className="column-heading">
               <h2>
                 <span className="column-dot" />
                 {labels[column]}{" "}
                 <span className="count">{list.length}</span>
               </h2>
-              {column === "todo" && !lane && (
-                <Button className="column-add" type="button" aria-label="Add a task" title="Add a task" onClick={() => open("new-task")}>
-                  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-                </Button>
-              )}
-            </div>
+            </div>}
             <div className="column-cards">
               {list.map((task, index) => (
                 <Fragment key={task.id}>
@@ -996,6 +1017,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                     {insertion?.beforeID === task.id && placeholder}
                     <TaskCard
                       task={task}
+                      onMove={column => void move(task, column)}
                       boardLane={lane}
                       boardSection={section}
                       boardRoles={roles}
@@ -1021,9 +1043,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                 </Fragment>
               ))}
               {insertion?.beforeID === "" && placeholder}
-              {!list.length && !placeholder && !lane && (
-                <div className="empty-column" role="img" aria-label={loaded ? `${labels[column]} is empty` : `Loading ${labels[column]}`} aria-busy={!loaded} />
-              )}
             </div>
           </section>
         );

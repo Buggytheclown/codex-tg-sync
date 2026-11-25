@@ -185,7 +185,7 @@ it.each([500, 409])("rolls back a failed save (%s), reconciles, and retains the 
   expect(card("c").getAttribute("aria-busy")).toBe("false");
 });
 
-it("refreshes queued changes after cancellation and replaces the empty-column illustration with a drop placeholder", async () => {
+it("refreshes queued changes after cancellation and removes the temporary drop target", async () => {
   render(<App />);
   const dataTransfer = await startDrag();
   const column = screen.getByRole("region", { name: "Inbox column" });
@@ -197,7 +197,8 @@ it("refreshes queued changes after cancellation and replaces the empty-column il
   expect(screen.queryByText("Task d")).toBeNull();
   dragEvent(card("c"), "dragend", 5, dataTransfer);
   await screen.findByText("Task d");
-  expect(within(column).getByRole("img", { name: "Inbox is empty" })).toBeTruthy();
+  expect(within(column).queryByRole("heading")).toBeNull();
+  expect(order("Inbox")).toEqual([]);
 });
 
 it("inserts across columns on valid Polling drop and rejects unconfigured Polling", async () => {
@@ -374,7 +375,7 @@ it("uses a whole-card pointer overlay, ignores tiny motion, and saves one drop w
   expect(screen.queryByLabelText("Drop task here")).toBeNull();
   fireEvent.pointerMove(window, { pointerId: 7, clientX: 40, clientY: 340 });
   const overlay = document.querySelector('.drag-preview')!;
-  expect(overlay.querySelector('.card-controls')).not.toBeNull();
+  expect(overlay.querySelector('.board-row-fields .row-ticket')).not.toBeNull();
   expect(overlay.querySelector('[data-task-id]')).toBeNull();
   expect(overlay.getAttribute('aria-hidden')).toBe('true');
   expect(overlay.querySelector('[role="combobox"]')?.textContent).toContain("Normal");
@@ -385,6 +386,20 @@ it("uses a whole-card pointer overlay, ignores tiny motion, and saves one drop w
   expect(new URLSearchParams(window.location.search).has('task')).toBe(false);
   await waitFor(() => expect(document.querySelector('.drag-preview')).toBeNull());
   expect(rows.find(t => t.id === "c")?.column).toBe("inbox");
+});
+
+it("does not save a new status when targets expand beneath a horizontal grab", async () => {
+  render(<App />);
+  await screen.findByRole("button", { name: /Task c/ });
+  const button = card("c");
+  vi.spyOn(button.closest(".board-row")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 300, 600, 40));
+  fireEvent.pointerDown(button, { pointerId: 7, button: 0, clientX: 80, clientY: 320 });
+  hitTarget = screen.getByRole("region", { name: "Inbox column" });
+  fireEvent.pointerMove(window, { pointerId: 7, clientX: 90, clientY: 320 });
+  expect(document.querySelector(".drag-preview")).toBeTruthy();
+  fireEvent.pointerUp(window, { pointerId: 7, clientX: 90, clientY: 320 });
+  await waitFor(() => expect(document.querySelector(".drag-preview")).toBeNull());
+  expect(writes).toHaveLength(0);
 });
 
 it("retargets a landing when a lane moves between React renders", async () => {

@@ -8,7 +8,7 @@ type Callbacks = {
   target: (position: DropPosition | null) => void;
   drop: (position: DropPosition | null) => void;
 };
-type Gesture = { id: string; pointer: number; x: number; y: number; dx: number; dy: number; element: HTMLElement; started: boolean };
+type Gesture = { id: string; pointer: number; x: number; y: number; dx: number; dy: number; element: HTMLElement; origin: DOMRect | null; started: boolean };
 type Layout = { element: HTMLElement; area: HTMLElement | null; x: number; y: number; animation?: Animation };
 const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const liveCards = ".board [data-task-id]:not([inert] *)";
@@ -36,7 +36,7 @@ export class BoardMotion {
     const element = button.closest<HTMLElement>(".card-with-link")!;
     const rect = element.getBoundingClientRect();
     this.gesture = { id, pointer: event.pointerId, x: event.clientX, y: event.clientY,
-      dx: event.clientX - rect.left, dy: event.clientY - rect.top, element, started: false };
+      dx: event.clientX - rect.left, dy: event.clientY - rect.top, element, origin: rect, started: false };
     window.addEventListener("pointermove", this.pointerMove, { passive: false });
     window.addEventListener("pointerup", this.pointerUp);
     window.addEventListener("pointercancel", this.pointerCancel);
@@ -69,7 +69,7 @@ export class BoardMotion {
         el.removeAttribute("data-task-id");
       }
       Object.assign(ghost.style, { width: `${rect.width}px`, height: `${rect.height}px` });
-      document.body.append(ghost);
+      (gesture.element.closest(".board-theme") || document.body).append(ghost);
       document.body.classList.add("board-dragging");
       this.ghost = ghost;
       this.frame = requestAnimationFrame(this.autoScroll);
@@ -89,6 +89,11 @@ export class BoardMotion {
   private findTarget() {
     const gesture = this.gesture;
     if (!gesture?.started) return;
+    // Revealing empty status targets can move the list underneath a stationary pointer.
+    // Only choose a destination after the pointer leaves the original row.
+    const origin = gesture.origin;
+    if (origin && gesture.x >= origin.left && gesture.x < origin.right && gesture.y >= origin.top && gesture.y < origin.bottom) return;
+    gesture.origin = null;
     const hit = document.elementFromPoint(gesture.x, gesture.y);
     const done = hit?.closest<HTMLElement>(".done-drop-target");
     const column = hit?.closest<HTMLElement>(".column[data-column]");

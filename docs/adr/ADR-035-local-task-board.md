@@ -612,3 +612,16 @@ editor directly. The dialog names the task, keeps validation and conflict recove
 beside the field, and closes on save or cancellation. Escape dismisses the editor
 while preserving the underlying inspector. New task keeps its initial connections
 inside the creation form.
+
+## Compact task rows
+
+Each expanded PR lane and the unlinked section display a full-width list grouped
+by status. Desktop rows are 40 px tall. Narrow rows place the ticket and title
+on a second line. Chat, priority, status, polling, ticket and title use shared
+column widths. Missing chat and editable ticket links keep their add controls.
+An empty polling cell reserves its width. The title icon identifies the card type.
+
+Dragging the title (the icon on touch screens) reveals labeled status targets
+within the same lane, including empty statuses. Dropping between rows retains
+the existing per-status manual order. The Done target and Escape cancellation
+use the existing board commands.

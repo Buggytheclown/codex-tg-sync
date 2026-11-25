@@ -3,6 +3,7 @@ import type { Preview } from "@storybook/react-vite";
 import { createCatalogTheme } from "./theme";
 import { BoardTheme } from "../src/theme";
 import "../src/style.css";
+import "../src/boardRows.css";
 import "./catalog.css";
 
 function previewLink(event: MouseEvent) {

@@ -44,14 +44,16 @@ type BoardSelectProps<T extends string> = {
   onOpenChange?: (open: boolean) => void;
   view?: "normal" | "clear";
   align?: "start" | "end";
+  selectedText?: ReactNode;
 };
 
 export function BoardSelect<T extends string>({
-  value, options, onChange, label, "aria-label": ariaLabel, align, ...props
+  value, options, onChange, label, "aria-label": ariaLabel, align, selectedText, ...props
 }: BoardSelectProps<T>) {
   return <Select<unknown, T> {...props} size="s" aria-label={ariaLabel ?? label}
     value={options.some(option => option.value === value) ? [value] : []}
     options={options.map(option => ({ value: option.value, content: option.icon ? `${option.icon} ${option.label}` : option.label }))}
+    renderSelectedOptions={selectedText ? () => selectedText : undefined}
     popupPlacement={align === "end" ? ["bottom-end", "top-end"] : undefined}
     popupClassName="board-select-popup"
     onUpdate={([next]) => { if (next !== undefined && next !== value) onChange(next); }} />;

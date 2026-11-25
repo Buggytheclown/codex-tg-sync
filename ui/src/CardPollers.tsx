@@ -63,3 +63,19 @@ export function CardPollers({ polling, column }: { polling?: PollingSummary; col
     </span>}
   </span>;
 }
+
+export function CompactPoller({ polling, column }: { polling?: PollingSummary; column: Column }) {
+  if (!polling) return null;
+  const rules = polling.rules?.length ? polling.rules : [{ type: polling.type }];
+  const first = rules[0];
+  const active = column === "polling";
+  const error = active && (polling.problem || polling.last_error);
+  const warning = active && polling.problem ? "Configure" : error ? "Check failed" : "";
+  const next = active && first.type === "cron" && first.next_scheduled_at;
+  const label = first.type === "cron" ? "Cron" : first.type === "pr_wait" ? "PR watch" : ruleTypes[first.type] || "Polling";
+  const due = next && Number.isFinite(Date.parse(next)) ? countdown(next, Date.now()).replace(" min", "m") : "";
+  const details = [active ? "Active" : "Paused", ...rules.map(ruleLabel), error].filter(Boolean).join(" · ");
+  return <span title={details}><Label size="s" theme={error ? "danger" : active ? "warning" : "unknown"}>
+    {warning || [label, due, rules.length > 1 ? `+${rules.length - 1}` : ""].filter(Boolean).join(" ")}
+  </Label></span>;
+}
