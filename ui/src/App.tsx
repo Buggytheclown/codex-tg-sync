@@ -1,3 +1,6 @@
+import ArrowDown from "@gravity-ui/icons/ArrowDown";
+import ArrowUp from "@gravity-ui/icons/ArrowUp";
+import Minus from "@gravity-ui/icons/Minus";
 import FileText from "@gravity-ui/icons/FileText";
 import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
 import { FixChatName } from "./CreateChat";
@@ -215,9 +218,10 @@ export function CardPriority({ task, disabled, onChange, compact }: {
   onChange: (priority: Priority) => void;
 }) {
   const current = priorityOptions.find(option => option.value === task.priority) ?? priorityOptions[1];
+  const PriorityIcon = current.value === "high" ? ArrowUp : current.value === "low" ? ArrowDown : Minus;
   return <BoardSelect className={`card-priority ${task.priority || "normal"}`} aria-label={`Priority for ${task.title}`}
     title={`${task.priority || "normal"} priority`} value={task.priority || "normal"} disabled={disabled}
-    options={priorityOptions} selectedText={compact ? <><span aria-hidden="true">{current.icon}</span><span className="row-sr-only">{current.label}</span></> : undefined} onChange={onChange} align="end" view="clear" />;
+    options={priorityOptions} selectedText={compact ? <><PriorityIcon width={16} height={16} aria-hidden="true" /><span className="row-sr-only">{current.label}</span></> : undefined} onChange={onChange} align="end" view="clear" />;
 }
 
 export function CardFooter({ task, disabled, linking, onTicket, onTicketEdit, onToggleChat }: {
@@ -321,7 +325,7 @@ export function TaskCard({
       )}
       {onMove ? <span className="card-title"><strong><span className="card-grip" aria-hidden="true">
         {task.card_type === "pr" ? <CodePullRequest /> : task.card_type === "schedule" ? <ScheduleIcon /> : <FileText />}
-      </span>{sourceKind && <SourceIcon kind={sourceKind} />}<span>{task.title}</span></strong></span> : <>
+      </span><span className="row-title-text">{task.title}</span>{sourceKind && <SourceIcon kind={sourceKind} />}</strong></span> : <>
         <CardHeading task={task} sourceKind={sourceKind} />
         <CardPollers polling={task.polling} column={task.column} />
       </>}
@@ -425,7 +429,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   const [activationRequested, setActivationRequested] = useState(false);
   const [connection, setConnection] = useState("Connecting"),
     [busy, setBusy] = useState(false);
-  const [drag, setDrag] = useState<{ id: string; height: number } | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
   const [insertion, setInsertion] = useState<DropPosition | null>(null);
   const [savingID, setSavingID] = useState("");
   const dragRef = useRef<string | null>(null),
@@ -944,8 +948,8 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const lane = cardID && layout.laneByCard.get(cardID);
     return lane ? layout.lanes.find(group => group.pr.id === lane)!.cards : layout.loose;
   };
-  const movingCard = drag ? tasks.find(task => task.id === drag.id) : undefined;
-  const beginDrag = (id: string, height: number) => {
+  const movingCard = drag ? tasks.find(task => task.id === drag) : undefined;
+  const beginDrag = (id: string) => {
     const laneCards = doneTasks.some(card => card.id === id) ? doneTasks : cardsInLane(id);
     const task = laneCards.find(t => t.id === id);
     if (!task || busy) return false;
@@ -953,37 +957,34 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     dragRef.current = id;
     queuedRefresh.current = true;
     ++refreshID.current;
-    const list = laneCards.filter(t => t.column === task.column).sort(compareBoardTasks);
-    const beforeID = list[list.findIndex(t => t.id === id) + 1]?.id || "";
-    setDrag({ id, height });
-    setInsertion({ column: task.column, beforeID, lane: layout.laneByCard.get(id) });
+    setDrag(id);
+    setInsertion(null);
     return true;
   };
   motion.current.callbacks = {
     start: beginDrag,
     over: insertionAt,
-    target: target => setInsertion(old => old?.column === target?.column && old?.beforeID === target?.beforeID && old?.lane === target?.lane ? old : target),
+    target: target => setInsertion(old => old?.column === target?.column && old?.beforeID === target?.beforeID && old?.lane === target?.lane && old?.toolbar === target?.toolbar ? old : target),
     drop: finishDrag,
   };
   const selectedSourceKind = selected ? taskSourceKind(selected, sources.find(source => source.id === selected.source_task_id)) : undefined;
   const renderColumns = (cards: Card[], lane?: string, archive = false, section?: BoardSectionID, roles?: string) => (
-    <div className={`board-columns row-list${movingCard && (archive || lane === activeLaneFor(movingCard)) ? " show-drop-zones" : ""}${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
+    <div className={`board-columns row-list${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
       {columns.filter(column => archive ? column === "done" : column !== "done").map((column) => {
         const list = cards
           .filter((t) => t.column === column)
           .sort(compareBoardTasks);
-        const placeholder = column !== "done" && drag && insertion?.column === column && insertion.lane === lane ? (
+        const placeholder = column !== "done" && drag && insertion?.column === column && !insertion.toolbar && insertion.lane === lane ? (
           <div
             className="drop-placeholder"
             role="status"
             aria-label="Drop task here"
-            style={{ minHeight: drag.height || 100 }}
           />
         ) : null;
         return (
           <section
             key={column}
-            className={`column ${column}${column === "done" && drag && insertion?.column === "done" && insertion.lane === lane && activeTasks.some(t => t.id === drag.id) ? " done-drop-active" : ""}`}
+            className={`column ${column}${column === "done" && drag && insertion?.column === "done" && insertion.lane === lane && activeTasks.some(t => t.id === drag) ? " done-drop-active" : ""}`}
             data-column={column}
             data-lane={lane}
             aria-label={`${labels[column]} column`}
@@ -1000,7 +1001,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             }}
             onDrop={(e) => drop(e, column)}
           >
-            {(archive || (movingCard && lane === activeLaneFor(movingCard))) && <div className="column-heading">
+            {archive && <div className="column-heading">
               <h2>
                 <span className="column-dot" />
                 {labels[column]}{" "}
@@ -1013,7 +1014,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                   {column === "done" && (index === 0 || doneDay(task.done_at) !== doneDay(list[index - 1].done_at)) && (
                     <h3 className="done-day">{doneDayLabel(doneDay(task.done_at))}</h3>
                   )}
-                  <div className={`card-slot${drag?.id === task.id ? " drag-origin" : ""}`}>
+                  <div className={`card-slot${drag === task.id ? " drag-origin" : ""}`}>
                     {insertion?.beforeID === task.id && placeholder}
                     <TaskCard
                       task={task}
@@ -1024,7 +1025,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                       onInlineEditing={onInlineEditing}
                       sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
                       selected={visibleSelection === task.id}
-                      grabbed={drag?.id === task.id}
+                      grabbed={drag === task.id}
                       saving={savingID === task.id}
                       disabled={busy}
                       onSelect={() => select(task)}
@@ -1035,7 +1036,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                       onPointerDown={e => motion.current!.pointerDown(e.nativeEvent, task.id, e.currentTarget, busy)}
                       onDragStart={e => {
                         if (busy) { e.preventDefault(); return; }
-                        beginDrag(task.id, (e.currentTarget.closest(".card-with-link") || e.currentTarget).getBoundingClientRect().height);
+                        beginDrag(task.id);
                       }}
                       onDragEnd={() => clearDrag()}
                     />
@@ -1098,6 +1099,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             <span className="done-toggle-size" aria-hidden="true">{showDone ? "Hide Done" : "Show Done"}</span>
             <Button
               className={`done-toggle${drag && !showDone ? " done-drop-target" : ""}${insertion?.column === "done" && !showDone ? " drop-active" : ""}`}
+              data-drop-status={drag && !showDone ? "done" : undefined}
               aria-label={drag && !showDone ? "Drop task in Done" : showDone ? "Hide Done" : "Show Done"}
               selected={showDone}
               onDragOver={e => {
@@ -1121,11 +1123,25 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                 }
               }}
             >
-              {drag && !showDone ? <><span className="done-drop-icon" aria-hidden="true">✓</span><span>Done</span><small>Drop here</small></> : showDone ? "Hide Done" : "Show Done"}
+              {drag && !showDone ? "Done" : showDone ? "Hide Done" : "Show Done"}
             </Button>
           </span>
-          <BoardInput className="search" aria-label="Search tasks" placeholder="Find a task…"
-            value={query} onChange={event => setQuery(event.target.value)} disabled={!!drag} hasClear />
+          <div className="search">
+            <BoardInput aria-label="Search tasks" placeholder="Find a task…"
+              value={query} onChange={event => setQuery(event.target.value)} disabled={!!drag} hasClear />
+            {movingCard && <div className="status-drop-targets" role="group" aria-label="Move task to status">
+              {columns.filter(column => column !== "done" && column !== movingCard.column).map(column => {
+                const target = { column, beforeID: "", lane: activeLaneFor(movingCard), toolbar: true };
+                return <span key={column} data-drop-status={column} data-lane={target.lane}
+                  className={insertion?.column === column && insertion.toolbar ? "drop-active" : undefined}
+                  onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setInsertion(target); }}
+                  onDragLeave={() => setInsertion(null)}
+                  onDrop={e => { e.preventDefault(); if (dragRef.current) finishDrag(target); }}>
+                  {labels[column]}
+                </span>;
+              })}
+            </div>}
+          </div>
         </div>
       </header>
       <aside className="sources">

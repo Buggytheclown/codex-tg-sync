@@ -128,11 +128,11 @@
 
 .cr-density-preview {
   display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh;
-  --row-height: 40px; --row-title: var(--type-section); --row-meta: var(--type-body);
+  --row-height: 40px; --row-title: var(--type-body); --row-meta: var(--type-body);
   --row-glyph: 18px; --row-brand: 22px;
 }
 .cr-density-preview[data-density="36"] {
-  --row-height: 36px; --row-title: 15px; --row-meta: var(--type-control);
+  --row-height: 36px; --row-meta: var(--type-control);
   --row-glyph: 16px; --row-brand: 20px;
 }
 .cr-density-preview[data-density="48"] {

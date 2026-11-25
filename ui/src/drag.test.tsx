@@ -94,16 +94,16 @@ it("uses the first Escape to cancel a drag and the next Escape to dismiss detail
   expect(writes).toHaveLength(0);
 });
 
-it("marks the grabbed card and reserves its height at midpoint insertion; reorders equal positions", async () => {
+it("marks the insertion edge without adding row height and reorders equal positions", async () => {
   render(<App />);
   const dataTransfer = await startDrag();
   expect(card("c").classList.contains("grabbed")).toBe(true);
   expect(screen.queryByText("Moving")).toBeNull();
-  expect(order()).toEqual(["a", "b", "placeholder"]);
+  expect(order()).toEqual(["a", "b"]);
   const column = screen.getByRole("region", { name: "TODO column" });
   dragEvent(column, "dragover", 160, dataTransfer);
   expect(order()).toEqual(["a", "placeholder", "b"]);
-  expect(screen.getByLabelText("Drop task here").style.minHeight).toBe("80px");
+  expect(screen.getByLabelText("Drop task here").style.minHeight).toBe("");
   dragEvent(column, "dragover", 110, dataTransfer);
   expect(order()).toEqual(["placeholder", "a", "b"]);
   dragEvent(column, "drop", 110, dataTransfer);
@@ -120,8 +120,8 @@ it("marks the grabbed card and reserves its height at midpoint insertion; reorde
 it("keeps just the original slot on lift and skips a same-position drop", async () => {
   render(<App />);
   const dataTransfer = await startDrag();
-  expect(order()).toEqual(["a", "b", "placeholder"]);
-  expect(document.querySelectorAll('.drop-placeholder')).toHaveLength(1);
+  expect(order()).toEqual(["a", "b"]);
+  expect(screen.queryByLabelText('Drop task here')).toBeNull();
   expect(card("c").closest('.drag-origin')).not.toBeNull();
   const column = screen.getByRole("region", { name: "TODO column" });
   dragEvent(column, "dragover", 330, dataTransfer);
@@ -294,7 +294,7 @@ it.each(["held", "rejected"])(
   },
 );
 
-it("uses the full linked card height for placeholders and midpoint insertion", async () => {
+it("uses the full linked card for midpoint insertion", async () => {
   rows = rows.map(row => ({ ...row, thread_id: `chat-${row.id}` }));
   render(<App />);
   await startDrag();
@@ -307,7 +307,21 @@ it("uses the full linked card height for placeholders and midpoint insertion", a
   dragEvent(card("c"), "dragstart", 320, dataTransfer);
   dragEvent(screen.getByRole("region", { name: "TODO column" }), "dragover", 145, dataTransfer);
   expect(order()).toEqual(["placeholder", "a", "b"]);
-  expect(screen.getByLabelText("Drop task here").style.minHeight).toBe("110px");
+  expect(screen.getByLabelText("Drop task here").style.minHeight).toBe("");
+});
+
+it("offers an empty destination in the toolbar and keeps status headings out of the list", async () => {
+  render(<App />);
+  const dataTransfer = await startDrag();
+  expect(document.querySelector(".board .column-heading")).toBeNull();
+  const targets = screen.getByRole("group", { name: "Move task to status" });
+  const inbox = within(targets).getByText("Inbox");
+  dragEvent(inbox, "dragover", 5, dataTransfer);
+  expect(inbox.classList.contains("drop-active")).toBe(true);
+  expect(screen.queryByLabelText("Drop task here")).toBeNull();
+  dragEvent(inbox, "drop", 5, dataTransfer);
+  await waitFor(() => expect(order("Inbox")).toEqual(["c"]));
+  expect(writes).toHaveLength(1);
 });
 
 it("offers hidden Done in place of its toggle and moves without revealing the column", async () => {

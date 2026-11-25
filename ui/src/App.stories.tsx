@@ -3,6 +3,7 @@ import { Button } from "@gravity-ui/uikit";
 import { screen, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { App } from "./App";
+import "./storybook/compactRows.css";
 import { createBoardSession, loadMockNetwork, setBoardStorySelection } from "./storybook/mockNetwork";
 import type { BoardOptions } from "./storybook/mockNetwork";
 
@@ -37,10 +38,9 @@ type Story = StoryObj<typeof App>;
 /** Use the real board to compare the section, PR lane and empty column. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
 
-/** The aligned list shares selection, commands, PR lanes and inspector with the full board. */
+/** Drag a row to an insertion line, a status in the search slot, or Done. Escape cancels the move. */
 export const AlignedRows: Story = {
   name: "Доска с выровненными строками",
-
 };
 
 const densityOptions = [

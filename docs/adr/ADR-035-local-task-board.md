@@ -621,7 +621,8 @@ on a second line. Chat, priority, status, polling, ticket and title use shared
 column widths. Missing chat and editable ticket links keep their add controls.
 An empty polling cell reserves its width. The title icon identifies the card type.
 
-Dragging the title (the icon on touch screens) reveals labeled status targets
-within the same lane, including empty statuses. Dropping between rows retains
+Dragging the title (the icon on touch screens) keeps rows in place. An insertion
+line marks the drop edge. The toolbar offers other statuses in the search slot,
+including empty statuses in the same lane. Dropping between rows retains
 the existing per-status manual order. The Done target and Escape cancellation
 use the existing board commands.

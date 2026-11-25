@@ -1,9 +1,9 @@
 import { motionTiming } from "./motionTiming";
 import type { Column } from "./model";
 
-export type DropPosition = { column: Column; beforeID: string; lane?: string };
+export type DropPosition = { column: Column; beforeID: string; lane?: string; toolbar?: boolean };
 type Callbacks = {
-  start: (id: string, height: number) => boolean;
+  start: (id: string) => boolean;
   over: (element: HTMLElement, y: number, column: Column) => DropPosition | null;
   target: (position: DropPosition | null) => void;
   drop: (position: DropPosition | null) => void;
@@ -51,7 +51,7 @@ export class BoardMotion {
     if (!gesture.element.isConnected) { this.unlisten(); this.gesture = null; return; }
     if (!gesture.started) {
       const rect = gesture.element.getBoundingClientRect();
-      if (!this.callbacks.start(gesture.id, rect.height)) { this.unlisten(); this.gesture = null; return; }
+      if (!this.callbacks.start(gesture.id)) { this.unlisten(); this.gesture = null; return; }
       gesture.started = true;
       const ghost = gesture.element.cloneNode(true) as HTMLElement;
       ghost.classList.remove("selected", "grabbed", "saving");
@@ -89,15 +89,14 @@ export class BoardMotion {
   private findTarget() {
     const gesture = this.gesture;
     if (!gesture?.started) return;
-    // Revealing empty status targets can move the list underneath a stationary pointer.
-    // Only choose a destination after the pointer leaves the original row.
+    // A lift inside the original row keeps its place until the pointer leaves it.
     const origin = gesture.origin;
     if (origin && gesture.x >= origin.left && gesture.x < origin.right && gesture.y >= origin.top && gesture.y < origin.bottom) return;
     gesture.origin = null;
     const hit = document.elementFromPoint(gesture.x, gesture.y);
-    const done = hit?.closest<HTMLElement>(".done-drop-target");
+    const status = hit?.closest<HTMLElement>("[data-drop-status]");
     const column = hit?.closest<HTMLElement>(".column[data-column]");
-    this.target = done ? { column: "done", beforeID: "" }
+    this.target = status ? { column: status.dataset.dropStatus as Column, beforeID: "", lane: status.dataset.lane, toolbar: true }
       : column ? this.callbacks.over(column, gesture.y, column.dataset.column as Column) : null;
     this.callbacks.target(this.target);
   }
