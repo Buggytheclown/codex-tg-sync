@@ -99,8 +99,15 @@ New ordinary configurations use `type: "rules"`, `mode: "once"`, neutral
 `id`, optional `title`, `type: "pr_wait" | "cron"`, source `config`, and `action`.
 PR config accepts `condition_groups: [["request_changes"], ["merge_checks_failed"]]`
 for OR, or `[["request_changes","merge_checks_failed"]]` for AND. Available terms
-also include new_commit, all_answered, all_resolved and pr_merged. Empty issue sets
-never prove replies/resolution. Cron leaves use the existing supported schedule,
+also include new_commit, all_answered, all_resolved and pr_merged.
+On each complete comments read, `all_answered` checks every published comment by
+the configured Arcanum reviewer, including plain comments and follow-ups added
+during the wait. Each needs a published reply from someone else in its subtree
+or, for a follow-up, a later reply to the same parent. An empty set never matches.
+Earlier answers still count when combined with a new commit. A standalone
+answer condition requires at least one previously unconsumed reply.
+`all_resolved` retains the issues captured when the wait was armed.
+Cron leaves use the existing supported schedule,
 timezone and maximum lateness, with one scheduled-time event.
 
 Actions are `{type:"return_task",column:"inbox"|"done"}` or

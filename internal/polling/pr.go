@@ -44,12 +44,14 @@ func ComparePR(cfg Config, old PRCursor, current arcanumreview.PRSnapshot, gener
 		commentsReady = commentsReady && commentsUsed
 		checksReady = checksReady && checksUsed
 	}
-	needsComments := slices.Contains(conditions(cfg), ConditionAnswered) || slices.Contains(conditions(cfg), ConditionResolved)
+	cfg.Conditions = conditions(cfg)
+	wantsAnswers := slices.Contains(cfg.Conditions, ConditionAnswered)
+	wantsResolutions := slices.Contains(cfg.Conditions, ConditionResolved)
+	needsComments := wantsAnswers || wantsResolutions
 	commentGeneration := old.Generation
 	if old.CommentGeneration != nil {
 		commentGeneration = *old.CommentGeneration
 	}
-	cfg.Conditions = conditions(cfg)
 	next := old
 	next.Terminal = old.Terminal || current.Status == "merged"
 	next.Observations = map[string]string{}
@@ -71,13 +73,13 @@ func ComparePR(cfg Config, old PRCursor, current arcanumreview.PRSnapshot, gener
 	}
 	// At each explicit arm capture current issues, including ones created during
 	// the preceding LLM pass. Keep an already tracked issue until the wait ends.
-	if needsComments && commentsReady && commentGeneration != generation {
+	if wantsResolutions && commentsReady && commentGeneration != generation {
 		next.Tracked = nil
 		for _, c := range current.Comments {
 			if !c.Published() || (c.IssueStatus != "open" && !(c.IssueStatus == "resolved" && createdSince(c.CreatedAt, old.Since))) {
 				continue
 			}
-			if slices.Contains(cfg.Conditions, ConditionAnswered) && c.Author.Name != cfg.Login {
+			if wantsAnswers && c.Author.Name != cfg.Login {
 				continue
 			}
 			next.Tracked = append(next.Tracked, c.ID)
@@ -112,34 +114,21 @@ func ComparePR(cfg Config, old PRCursor, current arcanumreview.PRSnapshot, gener
 	if (grouped || groupCovered([]string{ConditionChanges}, current)) && slices.Contains(cfg.Conditions, ConditionChanges) && (grouped || (old.CommonStatus != "" && old.CommonStatus != "waiting_for_changes")) && current.CommonStatus == "waiting_for_changes" {
 		reasons = append(reasons, ConditionChanges)
 	}
-	answered, resolved := len(next.Tracked) > 0, len(next.Tracked) > 0
-	qualifying := []int64{}
+	resolved := len(next.Tracked) > 0
 	for _, id := range next.Tracked {
-		issue, exists := comments[id]
-		if !exists || !issue.Published() {
-			answered = false
+		issue := comments[id]
+		if !issue.Published() || issue.IssueStatus != "resolved" {
 			resolved = false
-			continue
-		}
-		if issue.IssueStatus != "resolved" {
-			resolved = false
-		}
-		hasReply := false
-		for _, reply := range current.Comments {
-			if !reply.Published() || sameAuthor(reply.Author, issue.Author) || slices.Contains(old.ConsumedReplies, reply.ID) {
-				continue
-			}
-			if descendsFrom(reply, id, comments) {
-				hasReply = true
-				qualifying = appendUnique(qualifying, reply.ID)
-			}
-		}
-		if !hasReply {
-			answered = false
+			break
 		}
 	}
-	if commentsReady && (grouped || groupCovered([]string{ConditionAnswered}, current)) && current.Status != "merged" && slices.Contains(cfg.Conditions, ConditionAnswered) && answered {
-		reasons = append(reasons, ConditionAnswered)
+	var freshReplies []int64
+	if commentsReady && wantsAnswers && (grouped || groupCovered([]string{ConditionAnswered}, current)) && current.Status != "merged" {
+		var answered bool
+		answered, freshReplies = allMyCommentsAnswered(cfg.Login, current.Comments, comments, old.ConsumedReplies)
+		if answered && (grouped || len(freshReplies) > 0) {
+			reasons = append(reasons, ConditionAnswered)
+		}
 	}
 	if commentsReady && (grouped || groupCovered([]string{ConditionResolved}, current)) && current.Status != "merged" && slices.Contains(cfg.Conditions, ConditionResolved) && resolved {
 		reasons = append(reasons, ConditionResolved)
@@ -163,14 +152,17 @@ func ComparePR(cfg Config, old PRCursor, current arcanumreview.PRSnapshot, gener
 			if !groupsMatch([][]string{group}, reasons) {
 				continue
 			}
+			if len(freshReplies) == 0 && !slices.ContainsFunc(group, func(term string) bool { return term != ConditionAnswered }) {
+				continue
+			}
 			evidence := []any{current.HeadCommit, current.PublishedDiffID}
 			fresh := current.HeadCommit != "" && current.HeadCommit != old.HeadCommit
 			if slices.Contains(group, ConditionChanges) {
 				fresh = fresh || current.CommonStatus != old.CommonStatus
 			}
 			if slices.Contains(group, ConditionAnswered) {
-				evidence = append(evidence, qualifying)
-				fresh = fresh || len(qualifying) > 0
+				evidence = append(evidence, freshReplies)
+				fresh = fresh || len(freshReplies) > 0
 			}
 			if slices.Contains(group, ConditionMergeChecks) {
 				keys := []arcanumreview.CheckKey{}
@@ -204,8 +196,8 @@ func ComparePR(cfg Config, old PRCursor, current arcanumreview.PRSnapshot, gener
 			next.HeadCommit = current.HeadCommit
 		}
 		next.CommonStatus = current.CommonStatus
-		if commentsReady && needsComments {
-			next.ConsumedReplies = appendUnique(slices.Clone(next.ConsumedReplies), qualifying...)
+		if slices.Contains(reasons, ConditionAnswered) {
+			next.ConsumedReplies = appendUnique(slices.Clone(next.ConsumedReplies), freshReplies...)
 		}
 		if commentsReady && needsComments && (slices.Contains(reasons, ConditionAnswered) || slices.Contains(reasons, ConditionResolved)) {
 			next.Tracked = nil
@@ -220,6 +212,48 @@ func ComparePR(cfg Config, old PRCursor, current arcanumreview.PRSnapshot, gener
 	}
 	return next, reasons
 }
+
+// Rebuild the answer set from the published discussion on every observation.
+// Consumed replies still answer their comments, but cannot trigger a standalone
+// wait twice. A later reply to the same parent also answers a follow-up there.
+func allMyCommentsAnswered(login string, list []arcanumreview.PRComment, byID map[int64]arcanumreview.PRComment, consumed []int64) (bool, []int64) {
+	var fresh []int64
+	found := false
+	for _, mine := range list {
+		if !mine.Published() || mine.Author.Name != login {
+			continue
+		}
+		found = true
+		answered := false
+		for _, reply := range list {
+			if !reply.Published() || sameAuthor(reply.Author, mine.Author) {
+				continue
+			}
+			if !descendsFrom(reply, mine.ID, byID) && !laterSiblingReply(reply, mine) {
+				continue
+			}
+			answered = true
+			if !slices.Contains(consumed, reply.ID) {
+				fresh = appendUnique(fresh, reply.ID)
+			}
+		}
+		if !answered {
+			return false, nil
+		}
+	}
+	slices.Sort(fresh)
+	return found, fresh
+}
+
+func laterSiblingReply(reply, mine arcanumreview.PRComment) bool {
+	if mine.ReplyToID == 0 || reply.ReplyToID != mine.ReplyToID {
+		return false
+	}
+	sent, err := time.Parse(time.RFC3339Nano, reply.CreatedAt)
+	posted, errMine := time.Parse(time.RFC3339Nano, mine.CreatedAt)
+	return err == nil && errMine == nil && sent.After(posted)
+}
+
 func createdSince(created, since string) bool {
 	c, err := time.Parse(time.RFC3339Nano, created)
 	if err != nil {

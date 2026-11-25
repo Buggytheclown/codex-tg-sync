@@ -123,3 +123,79 @@ func TestUnreadChecksNeverClearAcceptedFailure(t *testing.T) {
 		t.Fatalf("%#v %v", next, reasons)
 	}
 }
+
+func TestAllMyCommentsAnsweredDuringActiveWait(t *testing.T) {
+	cfg := Config{Login: "reviewer", ConditionGroups: [][]string{{ConditionCommit, ConditionAnswered}}}
+	old := PRCursor{Generation: 4, HeadCommit: "previous", ConsumedReplies: []int64{2}}
+	snap := arcanumreview.PRSnapshot{HeadCommit: "updated", Comments: []arcanumreview.PRComment{
+		published(1, "reviewer", 0, "resolved"), published(2, "author", 1, ""),
+		published(3, "peer", 0, "open"), published(4, "reviewer", 0, ""),
+		published(5, "reviewer", 3, ""), published(6, "author", 3, ""),
+		published(7, "reviewer", 0, "open"), published(8, "author", 7, ""),
+	}}
+	snap.Comments[4].CreatedAt = "2026-10-06T11:01:00Z"
+	snap.Comments[5].CreatedAt = "2026-10-06T11:00:00Z"
+	check := func(want bool) {
+		t.Helper()
+		var reasons []string
+		old, reasons = ComparePR(cfg, old, snap, 4)
+		if (len(reasons) == 2) != want || (!want && len(reasons) != 0) {
+			t.Fatalf("reasons %v, want both conditions = %v", reasons, want)
+		}
+	}
+	check(false)
+	snap.Comments = append(snap.Comments, published(9, "author", 4, ""), published(10, "reviewer", 0, ""))
+	check(false) // The peer's thread still needs a reply after our follow-up.
+	snap.Comments[5].CreatedAt = "2026-10-06T11:02:00Z"
+	check(false) // Our plain comment added during this wait still needs an answer.
+	snap.Comments = append(snap.Comments, published(11, "author", 10, ""))
+	check(true)
+	check(false)
+	snap.HeadCommit = "next"
+	check(true) // Earlier replies still count towards the AND condition.
+}
+
+func TestAllMyCommentsAnsweredOncePerNewReply(t *testing.T) {
+	cfg := Config{Login: "reviewer", ConditionGroups: [][]string{{ConditionAnswered}}}
+	snap := arcanumreview.PRSnapshot{Comments: []arcanumreview.PRComment{
+		published(1, "reviewer", 0, ""), published(2, "author", 1, ""),
+		published(3, "reviewer", 0, ""), published(4, "author", 3, ""),
+	}}
+	deleted := published(5, "reviewer", 0, "")
+	deleted.DeletedAt = "2026-10-06T11:00:00Z"
+	snap.Comments = append(snap.Comments, deleted)
+	old := PRCursor{Generation: 1, ConsumedReplies: []int64{2, 4}}
+	if _, reasons := ComparePR(cfg, old, snap, 2); len(reasons) != 0 {
+		t.Fatalf("replayed old replies: %v", reasons)
+	}
+	snap.Comments = append(snap.Comments, published(6, "author", 3, ""))
+	next, reasons := ComparePR(cfg, old, snap, 2)
+	if len(reasons) != 1 {
+		t.Fatalf("missed new reply: %v", reasons)
+	}
+	if _, reasons = ComparePR(cfg, next, snap, 3); len(reasons) != 0 {
+		t.Fatalf("replayed accepted reply: %v", reasons)
+	}
+}
+
+func TestAnsweredChecksOnlyFreshCommentCoverage(t *testing.T) {
+	cfg := Config{Login: "reviewer", Conditions: []string{ConditionCommit, ConditionAnswered}}
+	old := PRCursor{HeadCommit: "previous", Generation: 1}
+	snap := arcanumreview.PRSnapshot{HeadCommit: "previous", Comments: []arcanumreview.PRComment{
+		published(1, "reviewer", 0, ""), published(2, "author", 1, ""),
+	}, Coverage: &arcanumreview.Coverage{Comments: true, Groups: map[string]bool{groupKey([]string{ConditionCommit}): true}}}
+	next, reasons := ComparePR(cfg, old, snap, 1)
+	if len(reasons) != 0 || len(next.ConsumedReplies) != 0 {
+		t.Fatalf("stale comments caused an event: %v", reasons)
+	}
+	snap.Coverage.Groups[groupKey([]string{ConditionAnswered})] = true
+	next, reasons = ComparePR(cfg, next, snap, 1)
+	if len(reasons) != 1 || reasons[0] != ConditionAnswered {
+		t.Fatalf("fresh answer missed: %v", reasons)
+	}
+	cfg = Config{Login: "reviewer", ConditionGroups: [][]string{{ConditionAnswered, ConditionAnswered}}}
+	snap.Coverage = nil
+	if _, reasons = ComparePR(cfg, next, snap, 2); len(reasons) != 0 {
+		t.Fatalf("duplicate answer terms replayed consumed replies: %v", reasons)
+	}
+}

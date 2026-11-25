@@ -3,7 +3,7 @@ import { Fragment } from 'react';
 import type { MouseEvent } from 'react';
 import type { Polling } from './model';
 import { BoardSelect } from "./controls";
-export const eventLabels: Record<string, string> = { new_commit: 'Any new commit', all_answered: 'All tracked comments answered', all_resolved: 'All tracked issues resolved', request_changes: 'Request changes', merge_checks_failed: 'Required merge checks failed', pr_merged: 'PR merged' };
+export const eventLabels: Record<string, string> = { new_commit: 'Any new commit', all_answered: 'All my comments answered', all_resolved: 'All tracked issues resolved', request_changes: 'Request changes', merge_checks_failed: 'Required merge checks failed', pr_merged: 'PR merged' };
 export function EventSummary({ groups, onClick, expanded, controls, label = 'Rule events' }: {
   groups: string[][]; onClick: (event: MouseEvent<HTMLButtonElement>) => void; expanded: boolean; controls?: string; label?: string;
 }) {
