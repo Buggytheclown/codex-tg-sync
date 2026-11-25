@@ -1,4 +1,4 @@
-/* Status groups share a vertical list with fixed row positions during a drag. */
+/* Active rows share a single ordered list in each lane. */
 .board .row-list, .pr-lane-body > .row-list {
   display: block; min-height: 0; padding: 0;
 }
@@ -74,8 +74,7 @@
 .board-row-fields .card-priority .g-select-control__button {
   display: grid; grid-template-columns: 1fr; place-items: center; padding: 0; color: inherit;
 }
-.board-row-fields .row-status { display: flex; align-items: center; gap: var(--space-2); }
-.board-row-fields .row-status .g-select { flex: 1; min-width: 0; }
+.board-row-fields .row-status { min-width: 0; }
 .board-row-fields .row-status button, .board-row-fields .row-poll .g-label__text,
 .board-row-fields .ticket-actions > a { font-size: var(--row-meta,var(--type-body)); }
 .board-row-fields .row-ticket { min-width: 0; padding-left: var(--space-8); border-left: var(--stroke) solid var(--border-soft); }
@@ -121,3 +120,15 @@
 }
 .pr-lane-unlinked .pr-lane-body > .row-list { margin-inline: var(--stroke); }
 .board-row-fields .row-poll, .board-row-fields .row-poll .g-label { min-width: 0; max-width: 100%; }
+
+/* The same leading pause mark identifies the section, PR and individual card. */
+.paused-watch-marker {
+  position: absolute; inset-inline-start: var(--space-2); top: 50%; transform: translateY(-50%);
+  display: inline-flex; color: var(--danger);
+}
+.board-section-heading button { position: relative; padding-inline-start: var(--space-24); }
+.pr-lane-leading { position: relative; }
+.pr-lane-heading { padding-inline-start: var(--space-20); }
+.pr-lane-leading > .paused-watch-marker { inset-inline-start: calc(-1 * var(--space-16)); }
+.board-row-fields { position: relative; padding-inline-start: var(--space-24); }
+.board-row-fields > .paused-watch-marker { inset-inline-start: var(--space-4); }

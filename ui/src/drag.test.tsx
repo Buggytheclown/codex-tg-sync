@@ -26,8 +26,8 @@ function dragEvent(element: Element, type: string, y: number, dataTransfer: Retu
   fireEvent(element, Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clientY: y, dataTransfer }));
 }
 function card(id: string) { return document.querySelector<HTMLElement>(`[data-task-id="${id}"]`)!; }
-function order(column = "TODO") {
-  return Array.from(screen.getByRole("region", { name: `${column} column` })
+function order(column = "Active") {
+  return Array.from(screen.getByRole("region", { name: column === "Done" ? "Done column" : "Active tasks" })
     .querySelectorAll<HTMLElement>("[data-task-id], .drop-placeholder"))
     .filter(element => !element.closest(".drag-origin"))
     .map((element) => element.dataset.taskId || "placeholder");
@@ -84,7 +84,7 @@ it("uses the first Escape to cancel a drag and the next Escape to dismiss detail
   render(<App />);
   await screen.findByLabelText("Title");
   const dataTransfer = await startDrag();
-  dragEvent(screen.getByRole("region", { name: "TODO column" }), "dragover", 110, dataTransfer);
+  dragEvent(screen.getByRole("region", { name: "Active tasks" }), "dragover", 110, dataTransfer);
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByLabelText("Drop task here")).toBeNull();
   expect(screen.getByLabelText("Title")).toBeTruthy();
@@ -100,7 +100,7 @@ it("marks the insertion edge without adding row height and reorders equal positi
   expect(card("c").classList.contains("grabbed")).toBe(true);
   expect(screen.queryByText("Moving")).toBeNull();
   expect(order()).toEqual(["a", "b"]);
-  const column = screen.getByRole("region", { name: "TODO column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 160, dataTransfer);
   expect(order()).toEqual(["a", "placeholder", "b"]);
   expect(screen.getByLabelText("Drop task here").style.minHeight).toBe("");
@@ -123,7 +123,7 @@ it("keeps just the original slot on lift and skips a same-position drop", async 
   expect(order()).toEqual(["a", "b"]);
   expect(screen.queryByLabelText('Drop task here')).toBeNull();
   expect(card("c").closest('.drag-origin')).not.toBeNull();
-  const column = screen.getByRole("region", { name: "TODO column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 330, dataTransfer);
   dragEvent(column, "drop", 330, dataTransfer);
   expect(order()).toEqual(["a", "b", "c"]);
@@ -133,7 +133,7 @@ it("keeps just the original slot on lift and skips a same-position drop", async 
 it.each(["dragend", "Escape"])("clears grabbed card and placeholder on %s without a write", async (cancel) => {
   render(<App />);
   const dataTransfer = await startDrag();
-  const column = screen.getByRole("region", { name: "TODO column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 110, dataTransfer);
   if (cancel === "Escape") {
     fireEvent.keyDown(window, { key: "Escape" });
@@ -151,7 +151,7 @@ it("keeps optimistic position through old snapshots and settles without awaiting
   act(() => invalidate());
   const move = deferred<Reply>(); heldMove = move.promise;
   const dataTransfer = await startDrag();
-  const column = screen.getByRole("region", { name: "TODO column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 110, dataTransfer);
   dragEvent(column, "drop", 110, dataTransfer);
   expect(order()).toEqual(["c", "a", "b"]);
@@ -175,7 +175,7 @@ it.each([500, 409])("rolls back a failed save (%s), reconciles, and retains the 
   render(<App />);
   const move = deferred<Reply>(); heldMove = move.promise;
   const dataTransfer = await startDrag();
-  const column = screen.getByRole("region", { name: "TODO column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 110, dataTransfer);
   dragEvent(column, "drop", 110, dataTransfer);
   expect(order()).toEqual(["c", "a", "b"]);
@@ -188,9 +188,9 @@ it.each([500, 409])("rolls back a failed save (%s), reconciles, and retains the 
 it("refreshes queued changes after cancellation and removes the temporary drop target", async () => {
   render(<App />);
   const dataTransfer = await startDrag();
-  const column = screen.getByRole("region", { name: "Inbox column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 5, dataTransfer);
-  expect(order("Inbox")).toEqual(["placeholder"]);
+  expect(order()).toEqual(["placeholder", "a", "b"]);
   expect(within(column).queryByRole("img", { name: "Inbox is empty" })).toBeNull();
   rows = [...rows, task("d")];
   act(() => invalidate());
@@ -198,45 +198,50 @@ it("refreshes queued changes after cancellation and removes the temporary drop t
   dragEvent(card("c"), "dragend", 5, dataTransfer);
   await screen.findByText("Task d");
   expect(within(column).queryByRole("heading")).toBeNull();
-  expect(order("Inbox")).toEqual([]);
+  expect(order()).toEqual(["a", "b", "c", "d"]);
 });
 
 it("inserts across columns on valid Polling drop and rejects unconfigured Polling", async () => {
   rows[2] = task("c", { polling: { ...defaultPolling(), config: { pr_id: "123", login: "reviewer", interval_seconds: 60, conditions: ["new_commit"] } } });
   render(<App />);
   const dataTransfer = await startDrag();
-  const polling = screen.getByRole("region", { name: "Polling column" });
-  dragEvent(polling, "dragover", 5, dataTransfer);
-  dragEvent(polling, "drop", 5, dataTransfer);
-  await waitFor(() => expect(order("Polling")).toEqual(["c"]));
+  const pollingTarget = () => screen.getByText("Polling", { selector: "[data-drop-status]" });
+  dragEvent(pollingTarget(), "dragover", 5, dataTransfer);
+  dragEvent(pollingTarget(), "drop", 5, dataTransfer);
+  await waitFor(() => expect(rows.find(row => row.id === "c")?.column).toBe("polling"));
   await waitFor(() => expect(card("c").getAttribute("aria-busy")).toBe("false"));
-  expect(writes[0].body).toEqual({ expected_version: 1, column: "polling", before_task_id: "" });
+  expect(writes[0].body).toEqual({ expected_version: 1, column: "polling", keep_position: true });
   dragEvent(card("a"), "dragstart", 5, dataTransfer);
-  dragEvent(polling, "dragover", 5, dataTransfer);
-  dragEvent(polling, "drop", 5, dataTransfer);
+  dragEvent(pollingTarget(), "dragover", 5, dataTransfer);
+  dragEvent(pollingTarget(), "drop", 5, dataTransfer);
   await screen.findByRole("tab", { name: "Polling", selected: true });
   expect(writes).toHaveLength(1);
   expect(screen.queryByLabelText("Drop task here")).toBeNull();
 });
 
-it("inserts into the previewed gap of another populated column", async () => {
-  rows[2] = task("c", { column: "inbox" });
+it("keeps Polling when inserting between TODO rows and preserves the position on a status change", async () => {
+  rows[2] = task("c", { column: "polling" });
   render(<App />);
   const dataTransfer = await startDrag();
-  const column = screen.getByRole("region", { name: "TODO column" });
-  dragEvent(column, "dragover", 160, dataTransfer);
-  expect(order()).toEqual(["a", "placeholder", "b"]);
-  dragEvent(column, "drop", 160, dataTransfer);
+  const list = screen.getByRole("region", { name: "Active tasks" });
+  dragEvent(list, "dragover", 160, dataTransfer);
+  dragEvent(list, "drop", 160, dataTransfer);
   await waitFor(() => expect(order()).toEqual(["a", "c", "b"]));
-  expect(writes[0].body.before_task_id).toBe("b");
-  expect(order("Inbox")).toEqual([]);
+  expect(writes[0]).toEqual({path: "/v1/tasks/c/reorder", body: {expected_version: 1, column: "polling", before_task_id: "b"}});
+  const again = await startDrag();
+  const todo = screen.getByText("TODO", {selector: "[data-drop-status]"});
+  dragEvent(todo, "drop", 5, again);
+  await waitFor(() => expect(rows.find(row => row.id === "c")?.column).toBe("todo"));
+  act(() => invalidate());
+  await waitFor(() => expect(order()).toEqual(["a", "c", "b"]));
+  expect(writes[1].body).toMatchObject({column: "todo", keep_position: true});
 });
 
 it("reorders an existing Polling card even when its stored configuration needs attention", async () => {
   rows = rows.map((t) => ({ ...t, column: "polling", polling: defaultPolling() }));
   render(<App />);
   const dataTransfer = await startDrag();
-  const column = screen.getByRole("region", { name: "Polling column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 110, dataTransfer);
   dragEvent(column, "drop", 110, dataTransfer);
   await waitFor(() => expect(order("Polling")).toEqual(["c", "a", "b"]));
@@ -251,7 +256,7 @@ it.each(["held", "rejected"])(
     const move = deferred<Reply>();
     heldMove = move.promise;
     const dataTransfer = await startDrag();
-    const column = screen.getByRole("region", { name: "TODO column" });
+    const column = screen.getByRole("region", { name: "Active tasks" });
     dragEvent(column, "dragover", 110, dataTransfer);
     dragEvent(column, "drop", 110, dataTransfer);
     expect(order()).toEqual(["c", "a", "b"]);
@@ -305,7 +310,7 @@ it("uses the full linked card for midpoint insertion", async () => {
   }));
   const dataTransfer = transfer();
   dragEvent(card("c"), "dragstart", 320, dataTransfer);
-  dragEvent(screen.getByRole("region", { name: "TODO column" }), "dragover", 145, dataTransfer);
+  dragEvent(screen.getByRole("region", { name: "Active tasks" }), "dragover", 145, dataTransfer);
   expect(order()).toEqual(["placeholder", "a", "b"]);
   expect(screen.getByLabelText("Drop task here").style.minHeight).toBe("");
 });
@@ -320,7 +325,7 @@ it("offers an empty destination in the toolbar and keeps status headings out of 
   expect(inbox.classList.contains("drop-active")).toBe(true);
   expect(screen.queryByLabelText("Drop task here")).toBeNull();
   dragEvent(inbox, "drop", 5, dataTransfer);
-  await waitFor(() => expect(order("Inbox")).toEqual(["c"]));
+  await waitFor(() => expect(rows.find(row => row.id === "c")?.column).toBe("inbox"));
   expect(writes).toHaveLength(1);
 });
 
@@ -336,7 +341,7 @@ it("offers hidden Done in place of its toggle and moves without revealing the co
   expect(screen.queryByLabelText("Drop task here")).toBeNull();
   dragEvent(target, "drop", 5, dataTransfer);
   await waitFor(() => expect(rows.find(t => t.id === "c")?.column).toBe("done"));
-  expect(writes).toEqual([{ path: "/v1/tasks/c/move", body: { expected_version: 1, column: "done", before_task_id: "" } }]);
+  expect(writes).toEqual([{ path: "/v1/tasks/c/move", body: { expected_version: 1, column: "done", keep_position: true } }]);
   expect(screen.queryByRole("region", { name: "Done column" })).toBeNull();
   expect(screen.getByRole("button", { name: "Show Done" })).toBe(toggle);
   expect(window.localStorage.getItem("codex-tg.show-done")).not.toBe("true");
@@ -381,7 +386,8 @@ it("uses a whole-card pointer overlay, ignores tiny motion, and saves one drop w
   rows[2] = task("c", { thread_id: "chat-c", source_url: "https://a.yandex-team.ru/review/42" });
   render(<App />);
   await screen.findByRole("button", { name: /Task c/ });
-  const column = screen.getByRole("region", { name: "Inbox column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
+  vi.spyOn(card("a").closest(".board-row")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 350, 200, 80));
   hitTarget = column;
   fireEvent.pointerDown(card("c"), { pointerId: 7, button: 0, clientX: 20, clientY: 320 });
   fireEvent.pointerMove(window, { pointerId: 7, clientX: 22, clientY: 322 });
@@ -393,13 +399,13 @@ it("uses a whole-card pointer overlay, ignores tiny motion, and saves one drop w
   expect(overlay.querySelector('[data-task-id]')).toBeNull();
   expect(overlay.getAttribute('aria-hidden')).toBe('true');
   expect(overlay.querySelector('[role="combobox"]')?.textContent).toContain("Normal");
-  expect(order("Inbox")).toEqual(["placeholder"]);
+  expect(order()).toEqual(["placeholder", "a", "b"]);
   fireEvent.pointerUp(window, { pointerId: 7, clientX: 40, clientY: 340 });
   await waitFor(() => expect(writes).toHaveLength(1));
   fireEvent.click(card("c"), { detail: 1 });
   expect(new URLSearchParams(window.location.search).has('task')).toBe(false);
   await waitFor(() => expect(document.querySelector('.drag-preview')).toBeNull());
-  expect(rows.find(t => t.id === "c")?.column).toBe("inbox");
+  expect(rows.find(t => t.id === "c")?.column).toBe("todo");
 });
 
 it("does not save a new status when targets expand beneath a horizontal grab", async () => {
@@ -408,7 +414,7 @@ it("does not save a new status when targets expand beneath a horizontal grab", a
   const button = card("c");
   vi.spyOn(button.closest(".board-row")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 300, 600, 40));
   fireEvent.pointerDown(button, { pointerId: 7, button: 0, clientX: 80, clientY: 320 });
-  hitTarget = screen.getByRole("region", { name: "Inbox column" });
+  hitTarget = screen.getByRole("region", { name: "Active tasks" });
   fireEvent.pointerMove(window, { pointerId: 7, clientX: 90, clientY: 320 });
   expect(document.querySelector(".drag-preview")).toBeTruthy();
   fireEvent.pointerUp(window, { pointerId: 7, clientX: 90, clientY: 320 });
@@ -451,7 +457,7 @@ it("retargets a landing when a lane moves between React renders", async () => {
 it.each(["pointercancel", "blur", "Escape"])("cancels a pointer gesture on %s without saving or leaving an overlay", async reason => {
   render(<App />);
   await screen.findByRole("button", { name: /Task c/ });
-  hitTarget = screen.getByRole("region", { name: "Inbox column" });
+  hitTarget = screen.getByRole("region", { name: "Active tasks" });
   fireEvent.pointerDown(card("c"), { pointerId: 3, button: 0, clientX: 20, clientY: 320 });
   fireEvent.pointerMove(window, { pointerId: 3, clientX: 40, clientY: 340 });
   expect(document.querySelector('.drag-preview')).not.toBeNull();
@@ -467,7 +473,7 @@ it.each(["pointercancel", "blur", "Escape"])("cancels a pointer gesture on %s wi
 it("lets touch scroll over the card body and starts touch dragging only from its existing grip", async () => {
   render(<App />);
   await screen.findByRole("button", { name: /Task c/ });
-  hitTarget = screen.getByRole("region", { name: "Inbox column" });
+  hitTarget = screen.getByRole("region", { name: "Active tasks" });
   fireEvent.pointerDown(card("c"), { pointerId: 3, pointerType: 'touch', button: 0, clientX: 20, clientY: 320 });
   fireEvent.pointerMove(window, { pointerId: 3, clientX: 40, clientY: 340 });
   expect(document.querySelector('.drag-preview')).toBeNull();
@@ -482,7 +488,7 @@ it("lets touch scroll over the card body and starts touch dragging only from its
 it("ignores another pointer and cancels release outside the board", async () => {
   render(<App />);
   await screen.findByRole("button", { name: /Task c/ });
-  hitTarget = screen.getByRole("region", { name: "Inbox column" });
+  hitTarget = screen.getByRole("region", { name: "Active tasks" });
   fireEvent.pointerDown(card("c"), { pointerId: 7, button: 0, clientX: 20, clientY: 320 });
   fireEvent.pointerMove(window, { pointerId: 7, clientX: 40, clientY: 340 });
   fireEvent.pointerCancel(window, { pointerId: 8 });
@@ -499,7 +505,7 @@ it("ignores another pointer and cancels release outside the board", async () => 
 it("removes the pointer overlay and global drag state on unmount", async () => {
   const view = render(<App />);
   await screen.findByRole("button", { name: /Task c/ });
-  hitTarget = screen.getByRole("region", { name: "Inbox column" });
+  hitTarget = screen.getByRole("region", { name: "Active tasks" });
   fireEvent.pointerDown(card("c"), { pointerId: 7, button: 0, clientX: 20, clientY: 320 });
   fireEvent.pointerMove(window, { pointerId: 7, clientX: 40, clientY: 340 });
   expect(document.querySelector('.drag-preview')).not.toBeNull();
@@ -552,7 +558,7 @@ it("uses the whole expanded Done target without an insertion gap and rolls back 
   await act(async () => move.resolve(reply({ error: "Move rejected" }, 409)));
   expect(order("Done")).toEqual(["old"]);
   expect(within(done).queryByRole("heading", { name: "Today" })).toBeNull();
-  expect(writes[0].body.before_task_id).toBe("");
+  expect(writes[0].body.keep_position).toBe(true);
 });
 
 it("does not reorder a card within chronological Done and resumes queued refresh", async () => {

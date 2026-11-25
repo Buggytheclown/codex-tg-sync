@@ -1,5 +1,6 @@
-import type { ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import type { ComponentProps, InputHTMLAttributes, ReactElement, ReactNode, TextareaHTMLAttributes } from "react";
 import { Alert, Select, TextArea, TextInput } from "@gravity-ui/uikit";
+import { columns, labels, type Column } from "./model";
 
 type BoardInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "size" | "type" | "value" | "defaultValue"> &
   Pick<ComponentProps<typeof TextInput>, "type" | "hasClear" | "startContent" | "value" | "defaultValue" | "size">;
@@ -45,18 +46,30 @@ type BoardSelectProps<T extends string> = {
   view?: "normal" | "clear";
   align?: "start" | "end";
   selectedText?: ReactNode;
+  renderValue?: (value: T) => ReactElement;
 };
 
 export function BoardSelect<T extends string>({
-  value, options, onChange, label, "aria-label": ariaLabel, align, selectedText, ...props
+  value, options, onChange, label, "aria-label": ariaLabel, align, selectedText, renderValue, ...props
 }: BoardSelectProps<T>) {
+  const selected = selectedText ?? renderValue?.(value);
   return <Select<unknown, T> {...props} size="s" aria-label={ariaLabel ?? label}
     value={options.some(option => option.value === value) ? [value] : []}
     options={options.map(option => ({ value: option.value, content: option.icon ? `${option.icon} ${option.label}` : option.label }))}
-    renderSelectedOptions={selectedText ? () => selectedText : undefined}
+    renderOption={renderValue && (option => renderValue(option.value))}
+    renderSelectedOptions={selected != null ? () => selected : undefined}
     popupPlacement={align === "end" ? ["bottom-end", "top-end"] : undefined}
     popupClassName="board-select-popup"
     onUpdate={([next]) => { if (next !== undefined && next !== value) onChange(next); }} />;
+}
+
+const statusOptions = columns.map(value => ({ value, label: labels[value] }));
+function statusLabel(value: Column) {
+  return <span className={`status-option ${value}`}><span className="column-dot" aria-hidden="true" />{labels[value]}</span>;
+}
+
+export function StatusSelect(props: Omit<BoardSelectProps<Column>, "options" | "selectedText" | "renderValue">) {
+  return <BoardSelect {...props} options={statusOptions} renderValue={statusLabel} />;
 }
 
 export function Feedback({ role = "alert", theme = role === "alert" ? "danger" : "info", title, actions, className, children }: {

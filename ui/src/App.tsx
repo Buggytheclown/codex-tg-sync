@@ -43,19 +43,18 @@ import { PRControl } from "./PRControl";
 import { DetailPlaceholder } from "./DetailPlaceholder";
 import { useDetailPresence } from "./useDetailPresence";
 import { DescriptionField } from "./DescriptionField";
-import { BoardInput, BoardSelect, BoardTextArea, Feedback } from "./controls";
+import { BoardInput, BoardSelect, BoardTextArea, Feedback, StatusSelect } from "./controls";
 import { Button, Card as GravityCard, Disclosure, Label, Link, Tab as GravityTab, TabList } from "@gravity-ui/uikit";
 import { CardPollers, CompactPoller } from "./CardPollers";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRDoneDialog } from "./PRDoneDialog";
 import {
   acceptPersonalBoard, cardMatchesQuery, loadingPersonalBoard, personalBoardLayout,
-  personalListNotice, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
+  personalListNotice, PausedWatchMarker, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
 } from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
 import { browserViewStorage, personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
 import type { BoardViewStorage } from "./usePRBoardPreferences";
-const columnOptions = columns.map(value => ({ value, label: labels[value] }));
 const priorityOptions = [{ value: "low", label: "Low", icon: "↓" }, { value: "normal", label: "Normal", icon: "—" }, { value: "high", label: "High", icon: "↑" }] as const;
 type Tab = "overview" | "polling" | "history";
 type OverviewValues = { title: string; description: string; priority: Priority };
@@ -253,6 +252,7 @@ export function TaskCard({
   onDragStart,
   onDragEnd,
   onPointerDown,
+  pausedWatch,
   boardLane,
   boardSection,
   boardRoles,
@@ -274,6 +274,7 @@ export function TaskCard({
   onDragStart?: (e: React.DragEvent<HTMLButtonElement>) => void;
   onDragEnd?: () => void;
   onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  pausedWatch?: boolean;
   boardLane?: string;
   boardSection?: BoardSectionID;
   boardRoles?: string;
@@ -343,11 +344,10 @@ export function TaskCard({
   return (
     <GravityCard view="outlined" className={`card-with-link${onMove ? " board-row" : ""}${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
     {onMove ? <div className="board-row-fields">
+      {pausedWatch && <PausedWatchMarker hint="PR watch paused. Review the chat, then return this card to Polling." />}
       <CodexConnection task={task} linking={linking} disabled={controlsDisabled || !onLink} onToggle={() => toggleChat?.()} />
       {priorityField}
-      <div className={`row-status ${task.column}`}><span className="column-dot" />
-        <BoardSelect aria-label={`Status for ${task.title}`} value={task.column} options={columnOptions} view="clear" disabled={controlsDisabled} onChange={onMove} />
-      </div>
+      <StatusSelect className="row-status" aria-label={`Status for ${task.title}`} value={task.column} view="clear" disabled={controlsDisabled} onChange={onMove} />
       <span className="row-poll"><CompactPoller polling={task.polling} column={task.column} /></span>
       <div className="row-ticket">{onTicket && task.card_type !== "pr"
         ? <TicketControl task={task} busy={controlsDisabled} onSave={onTicket} onEditingChange={setEditingTicket} />
@@ -794,9 +794,8 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       throw err;
     } finally { if (mounted.current) setBusy(false); }
   };
-  const move = async (task: Card, column: Column, beforeID = "") => {
+  const move = async (task: Card, column: Column, beforeID?: string) => {
     if (pendingMove.current || busy || (column === "done" && task.column === "done")) return;
-    if (column === "done") beforeID = "";
     if (column === "polling" && task.column !== column) {
       const problem = task.polling ? task.polling.problem : pollingProblem();
       if (problem) {
@@ -826,7 +825,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       const response = await api<Task | Card>(`/v1/tasks/${task.id}/${sameColumn ? "reorder" : "move"}`, "POST", {
         expected_version: expectedVersion,
         column,
-        before_task_id: beforeID,
+        ...(beforeID === undefined ? { keep_position: true } : { before_task_id: beforeID }),
       });
       if (!mounted.current) return;
       const saved = "config" in response ? compactTask(response, task.polling?.rules) : response;
@@ -887,36 +886,33 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       }
     }
   };
-  const insertionAt = (element: HTMLElement, y: number, column: Column): DropPosition | null => {
+  const insertionAt = (element: HTMLElement, y: number, archive: boolean): DropPosition | null => {
     const moving = tasks.find(task => task.id === dragRef.current);
     const lane = element.dataset.lane;
-    if (column === "done") return { column, beforeID: "", lane };
-    if (moving && activeLaneFor(moving) !== lane) return null;
+    if (archive) return { column: "done", beforeID: "", lane };
+    if (!moving || moving.column === "done" || activeLaneFor(moving) !== lane) return null;
     const candidates = Array.from(element.querySelectorAll<HTMLElement>("[data-task-id]"))
       .filter((card) => card.dataset.taskId !== dragRef.current);
     const before = candidates.find((card) => {
       const rect = motion.current!.layoutRect(card.closest<HTMLElement>(".card-with-link") || card);
       return y < rect.top + rect.height / 2;
     });
-    return { column, beforeID: before?.dataset.taskId || "", lane };
+    return { column: moving.column, beforeID: before?.dataset.taskId || "", lane };
   };
   const finishDrag = (target: DropPosition | null) => {
     const task = tasks.find(t => t.id === dragRef.current);
     clearDrag(false);
-    const original = (task?.column === "done" ? doneTasks : cardsInLane(task?.id)).filter(t => t.column === task?.column).sort(compareBoardTasks);
+    const original = (task?.column === "done" ? doneTasks : cardsInLane(task?.id)).slice().sort(compareBoardTasks);
     const next = original[original.findIndex(t => t.id === task?.id) + 1]?.id || "";
     if (task && target && !(task.column === target.column && (target.column === "done" || next === target.beforeID))) {
-      void move(task, target.column, target.beforeID);
+      void move(task, target.column, task.column === target.column ? target.beforeID : undefined);
     } else if (queuedRefresh.current) void refresh();
   };
-  const drop = (e: React.DragEvent<HTMLElement>, column: Column) => {
+  const drop = (e: React.DragEvent<HTMLElement>, archive: boolean) => {
     e.preventDefault();
     if (cancelledDrag.current || pendingMove.current || !dragRef.current) return;
-    const lane = e.currentTarget.dataset.lane;
-    const target = !showDone && column === "done" ? { column, beforeID: "" }
-      : insertion?.column === column && insertion.lane === lane
-        ? insertion : insertionAt(e.currentTarget, e.clientY, column);
-    finishDrag(target);
+    const preview = insertion && !insertion.toolbar && insertion.lane === e.currentTarget.dataset.lane && (insertion.column === "done") === archive;
+    finishDrag(preview ? insertion : insertionAt(e.currentTarget, e.clientY, archive));
   };
   const created = (task: Task) => {
     setDetailDismissed(false);
@@ -968,103 +964,100 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     drop: finishDrag,
   };
   const selectedSourceKind = selected ? taskSourceKind(selected, sources.find(source => source.id === selected.source_task_id)) : undefined;
-  const renderColumns = (cards: Card[], lane?: string, archive = false, section?: BoardSectionID, roles?: string) => (
-    <div className={`board-columns row-list${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
-      {columns.filter(column => archive ? column === "done" : column !== "done").map((column) => {
-        const list = cards
-          .filter((t) => t.column === column)
-          .sort(compareBoardTasks);
-        const placeholder = column !== "done" && drag && insertion?.column === column && !insertion.toolbar && insertion.lane === lane ? (
-          <div
-            className="drop-placeholder"
-            role="status"
-            aria-label="Drop task here"
-          />
-        ) : null;
-        return (
-          <section
-            key={column}
-            className={`column ${column}${column === "done" && drag && insertion?.column === "done" && insertion.lane === lane && activeTasks.some(t => t.id === drag) ? " done-drop-active" : ""}`}
-            data-column={column}
-            data-lane={lane}
-            aria-label={`${labels[column]} column`}
-            onDragOver={(e) => {
-              if (!dragRef.current || pendingMove.current) return;
-              const target = insertionAt(e.currentTarget, e.clientY, column);
-              if (!target) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "move";
-              setInsertion(target);
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInsertion(null);
-            }}
-            onDrop={(e) => drop(e, column)}
-          >
-            {archive && <div className="column-heading">
-              <h2>
-                <span className="column-dot" />
-                {labels[column]}{" "}
-                <span className="count">{list.length}</span>
-              </h2>
-            </div>}
-            <div className="column-cards">
-              {list.map((task, index) => (
-                <Fragment key={task.id}>
-                  {column === "done" && (index === 0 || doneDay(task.done_at) !== doneDay(list[index - 1].done_at)) && (
-                    <h3 className="done-day">{doneDayLabel(doneDay(task.done_at))}</h3>
-                  )}
-                  <div className={`card-slot${drag === task.id ? " drag-origin" : ""}`}>
-                    {insertion?.beforeID === task.id && placeholder}
-                    <TaskCard
-                      task={task}
-                      onMove={column => void move(task, column)}
-                      boardLane={lane}
-                      boardSection={section}
-                      boardRoles={roles}
-                      onInlineEditing={onInlineEditing}
-                      sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
-                      selected={visibleSelection === task.id}
-                      grabbed={drag === task.id}
-                      saving={savingID === task.id}
-                      disabled={busy}
-                      onSelect={() => select(task)}
-                      controlsDisabled={busy || !!drag}
-                      onPriority={(priority) => saveCardPriority(task, priority)}
-                      onTicket={(url, version) => saveTicket(task, url, version)}
-                      onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${task.id}/chat`, "POST", { expected_version, thread_id })}
-                      onPointerDown={e => motion.current!.pointerDown(e.nativeEvent, task.id, e.currentTarget, busy)}
-                      onDragStart={e => {
-                        if (busy) { e.preventDefault(); return; }
-                        beginDrag(task.id);
-                      }}
-                      onDragEnd={() => clearDrag()}
-                    />
-                  </div>
-                </Fragment>
-              ))}
-              {insertion?.beforeID === "" && placeholder}
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
-  const renderPRLanes = (section: "outgoing" | "assigned" | "linked") => layout.groups[section].map(({ pr, roles, cards }) => {
+  const renderColumns = (cards: Card[], lane?: string, archive = false, section?: BoardSectionID, roles?: string, pausedWatches?: ReadonlyMap<string, string>) => {
+    const list = [...cards].sort(compareBoardTasks);
+    const placeholder = !archive && drag && insertion && insertion.column !== "done" && !insertion.toolbar && insertion.lane === lane ? (
+      <div
+        className="drop-placeholder"
+        role="status"
+        aria-label="Drop task here"
+      />
+    ) : null;
+    return (
+      <div className={`board-columns row-list${lane ? " pr-lane-columns" : ""}${archive ? " done-archive" : " done-hidden"}`}>
+        <section
+          className={`column ${archive ? "done" : "active"}${archive && drag && insertion?.column === "done" && insertion.lane === lane && activeTasks.some(t => t.id === drag) ? " done-drop-active" : ""}`}
+          data-task-list={archive ? "done" : "active"}
+          data-lane={lane}
+          aria-label={archive ? "Done column" : "Active tasks"}
+          onDragOver={(e) => {
+            if (!dragRef.current || pendingMove.current) return;
+            const target = insertionAt(e.currentTarget, e.clientY, archive);
+            if (!target) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            setInsertion(target);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInsertion(null);
+          }}
+          onDrop={(e) => drop(e, archive)}
+        >
+          {archive && <div className="column-heading">
+            <h2>
+              <span className="column-dot" />
+              Done{" "}
+              <span className="count">{list.length}</span>
+            </h2>
+          </div>}
+          <div className="column-cards">
+            {list.map((task, index) => (
+              <Fragment key={task.id}>
+                {archive && (index === 0 || doneDay(task.done_at) !== doneDay(list[index - 1].done_at)) && (
+                  <h3 className="done-day">{doneDayLabel(doneDay(task.done_at))}</h3>
+                )}
+                <div className={`card-slot${drag === task.id ? " drag-origin" : ""}`}>
+                  {insertion?.beforeID === task.id && placeholder}
+                  <TaskCard
+                    task={task}
+                    onMove={column => void move(task, column)}
+                    pausedWatch={pausedWatches?.has(task.id)}
+                    boardLane={lane}
+                    boardSection={section}
+                    boardRoles={roles}
+                    onInlineEditing={onInlineEditing}
+                    sourceKind={taskSourceKind(task, sources.find(s => s.id === task.source_task_id))}
+                    selected={visibleSelection === task.id}
+                    grabbed={drag === task.id}
+                    saving={savingID === task.id}
+                    disabled={busy}
+                    onSelect={() => select(task)}
+                    controlsDisabled={busy || !!drag}
+                    onPriority={(priority) => saveCardPriority(task, priority)}
+                    onTicket={(url, version) => saveTicket(task, url, version)}
+                    onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${task.id}/chat`, "POST", { expected_version, thread_id })}
+                    onPointerDown={e => motion.current!.pointerDown(e.nativeEvent, task.id, e.currentTarget, busy)}
+                    onDragStart={e => {
+                      if (busy) { e.preventDefault(); return; }
+                      beginDrag(task.id);
+                    }}
+                    onDragEnd={() => clearDrag()}
+                  />
+                </div>
+              </Fragment>
+            ))}
+            {insertion?.beforeID === "" && placeholder}
+          </div>
+        </section>
+      </div>
+    );
+  };
+  const renderPRLanes = (section: "outgoing" | "assigned" | "linked") => layout.groups[section].map(({ pr, roles, cards, pausedWatches }) => {
     const canMove = pr.lifecycle === "merged" && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
     const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
     const folded = collapsedPRs.has(pr.id);
     const bodyID = `pr-lane-${section}-${pr.id}-body`;
     const disclosure = cards.length ? { expanded: !folded, controls: bodyID, toggle: () => toggleLane(pr.id) } : undefined;
     const content = <div className="pr-lane" data-expanded={disclosure?.expanded}>
-      <PRLaneHeader pr={pr} roles={roles} section={section} disclosure={disclosure} onMoveDone={onMoveDone} busy={busy || !!drag} />
+      <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure} onMoveDone={onMoveDone} busy={busy || !!drag} />
       {disclosure && <div className="pr-lane-disclosure" id={bodyID} inert={folded} aria-hidden={folded || undefined}>
-        <div className="pr-lane-body">{renderColumns(cards, pr.id, false, section, [...roles].join(","))}</div>
+        <div className="pr-lane-body">{renderColumns(cards, pr.id, false, section, [...roles].join(","), pausedWatches)}</div>
       </div>}
     </div>;
     return { id: pr.id, content };
   });
   const renderSection = (id: BoardSectionID) => <BoardSection id={id}
+    pausedWatch={(id === "assigned" || id === "outgoing") && layout.pausedSections[id]}
     count={layout.counts[id]} notice={personalListNotice(personalPRs, id)}
     collapsed={collapsedSections.has(id)} disabled={!!drag} onToggle={() => {
       if (!dragRef.current) toggleSection(id);
@@ -1111,7 +1104,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
               onDragLeave={e => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInsertion(null);
               }}
-              onDrop={e => { if (!showDone && dragRef.current) drop(e, "done"); }}
+              onDrop={e => { if (!showDone && dragRef.current) drop(e, true); }}
               onClick={() => {
                 if (dragRef.current) return;
                 const visible = !showDone;
@@ -1279,7 +1272,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                     {
                       expected_version: expectedVersion,
                       column: enabled ? "polling" : "todo",
-                      position: selected.position,
+                      keep_position: true,
                     },
                   );
                   return moved;
@@ -1308,7 +1301,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             onSavePolling={input => mutate<Task>(`/v1/tasks/${selected.id}`, "PATCH", input)}
             onActivate={async task => {
               const moved = await mutate<Task>(`/v1/tasks/${task.id}/move`, "POST", {
-                expected_version: task.version, column: "polling", position: task.position,
+                expected_version: task.version, column: "polling", keep_position: true,
               });
               setActivationRequested(false);
               return moved;
@@ -1370,7 +1363,7 @@ export function TaskInspector({
           {tab === "overview" ? title : <span className="detail-title-text">{titleText}</span>}
         </h2>
         <div className="detail-badges">
-          <BoardSelect className="column-select" label="Move task" value={task.column} options={columnOptions} disabled={busy}
+          <StatusSelect className="column-select" label="Move task" value={task.column} disabled={busy}
             onChange={onMove} />
           <TaskExecutionBadge task={task} />
           {priority}
@@ -1431,7 +1424,7 @@ function CodexConnection({ task, linking, disabled, onToggle }: { task: Pick<Tas
   const running = !!task.thread_id && executionLabel(task) === "Running";
   const icon = <>
     <ServiceIcon service="codex" className="codex-logo" />
-    {running && <span className="codex-running-dot" role="status" aria-label="Codex running" />}
+    {running && <span className="codex-running-ring" role="status" aria-label="Codex running" />}
     {!task.thread_id && <span className="codex-add" aria-hidden="true">＋</span>}
   </>;
   return <span className="codex-connection">{task.thread_id

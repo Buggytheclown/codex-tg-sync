@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { boardSectionLabels, type BoardSectionID } from "./PersonalPRBoard";
+import { PausedWatchMarker, boardSectionLabels, type BoardSectionID } from "./PersonalPRBoard";
 
 function boardScrollRoot(section: Element) {
   const board = section.closest<HTMLElement>(".board");
@@ -12,10 +12,11 @@ function scrollUp(root: HTMLElement | null, delta: number) {
   else window.scrollBy({ top: delta, behavior: "instant" });
 }
 
-export function BoardSection({ id, count, notice, collapsed, disabled, onToggle, children }: {
+export function BoardSection({ id, count, notice, pausedWatch, collapsed, disabled, onToggle, children }: {
   id: BoardSectionID;
   count: number;
   notice?: string;
+  pausedWatch?: boolean;
   collapsed: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -26,6 +27,7 @@ export function BoardSection({ id, count, notice, collapsed, disabled, onToggle,
   const countID = `board-section-${id}-count`;
   const bodyID = `board-section-${id}-body`;
   const unit = id === "unlinked" ? "card" : "PR lane";
+  const watchHint = pausedWatch ? "PR watch paused in this section. Follow the pause marker to the card." : undefined;
   return <section className={`board-section${id === "unlinked" ? " pr-lane-unlinked" : ""}`}
     aria-labelledby={titleID} data-section={id} data-sticky={!collapsed && count > 0}>
     <h2 className="board-section-heading">
@@ -40,12 +42,13 @@ export function BoardSection({ id, count, notice, collapsed, disabled, onToggle,
           event.currentTarget.focus({ preventScroll: true });
           onToggle();
         }}>
+        {watchHint && <PausedWatchMarker hint={watchHint} />}
         <span className="pr-lane-chevron" aria-hidden="true" />
         <span id={titleID}>{label}</span>
         {notice && <span className="board-section-notice">{notice}</span>}
         <span className="board-section-divider" aria-hidden="true" />
         <span className="count board-section-count" aria-hidden="true">{notice ? "—" : count}</span>
-        <span id={countID} hidden>{notice ? `Count unknown. ${notice}` : `${count} ${unit}${count === 1 ? "" : "s"}`}</span>
+        <span id={countID} hidden>{notice ? `Count unknown. ${notice}` : `${count} ${unit}${count === 1 ? "" : "s"}`}{watchHint && `. ${watchHint}`}</span>
       </button>
     </h2>
     <div id={bodyID} className="board-section-body" inert={collapsed} aria-hidden={collapsed || undefined}

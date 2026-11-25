@@ -4,14 +4,13 @@ import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
 import { TicketControl } from "../TicketControl";
 import FileText from "@gravity-ui/icons/FileText";
 import { TaskChatDialog } from "../forms";
-import { BoardSelect } from "../controls";
-import { codexURL, columns, labels } from "../model";
+import { StatusSelect } from "../controls";
+import { codexURL } from "../model";
 import type { Column, Priority, Task, TaskCard } from "../model";
 import { ScheduleIcon, ServiceIcon } from "../ServiceIcons";
 import { ticketLabel } from "../ticket";
 import "./compactRows.css";
 
-const statusOptions = columns.map(value => ({ value, label: labels[value] }));
 const prioritySigns = { high: "↑", normal: "—", low: "↓" };
 
 type RowActions = {
@@ -39,9 +38,8 @@ export function CompactRow({ sample, selected, aligned, busy = false, onSelect, 
       <option value="high">↑ High</option><option value="normal">— Normal</option><option value="low">↓ Low</option>
     </select>
   </label>;
-  const statusField = <div className={`cr-status ${status}`}><span className="column-dot" />
-    <BoardSelect aria-label={`Status for ${sample.title}`} value={status} options={statusOptions} disabled={busy} onChange={onStatus} view="clear" />
-  </div>;
+  const statusField = <StatusSelect className="cr-status" aria-label={`Status for ${sample.title}`}
+    value={status} disabled={busy} onChange={onStatus} view="clear" />;
   const title = <button className="cr-title" aria-pressed={selected} aria-label={`${sample.card_type} · ${sample.title}`} title={sample.title} onClick={onSelect}>
     <TypeIcon />
     <span>{sample.title}</span>

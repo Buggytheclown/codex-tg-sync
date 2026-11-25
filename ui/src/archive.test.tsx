@@ -101,7 +101,7 @@ it("does not resurrect an owned Done response after another client reopens the c
  await waitFor(()=>expect(current.column).toBe("done"));
  fireEvent.click(screen.getByRole("button",{name:"Show Done"}));await screen.findByRole("button",{name:/TASK fixture/});
  current={...current,column:"todo",version:3};await act(async()=>{invalidate()});
- await waitFor(()=>expect(screen.getByRole("region",{name:"TODO column"}).querySelector('[data-task-id="fixture"]')).toBeTruthy());
+ await waitFor(()=>expect(screen.getByRole("region",{name:"Active tasks"}).querySelector('[data-task-id="fixture"]')).toBeTruthy());
  fireEvent.click(screen.getByRole("button",{name:"Hide Done"}));fireEvent.click(screen.getByRole("button",{name:"Show Done"}));
  await act(async()=>{});
  expect(screen.getAllByRole("button",{name:/TASK fixture/})).toHaveLength(1);

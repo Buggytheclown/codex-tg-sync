@@ -1,3 +1,4 @@
+import CirclePauseFill from "@gravity-ui/icons/CirclePauseFill";
 import { Button, Label, Link } from "@gravity-ui/uikit";
 
 import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
@@ -98,6 +99,14 @@ export function personalListNotice(board: PersonalBoard, section: BoardSectionID
   return "PR list unavailable";
 }
 
+function pausedWatchFor(card: TaskCard, prID: string) {
+  if ((card.column !== "inbox" && card.column !== "todo") || !card.polling) return false;
+  const { rules, type } = card.polling;
+  return rules?.length
+    ? rules.some(rule => rule.type === "pr_wait" && (!rule.pr_id || rule.pr_id === prID))
+    : type === "pr_wait";
+}
+
 export function personalBoardLayout(
   board: PersonalBoard,
   collapsed: ReadonlySet<BoardSectionID>,
@@ -133,11 +142,11 @@ export function personalBoardLayout(
     unique.set(id, { pr: { id, summary: "", common_status: "", label: "Status pending" }, roles: new Set() });
   }
 
-  type Lane = Entry & { cards: TaskCard[]; matches: boolean; editingSection?: PRSectionID };
+  type Lane = Entry & { pausedWatches: Map<string, string>; cards: TaskCard[]; matches: boolean; editingSection?: PRSectionID };
   const byID = new Map<string, Lane>();
   for (const [id, entry] of unique) {
     const pr = entry.pr;
-    byID.set(id, { ...entry, cards: [], matches:
+    byID.set(id, { ...entry, pausedWatches: new Map(), cards: [], matches:
       [pr.id, pr.url, pr.summary, pr.author, ...(pr.issues || [])].join(" ").toLowerCase().includes(needle) });
   }
 
@@ -145,13 +154,18 @@ export function personalBoardLayout(
   const laneByCard = new Map<string, string>();
   for (const card of cards) {
     const id = effectivePRID(card);
+    const linkedLane = id ? byID.get(id) : undefined;
+    if (linkedLane?.roles.size && linkedLane.pr.lifecycle !== "merged" && linkedLane.pr.lifecycle !== "discarded"
+      && pausedWatchFor(card, linkedLane.pr.id)) {
+      linkedLane.pausedWatches.set(card.id, card.title);
+    }
     const matches = cardMatchesQuery(card, needle);
     const edit = inlineEdits.get(card.id);
     if (edit && !edit.lane && matches) {
       loose.push(card);
       continue;
     }
-    const lane = (edit?.lane && byID.get(edit.lane)) || (id && byID.get(id));
+    const lane = (edit?.lane && byID.get(edit.lane)) || linkedLane;
     if (lane && (lane.matches || matches)) {
       lane.cards.push(card);
       laneByCard.set(card.id, lane.pr.id);
@@ -185,17 +199,30 @@ export function personalBoardLayout(
     groups[section].push(lane);
     sectionsByPR.set(lane.pr.id, section);
   }
+  const outgoing = lanes.filter(lane => sectionFor(lane, "outgoing") === "outgoing");
+  const assigned = lanes.filter(lane => sectionFor(lane, "assigned") === "assigned");
+  const pausedSections = {
+    outgoing: outgoing.some(lane => lane.pausedWatches.size > 0),
+    assigned: assigned.some(lane => lane.pausedWatches.size > 0),
+  };
   const counts = {
-    outgoing: lanes.filter(lane => sectionFor(lane, "outgoing") === "outgoing").length,
-    assigned: lanes.filter(lane => sectionFor(lane, "assigned") === "assigned").length,
+    outgoing: outgoing.length,
+    assigned: assigned.length,
     linked: groups.linked.length,
     unlinked: loose.length,
   };
-  return { lanes, groups, counts, sectionsByPR, loose, laneByCard };
+  return { lanes, groups, counts, pausedSections, sectionsByPR, loose, laneByCard };
 }
 
-export function PRLaneHeader({ pr, roles, section, disclosure, onMoveDone, busy }: {
+export function PausedWatchMarker({ hint }: { hint: string }) {
+  return <span className="paused-watch-marker" role="img" aria-label={hint} title={hint}>
+    <CirclePauseFill width={14} height={14} aria-hidden="true" />
+  </span>;
+}
+
+export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, onMoveDone, busy }: {
   pr: PersonalPR; roles: ReadonlySet<PersonalListID>; section: PRSectionID;
+  pausedWatches?: ReadonlyMap<string, string>;
   disclosure?: { expanded: boolean; controls: string; toggle: () => void };
   onMoveDone?: () => void; busy?: boolean;
 }) {
@@ -204,12 +231,15 @@ export function PRLaneHeader({ pr, roles, section, disclosure, onMoveDone, busy 
   const title = pr.summary || `PR #${pr.id}`;
   const author = section === "outgoing" ? undefined : pr.author;
   const reviewers = section === "assigned" ? undefined : pr.reviewers;
+  const watchHint = pausedWatches?.size
+    ? `PR watch paused. Return to Polling after reviewing the chat: ${[...pausedWatches.values()].join(", ")}` : undefined;
   return <div className="pr-lane-heading" onClick={disclosure && (event => {
     if (event.target instanceof Element && !event.target.closest("a, button")) disclosure.toggle();
   })}>
     <div className="pr-lane-leading">
+      {watchHint && <PausedWatchMarker hint={watchHint} />}
       {disclosure && <button type="button" className="pr-lane-toggle" onClick={disclosure.toggle}
-        aria-label={title} aria-expanded={disclosure.expanded} aria-controls={disclosure.controls}>
+        aria-label={title} aria-description={watchHint} aria-expanded={disclosure.expanded} aria-controls={disclosure.controls}>
         <span className="pr-lane-chevron" aria-hidden="true" />
       </button>}
       <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>

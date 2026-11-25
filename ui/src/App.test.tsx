@@ -448,7 +448,7 @@ it("keeps empty status groups quiet and offers task creation in the header", asy
   for (const text of ["YOUR WORKSPACE", "Local workspace", "Local task board", "Create tasks as work arrives.", "HOW IT WORKS", "Incoming", "Next up", "Reading a card leaves its state unchanged.", "Prompt rules choose Telegram approval or automatic start.", "Select a card to see its details."]) {
     expect(screen.queryByText(text)).toBeNull();
   }
-  expect(within(screen.getByRole("region", { name: "Inbox column" })).queryByRole("heading")).toBeNull();
+  expect(within(screen.getByRole("region", { name: "Active tasks" })).queryByRole("heading")).toBeNull();
   expect(screen.getByRole("button", { name: /New task/ })).toBeTruthy();
   expect(calls.every(call => call.method === "GET")).toBe(true);
 });
@@ -936,7 +936,12 @@ it("offers one card priority control and separate keyboard targets for ticket an
   const wrapper = select.closest<HTMLElement>(".card-with-link")!;
   const card = within(wrapper).getByRole("button", { name: /TASK Review the next revision/ });
   expect(within(wrapper).getAllByRole("combobox")).toHaveLength(2);
-  expect(within(wrapper).getByRole("combobox", { name: "Status for Review the next revision" })).toBeTruthy();
+  const status = within(wrapper).getByRole("combobox", { name: "Status for Review the next revision" });
+  const dot = status.querySelector(".column-dot");
+  expect(dot?.getAttribute("aria-hidden")).toBe("true");
+  fireEvent.click(dot!);
+  expect(screen.getByRole("option", { name: "Polling" }).querySelector(".column-dot")).not.toBeNull();
+  fireEvent.keyDown(status, { key: "Escape" });
   expect(wrapper.querySelector(".row-poll")?.textContent).toBe("");
   expect(card.querySelector("a, select, input, textarea, button")).toBeNull();
   expect(within(wrapper).queryByRole("img", { name: "High priority" })).toBeNull();
@@ -1108,7 +1113,7 @@ describe("board operator flows", () => {
     });
     const dataTransfer = { setData() {}, getData: () => rows[0].id };
     fireEvent.dragStart(document.querySelector('[data-task-id]')!, { dataTransfer });
-    fireEvent.drop(screen.getByRole("region", { name: "Polling column" }), { dataTransfer });
+    fireEvent.drop(screen.getByText("Polling", {selector: "[data-drop-status]"}), { dataTransfer });
     await screen.findByRole("tab", { name: "Polling", selected: true });
     expect(calls.some((c) => c.method !== "GET")).toBe(false);
   });
@@ -1338,7 +1343,7 @@ it("pauses a source independently while preserving its unsaved child draft", asy
     {
       path: "/v1/tasks/source/move",
       method: "POST",
-      body: { expected_version: 3, column: "todo", position: 1 },
+      body: { expected_version: 3, column: "todo", keep_position: true },
     },
   ]);
   expect((initialPrompt() as HTMLTextAreaElement).value).toBe(
@@ -1529,8 +1534,8 @@ it("does not promote stale full settings to the compact reorder version", async 
   const card = document.querySelector('[data-task-id="task-1"]')!;
   const dataTransfer = { setData() {}, getData: () => "task-1", effectAllowed: "", dropEffect: "" };
   fireEvent.dragStart(card, { dataTransfer });
-  fireEvent.dragOver(screen.getByRole("region", { name: "TODO column" }), { dataTransfer, clientY: 100 });
-  fireEvent.drop(screen.getByRole("region", { name: "TODO column" }), { dataTransfer, clientY: 100 });
+  fireEvent.dragOver(screen.getByRole("region", { name: "Active tasks" }), { dataTransfer, clientY: 100 });
+  fireEvent.drop(screen.getByRole("region", { name: "Active tasks" }), { dataTransfer, clientY: 100 });
   await waitFor(() => expect(rows[0].version).toBe(3));
   await waitFor(() => expect(detailReads).toBeGreaterThan(2));
   resolve({ ok: true, status: 200, json: async () => makeTask({ version: 2, config: { ...emptyConfig(), initial_prompt: "Delayed obsolete settings" } }) } as Response);
@@ -2101,7 +2106,7 @@ it.each([
   render(<App />);
   await screen.findByText("Linked PR");
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: query } });
-  const column = screen.getByRole("region", { name: "TODO column" });
+  const column = screen.getByRole("region", { name: "Active tasks" });
   expect(within(column).getByText(title)).toBeTruthy();
   expect(column.querySelectorAll("[data-task-id]")).toHaveLength(1);
   expect(calls.some(c => /^\/v1\/tasks\/[^/]+$/.test(c.path))).toBe(false);

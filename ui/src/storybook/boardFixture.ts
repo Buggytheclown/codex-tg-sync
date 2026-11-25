@@ -1,7 +1,7 @@
 import { arcanumReviewLink, compactTask, defaultPolling, effectivePRID, emptyConfig } from "../model";
 import type { CardPollingRule, Polling, Task, TaskEvent } from "../model";
 import type { PersonalBoard } from "../PersonalPRBoard";
-import { placeTask } from "../taskOrder";
+import { compareTasks, placeTask } from "../taskOrder";
 import { normalizeTicketInput } from "../ticket";
 
 export const demoPR = { review: "9101", conflicts: "9102", merged: "9103" } as const;
@@ -133,7 +133,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
       tasks.set(card.id, card);
     }
   }
-  const related = (pr: string) => [...tasks.values()].filter(task => task.column !== "done" && effectivePRID(task) === pr);
+  const related = (pr: string) => [...tasks.values()].filter(task => task.column !== "done" && effectivePRID(task) === pr).sort(compareTasks);
   function extraPRs(section: keyof typeof densePRs): PersonalPR[] {
     return dense ? densePRs[section].filter(pr => section !== "linked" || related(pr.id).length > 0)
       .map(pr => ({ lifecycle: "open", author: "demo-author", updated_at: "2026-01-14T09:00:00Z", ...pr })) : [];
@@ -198,7 +198,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
     }),
     refreshPRs() { refreshed = true; },
     save,
-    move(taskID: string, version: number, column: Task["column"], beforeID = "") {
+    move(taskID: string, version: number, column: Task["column"], beforeID?: string) {
       const task = tasks.get(taskID);
       if (!task || task.version !== version) return;
       const lane = [...tasks.values()].filter(item => effectivePRID(item) === effectivePRID(task));

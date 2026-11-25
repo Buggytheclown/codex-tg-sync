@@ -38,7 +38,7 @@ type Story = StoryObj<typeof App>;
 /** Use the real board to compare the section, PR lane and empty column. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
 
-/** Drag a row to an insertion line, a status in the search slot, or Done. Escape cancels the move. */
+/** The linked chat on “Add a retry regression test” shows the running ring. Drag a row to an insertion line, a status in the search slot, or Done. Escape cancels the move. */
 export const AlignedRows: Story = {
   name: "Доска с выровненными строками",
 };
@@ -69,6 +69,9 @@ export const RowDensity: Story = {
 
 /** Use the same long titles and section hierarchy at desktop widths. Expand Assigned to compare its rows. */
 export const DenseBoard: Story = { parameters: { board: { dense: true } } };
+
+/** Follow the pause marker from either collapsed section to its PR and card. Return the card to Polling to clear the markers. */
+export const PausedPRWatch: Story = { name: "Paused PR watch", parameters: { board: { pausedWatch: true, details: "empty" } } };
 
 /** Show the static inspector placeholder before selecting a card. */
 export const NoSelection: Story = { parameters: { board: { details: "empty" } } };

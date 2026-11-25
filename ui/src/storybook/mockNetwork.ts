@@ -1,9 +1,9 @@
 import { http, HttpResponse, sse } from "msw";
 import { setupWorker } from "msw/browser";
 import { mswLoader } from "msw-storybook-addon/csf3";
-import { createBoardFixture, exampleCard } from "./boardFixture";
+import { createBoardFixture, demoPR, exampleCard } from "./boardFixture";
 import type { CreateExample } from "./boardFixture";
-import { arcanumReviewLink } from "../model";
+import { arcanumReviewLink, defaultPolling } from "../model";
 import type { Column, Priority, Task } from "../model";
 import type { BoardViewStorage } from "../usePRBoardPreferences";
 
@@ -69,6 +69,7 @@ export type BoardOptions = {
   slowOverview?: boolean;
   refresh?: boolean;
   dense?: boolean;
+  pausedWatch?: boolean;
 };
 
 function wait(signal: AbortSignal, duration?: number) {
@@ -92,9 +93,18 @@ const failure = (status: number, error: string) => HttpResponse.json({ error }, 
 
 export function createBoardSession(options: BoardOptions) {
   const board = createBoardFixture(undefined, options.dense);
+  const preferences = new Map<string, string>();
+  if (options.pausedWatch) {
+    const card = board.details(board.selectedID)!;
+    board.move(card.id, card.version, "inbox");
+    const watch = defaultPolling();
+    board.create({ card_type: "pr", source_url: demoPR.conflicts, title: "Review the conflict resolution",
+      thread_id: "storybook-conflict-chat", column: "inbox", polling: { ...watch, config: { ...watch.config, pr_id: demoPR.conflicts } } });
+    preferences.set("codex-tg.pr-sections.v1", JSON.stringify(["assigned", "outgoing"]));
+    for (const id of [demoPR.conflicts, demoPR.review]) preferences.set(`codex-tg.pr-collapsed.${id}`, "true");
+  }
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  const preferences = new Map<string, string>();
   if (options.dense) {
     preferences.set("codex-tg.pr-sections.v1", JSON.stringify(["assigned"]));
     preferences.set("codex-tg.pr-collapsed.9112", "true");

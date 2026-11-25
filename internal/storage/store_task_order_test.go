@@ -125,3 +125,71 @@ func TestTaskReorderPreservesPollingGenerationAndPendingRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestBoardOrderAcrossStatusesAndReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "board.sqlite")
+	ctx := context.Background()
+	open := func() *Store {
+		t.Helper()
+		store, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	s := open()
+	defer func() { s.Close() }()
+	create := func(column string, pos float64) *model.Task {
+		t.Helper()
+		input := model.CreateTaskInput{Title: column, Column: column, Position: pos}
+		if column == model.TaskPollingColumn {
+			input.Polling = &model.TaskPolling{Type: "pr", Mode: model.PollingOnce, Config: []byte(`{}`), Action: model.TaskPollingAction{Type: model.PollingReturnTask}}
+		}
+		task, err := s.CreateTask(ctx, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	inbox, todo, poll := create(model.TaskInbox, 22), create(model.TaskTODO, 5), create(model.TaskPollingColumn, 0)
+	assertOrder := func(want ...string) {
+		t.Helper()
+		cards, err := s.ListTaskCards(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, c := range cards {
+			ids = append(ids, c.ID)
+		}
+		if !reflect.DeepEqual(ids, want) {
+			t.Fatalf("manual order = %v, want %v", ids, want)
+		}
+	}
+	// Simulate the last installation that still showed one group per status.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM daemon_state WHERE key='board.manual-order.v1'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	assertOrder(inbox.ID, todo.ID, poll.ID)
+	if err := s.ReorderTask(ctx, poll.ID, model.MoveTaskInput{ExpectedVersion: poll.Version, Column: poll.Column, BeforeTaskID: &todo.ID}); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(inbox.ID, poll.ID, todo.ID)
+	reordered, err := s.GetTask(ctx, poll.ID)
+	if err != nil || reordered.Column != poll.Column || reordered.Polling.Generation != poll.Polling.Generation {
+		t.Fatalf("polling after reorder: %#v, %v", reordered, err)
+	}
+	changed, err := s.MoveTask(ctx, poll.ID, model.MoveTaskInput{ExpectedVersion: reordered.Version, Column: model.TaskTODO, KeepPosition: true})
+	if err != nil || changed.Position != reordered.Position || changed.Column != model.TaskTODO {
+		t.Fatalf("status change: %#v, %v", changed, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	assertOrder(inbox.ID, poll.ID, todo.ID)
+}

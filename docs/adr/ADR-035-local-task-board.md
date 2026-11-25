@@ -418,7 +418,7 @@ labels without reload. Other columns retain manual order and existing controls.
 Expanded Done accepts a whole-column drop with an outline, without an insertion gap
 or arbitrary insertion anchor. A cross-column completion appears at the top, with a
 provisional client date replaced by the server date; failure restores its previous
-column/date/group. Drag within Done is a no-op; dragging out retains normal placement.
+column/date/group. Drag within Done is a no-op; dragging onto an explicit active status restores its stored position.
 The lifted Done card retains its original hidden footprint until release, so no
 neighbor shifts merely on lift. The collapsed Done target keeps its fixed geometry.
 
@@ -615,15 +615,20 @@ inside the creation form.
 
 ## Compact task rows
 
-Each expanded PR lane and the unlinked section display a full-width list grouped
-by status. Rows within a PR start 16 px inside its heading edge. A small static
-blue dot on a linked chat icon indicates a running turn. Desktop rows are 40 px tall. Narrow rows place the ticket and title
+Each expanded PR lane and the unlinked section display one manually ordered list of active cards. Rows within a PR start 16 px inside its heading edge. A blue ring rotates around the linked
+chat icon during a running turn and stays still with reduced motion. Desktop rows are 40 px tall. Narrow rows place the ticket and title
 on a second line. Chat, priority, status, polling, ticket and title use shared
 column widths. Missing chat and editable ticket links keep their add controls.
 An empty polling cell reserves its width. The title icon identifies the card type.
 
+A pause icon at the leading edge of an Outgoing or Assigned section, PR and card
+marks a linked watch in Inbox or TODO for that open PR. Collapsed sections
+summarize the lanes they would show on expansion, like their counts. The PR
+marker persists when search hides the card. Its tooltip names the cards to
+return to Polling after reviewing the chat.
+
 Dragging the title (the icon on touch screens) keeps rows in place. An insertion
 line marks the drop edge. The toolbar offers other statuses in the search slot,
-including empty statuses in the same lane. Dropping between rows retains
-the existing per-status manual order. The Done target and Escape cancellation
+including empty statuses in the same lane. Dropping between active rows changes only their order. Status controls and toolbar
+targets preserve the stored position. Existing boards retain their visible order on upgrade. The Done target and Escape cancellation
 use the existing board commands.

@@ -95,7 +95,7 @@ func previewPRDoneTx(ctx context.Context, tx *sql.Tx, pr string) ([]model.PRDone
 	if !merged {
 		return nil, fmt.Errorf("%w: merge is not confirmed", ErrTaskConflict)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.version,t.title,t.column FROM tasks t WHERE `+activeBoardCardsSQL+` AND (`+effectivePRSQL+`)=? ORDER BY t.column,t.position,t.id`, pr)
+	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.version,t.title,t.column FROM tasks t WHERE `+activeBoardCardsSQL+` AND (`+effectivePRSQL+`)=? ORDER BY t.position,t.id`, pr)
 	if err != nil {
 		return nil, err
 	}

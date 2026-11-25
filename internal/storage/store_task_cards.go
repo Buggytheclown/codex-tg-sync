@@ -51,7 +51,7 @@ func (s *Store) queryTaskCards(ctx context.Context, q taskCardQuerier, where str
  coalesce(x.thread_id,''),coalesce(x.last_seen_turn_status,''),coalesce(x.last_seen_thread_status,''),coalesce(x.last_poll_at,''),
  coalesce(p.task_id,''),coalesce(p.type,''),coalesce(p.mode,''),coalesce(p.config_json,'{}'),coalesce(p.action_json,'{}'),coalesce(p.cursor_json,'{}'),coalesce(p.next_check_at,''),coalesce(p.last_attempt_at,''),coalesce(p.last_success_at,''),coalesce(p.last_error,''),coalesce(json_extract(t.task_config_json,'$.continuation_prompt'),'')
  ,coalesce(parent.source_key,''),coalesce(m.lifecycle,''),coalesce(m.common_status,''),coalesce(m.last_attempt_at,''),coalesce(m.last_success_at,''),coalesce(m.last_error,''),coalesce(b.lifecycle,''),coalesce(b.observed_at,'')
- FROM tasks t LEFT JOIN thread_snapshots x ON x.thread_id=t.thread_id LEFT JOIN task_polling p ON p.task_id=t.id LEFT JOIN tasks parent ON parent.id=t.source_task_id LEFT JOIN arcanum_pr_metadata m ON m.pr_id=(`+effectivePRSQL+`) LEFT JOIN arcanum_board_pr b ON b.pr_id=(`+effectivePRSQL+`) `+where+` ORDER BY t.column,t.position,t.id`, args...)
+ FROM tasks t LEFT JOIN thread_snapshots x ON x.thread_id=t.thread_id LEFT JOIN task_polling p ON p.task_id=t.id LEFT JOIN tasks parent ON parent.id=t.source_task_id LEFT JOIN arcanum_pr_metadata m ON m.pr_id=(`+effectivePRSQL+`) LEFT JOIN arcanum_board_pr b ON b.pr_id=(`+effectivePRSQL+`) `+where+` ORDER BY t.position,t.id`, args...)
 	if err != nil {
 		return nil, err
 	}

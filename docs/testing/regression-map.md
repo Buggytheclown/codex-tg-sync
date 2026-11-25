@@ -542,7 +542,7 @@ For live Telegram QA, verify:
   target without an insertion gap, failed-save day-group rollback, no intra-Done
   reorder; existing hidden Done and other-column drag regressions remain required.
 - Browser acceptance: inspect day divider spacing and narrow wrapping in the existing
-  palette; drag from/to populated and empty Done, verify outline/no insertion gaps,
+  palette; drop into populated and empty Done, reopen via an explicit status target, verify outline/no insertion gaps,
   no lift jump for Done neighbors, smooth landing/rollback and unchanged collapsed
   target bounds. Native visual acceptance requires an available browser surface.
 

@@ -173,6 +173,8 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .column-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: var(--control-height); margin: 0 var(--space-4) var(--space-16); }
 .column-heading h2 { min-width: 0; max-width: 100%; min-height: var(--control-height); padding: var(--space-4) var(--space-8); border-radius: var(--radius-pill); background: var(--layer-quiet); font-size: var(--type-body); display: flex; align-items: center; gap: var(--space-8); font-weight: var(--weight-medium); }
 .column-dot { height: var(--dot-size); width: var(--dot-size); border-radius: 50%; background: var(--action); }
+.status-option { display: inline-flex; align-items: center; gap: var(--space-6); vertical-align: middle; }
+.status-option .column-dot { flex: none; }
 .todo .column-dot, .done .column-dot { background: var(--muted); }
 .polling .column-dot { background: var(--amber); }
 .count { font-size: var(--type-caption); font-weight: var(--weight-medium); background: var(--soft); color: var(--muted); min-width: 22px; text-align: center; padding: var(--space-2) var(--space-4); border-radius: var(--radius-small); margin-left: var(--space-4); }
@@ -247,10 +249,14 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .codex-logo { width: var(--control-height); height: var(--control-height); }
 .codex-unlinked .codex-logo { filter: grayscale(1); opacity: var(--opacity-subdued); }
 .codex-add { position: absolute; right: -2px; bottom: -1px; width: var(--icon-small); height: var(--icon-small); display: grid; place-items: center; font-size: var(--type-meta); line-height: 1; border-radius: 50%; color: var(--secondary); background: var(--footer); box-shadow: 0 0 0 var(--stroke) var(--border-soft); }
-.codex-running-dot {
-  position: absolute; inset-inline-end: 0; bottom: var(--space-2); pointer-events: none;
-  width: var(--dot-size); height: var(--dot-size); border-radius: 50%;
-  background: var(--blue); box-shadow: 0 0 0 var(--stroke) var(--surface);
+.codex-running-ring {
+  position: absolute; left: 0; top: 50%; translate: 0 -50%; pointer-events: none;
+  width: 100%; aspect-ratio: 1; box-sizing: border-box; border-radius: 50%;
+  border: 1.5px solid var(--blue-soft); border-top-color: var(--blue-hover); border-right-color: var(--blue);
+}
+@keyframes codex-running-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .codex-running-ring { animation: codex-running-turn 1.8s linear infinite; }
 }
 @media (hover: none) {
   .ticket-actions .ticket-edit { position: static; transform: none; width: var(--control-compact); height: var(--control-compact); opacity: 1; pointer-events: auto; }

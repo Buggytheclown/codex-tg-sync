@@ -66,7 +66,10 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if err = s.removeReviewColumn(ctx); err != nil {
 		return fmt.Errorf("retire Review column: %w", err)
 	}
-	return s.migrateFixNameCandidates(ctx)
+	if err := s.migrateFixNameCandidates(ctx); err != nil {
+		return err
+	}
+	return s.migrateBoardOrder(ctx)
 }
 
 func validTaskColumn(c string) bool {
@@ -631,8 +634,13 @@ func (s *Store) moveTask(ctx context.Context, id string, in model.MoveTaskInput,
 			return err
 		}
 	}
-	if in.BeforeTaskID != nil && in.Column != model.TaskDone {
-		position, err := reorderTaskTx(ctx, tx, t, in.Column, *in.BeforeTaskID)
+	if in.KeepPosition {
+		if in.BeforeTaskID != nil {
+			return ErrTaskInvalid
+		}
+		in.Position = t.Position
+	} else if in.BeforeTaskID != nil && in.Column != model.TaskDone {
+		position, err := reorderTaskTx(ctx, tx, t, in.Column, *in.BeforeTaskID, reorderOnly)
 		if err != nil {
 			return err
 		}
@@ -677,7 +685,7 @@ func applyTaskMoveTx(ctx context.Context, tx *sql.Tx, t *model.Task, in model.Mo
 
 // Rebalance ordering coordinates in one transaction, including legacy equal
 // positions. Other cards retain relative order and editable versions/state.
-func reorderTaskTx(ctx context.Context, tx *sql.Tx, task *model.Task, column, before string) (float64, error) {
+func reorderTaskTx(ctx context.Context, tx *sql.Tx, task *model.Task, column, before string, reorderOnly bool) (float64, error) {
 	if before != "" {
 		anchor, err := getTaskTx(ctx, tx, before)
 		if errors.Is(err, ErrTaskNotFound) {
@@ -686,7 +694,7 @@ func reorderTaskTx(ctx context.Context, tx *sql.Tx, task *model.Task, column, be
 		if err != nil {
 			return 0, err
 		}
-		if before == task.ID || anchor.Column != column {
+		if before == task.ID || anchor.Column == model.TaskDone || (!reorderOnly && anchor.Column != column) {
 			return 0, fmt.Errorf("%w: insertion card moved", ErrTaskConflict)
 		}
 		source := task.Polling != nil && task.Polling.Action.Type == model.PollingCreateTask
@@ -695,7 +703,7 @@ func reorderTaskTx(ctx context.Context, tx *sql.Tx, task *model.Task, column, be
 			return 0, fmt.Errorf("%w: incompatible insertion card", ErrTaskInvalid)
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM tasks WHERE column=? AND id<>? ORDER BY position,id`, column, task.ID)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM tasks WHERE column<>'done' AND id<>? ORDER BY position,id`, task.ID)
 	if err != nil {
 		return 0, err
 	}

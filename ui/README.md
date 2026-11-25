@@ -121,7 +121,8 @@ Keep component geometry local when it describes a specific constraint. Examples 
   and working directory, plus model/reasoning and optional repeat-work settings.
   Saving the trigger and child definition uses one version-guarded command.
   Sources create new Inbox tasks and require Telegram launch approval.
-- Move cards by dragging them or using the editable column badge in the task header (accessible as **Move task**).
+- Drag between active rows to reorder them within a PR or the unlinked list.
+  Set status using the **Move task** control or a labeled drop target. Status changes preserve manual order.
   Reading a card never moves it. An invalid move to Polling opens its form.
   With Done hidden, dragging turns **Show Done** into a taller drop target of the
   same width. Dropping moves the card without opening Done or shifting columns.

@@ -4,7 +4,7 @@ import type { Column } from "./model";
 export type DropPosition = { column: Column; beforeID: string; lane?: string; toolbar?: boolean };
 type Callbacks = {
   start: (id: string) => boolean;
-  over: (element: HTMLElement, y: number, column: Column) => DropPosition | null;
+  over: (element: HTMLElement, y: number, archive: boolean) => DropPosition | null;
   target: (position: DropPosition | null) => void;
   drop: (position: DropPosition | null) => void;
 };
@@ -95,9 +95,9 @@ export class BoardMotion {
     gesture.origin = null;
     const hit = document.elementFromPoint(gesture.x, gesture.y);
     const status = hit?.closest<HTMLElement>("[data-drop-status]");
-    const column = hit?.closest<HTMLElement>(".column[data-column]");
+    const column = hit?.closest<HTMLElement>("[data-task-list]");
     this.target = status ? { column: status.dataset.dropStatus as Column, beforeID: "", lane: status.dataset.lane, toolbar: true }
-      : column ? this.callbacks.over(column, gesture.y, column.dataset.column as Column) : null;
+      : column ? this.callbacks.over(column, gesture.y, column.dataset.taskList === "done") : null;
     this.callbacks.target(this.target);
   }
 

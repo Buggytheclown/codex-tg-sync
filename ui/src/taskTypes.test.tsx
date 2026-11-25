@@ -6,7 +6,7 @@ import { App, TaskCard } from "./App";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRControl } from "./PRControl";
 import { personalBoardLayout, PRLaneHeader, type PersonalBoard } from "./PersonalPRBoard";
-import { compactTask, emptyConfig, type Task } from "./model";
+import { compactTask, defaultPolling, emptyConfig, type Column, type Task } from "./model";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
@@ -186,7 +186,7 @@ it("groups open PRs across sections and catches up on focus without losing card 
   const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
   fireEvent.dragStart(card, { dataTransfer });
   expect((sectionToggle("Outgoing") as HTMLButtonElement).disabled).toBe(true);
-  const otherTodo = screen.getAllByRole("region", { name: "TODO column" }).find(column => column.closest(".pr-lane-unlinked"))!;
+  const otherTodo = screen.getAllByRole("region", { name: "Active tasks" }).find(column => column.closest(".pr-lane-unlinked"))!;
   fireEvent.dragOver(otherTodo, { dataTransfer });
   fireEvent.drop(otherTodo, { dataTransfer });
   fireEvent.dragEnd(card);
@@ -195,6 +195,33 @@ it("groups open PRs across sections and catches up on focus without losing card 
   expect(taskWrites).toHaveLength(0);
 });
 
+
+it("reminds about each paused PR watch even when a search hides its card", () => {
+  const pr = { id: "42", summary: "Payment fix", label: "Waiting for review", common_status: "waiting_for_review", lifecycle: "open" };
+  const personal: PersonalBoard = { outgoing: { status: "current", items: [pr] }, assigned: { status: "current", items: [pr] } };
+  const watch = (id: string, column: Column, target: string) => compactTask(task(id, {
+    linked_pr_id: pr.id, column, polling: defaultPolling("rules"),
+  }), [{ type: "cron" }, { type: "pr_wait", pr_id: target }]);
+  const plain = compactTask(task("Visible by search", { linked_pr_id: pr.id }));
+  const snapshot = (column: Column, board = personal, collapsed = ["outgoing"] as ("outgoing" | "assigned")[]) => personalBoardLayout(board, new Set(collapsed), [
+    plain, watch("Read the chat", column, pr.id), watch("Other watch", "todo", "99"), watch("Active watch", "polling", pr.id),
+    compactTask(task("Legacy watch", { linked_pr_id: pr.id, column, polling: defaultPolling() })),
+  ], "visible", new Map());
+  const layout = (column: Column, board = personal) => snapshot(column, board).lanes[0];
+  expect(snapshot("inbox", personal, ["assigned", "outgoing"]).pausedSections).toEqual({ outgoing: true, assigned: true });
+  expect(snapshot("inbox", personal, []).pausedSections).toEqual({ outgoing: true, assigned: false });
+  expect(snapshot("polling").pausedSections).toEqual({ outgoing: false, assigned: false });
+  const lane = layout("inbox");
+  expect(lane.cards.map(card => card.id)).toEqual([plain.id]);
+  expect([...lane.pausedWatches.keys()]).toEqual(["Read the chat", "Legacy watch"]);
+  const { rerender } = render(<PRLaneHeader {...lane} section="assigned" disclosure={{ expanded: false, controls: "body", toggle: vi.fn() }} />);
+  expect(screen.getByRole("img", { name: /PR watch paused/ }).closest(".pr-lane-leading")).toBeTruthy();
+  expect(screen.getByText(pr.label)).toBeTruthy();
+  rerender(<PRLaneHeader {...layout("polling")} section="assigned" />);
+  expect(screen.queryByRole("img", { name: /PR watch paused/ })).toBeNull();
+  expect(layout("todo", { ...personal, linked: [{ ...pr, lifecycle: "merged", outgoing: true }] }).pausedWatches.size).toBe(0);
+  expect(layout("todo", { outgoing: { status: "current", items: [] }, assigned: { status: "current", items: [] }, linked: [pr] }).pausedWatches.size).toBe(0);
+});
 
 it("groups only by explicit PR ID independently of collapsed sections", () => {
   const header = (id: string) => ({ id, issues: ["TEAM-42"], summary: "PR", label: "Merged", common_status: "merged" });
