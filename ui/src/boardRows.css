@@ -2,6 +2,7 @@
 .board .row-list, .pr-lane-body > .row-list {
   display: block; min-height: 0; padding: 0;
 }
+.pr-lane-body > .pr-lane-columns.row-list { margin-inline-start: var(--space-16); }
 .board .row-list .column {
   display: block; min-height: 0; margin: 0; padding: 0; border: 0; background: none;
 }

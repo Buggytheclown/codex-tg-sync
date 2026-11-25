@@ -110,7 +110,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
     exampleTask({
       id: id("tests"), linked_pr_id: demoPR.review, title: "Add a retry regression test",
       description: "Keep the test case focused on a single payment.", ticket_url: "https://st.yandex-team.ru/DEMO-42",
-      thread_id: "storybook-example-test-thread", column: "todo",
+      thread_id: "storybook-example-test-thread", column: "todo", execution: { last_seen_turn_status: "running" },
     }),
     { ...exampleSchedule(), id: id("schedule") },
     { ...exampleSource(), id: id("source") },

@@ -247,10 +247,11 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .codex-logo { width: var(--control-height); height: var(--control-height); }
 .codex-unlinked .codex-logo { filter: grayscale(1); opacity: var(--opacity-subdued); }
 .codex-add { position: absolute; right: -2px; bottom: -1px; width: var(--icon-small); height: var(--icon-small); display: grid; place-items: center; font-size: var(--type-meta); line-height: 1; border-radius: 50%; color: var(--secondary); background: var(--footer); box-shadow: 0 0 0 var(--stroke) var(--border-soft); }
-.codex-spinner { position: absolute; inset: -3px; pointer-events: none; overflow: hidden; border-radius: 50%; }
-.codex-spinner::before { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--blue-hover); border-right-color: var(--border-soft); border-bottom-color: var(--border-soft); border-radius: 50%; animation: codex-spin .9s linear infinite; }
-@keyframes codex-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .codex-spinner::before { animation: none; } }
+.codex-running-dot {
+  position: absolute; inset-inline-end: 0; bottom: var(--space-2); pointer-events: none;
+  width: var(--dot-size); height: var(--dot-size); border-radius: 50%;
+  background: var(--blue); box-shadow: 0 0 0 var(--stroke) var(--surface);
+}
 @media (hover: none) {
   .ticket-actions .ticket-edit { position: static; transform: none; width: var(--control-compact); height: var(--control-compact); opacity: 1; pointer-events: auto; }
   .ticket-actions .ticket-brand { opacity: 1; }

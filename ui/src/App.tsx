@@ -1431,7 +1431,7 @@ function CodexConnection({ task, linking, disabled, onToggle }: { task: Pick<Tas
   const running = !!task.thread_id && executionLabel(task) === "Running";
   const icon = <>
     <ServiceIcon service="codex" className="codex-logo" />
-    {running && <span className="codex-spinner" role="status" aria-label="Codex running" />}
+    {running && <span className="codex-running-dot" role="status" aria-label="Codex running" />}
     {!task.thread_id && <span className="codex-add" aria-hidden="true">＋</span>}
   </>;
   return <span className="codex-connection">{task.thread_id

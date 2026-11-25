@@ -616,7 +616,8 @@ inside the creation form.
 ## Compact task rows
 
 Each expanded PR lane and the unlinked section display a full-width list grouped
-by status. Desktop rows are 40 px tall. Narrow rows place the ticket and title
+by status. Rows within a PR start 16 px inside its heading edge. A small static
+blue dot on a linked chat icon indicates a running turn. Desktop rows are 40 px tall. Narrow rows place the ticket and title
 on a second line. Chat, priority, status, polling, ticket and title use shared
 column widths. Missing chat and editable ticket links keep their add controls.
 An empty polling cell reserves its width. The title icon identifies the card type.
