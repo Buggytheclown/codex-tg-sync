@@ -63,6 +63,9 @@
   --draft-text: #bbcedd;
   --draft-fill: #60809c59;
 
+  --register-font-family: "Source Sans 3 Variable", sans-serif;
+  --register-title: #ede6da;
+  --register-meta: #c6bfb4;
   --board-font-family: "YS Text", "Helvetica Neue", Arial, Helvetica, sans-serif;
   --type-meta: 11px;
   --type-caption: 12px;

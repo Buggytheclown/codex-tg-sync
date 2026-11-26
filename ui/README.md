@@ -66,13 +66,13 @@ Service links are inspectable in the examples.
 | --- | --- | --- |
 | A primary or secondary form action | [Form actions](http://127.0.0.1:6006/?path=/story/elements-board-controls--form-actions). Use the primary treatment for the main submit and the default treatment for its companion. | [Workflow footer](src/Workflow.tsx), [control styles](src/style.css) |
 | A label, hint or validation message | [Fields](http://127.0.0.1:6006/?path=/docs/elements-fields--docs). Use `Field` for a persistent label and help, then place feedback next to the form. | [Field](src/forms.tsx), [PR editor](src/PRControl.tsx) |
-| A task card, footer or status | [Task cards](http://127.0.0.1:6006/?path=/docs/cards-task-card--docs), [footer overview](http://127.0.0.1:6006/?path=/story/cards-card-parts--footer-overview), [status overview](http://127.0.0.1:6006/?path=/story/elements-statuses--status-overview). | [TaskCard and its parts](src/App.tsx), [ArcStatusBadge](src/PRStatusBadge.tsx) |
-| A connection editor | [Link chat](http://127.0.0.1:6006/?path=/story/board-task-board--link-chat), [Add ticket](http://127.0.0.1:6006/?path=/story/board-task-board--add-ticket), [Add PR](http://127.0.0.1:6006/?path=/story/details-pr-link--empty), [ticket and Codex save errors](http://127.0.0.1:6006/?path=/story/cards-card-parts--footer-edit-errors), [Chat selection in New task](http://127.0.0.1:6006/?path=/story/details-create-task--form). | [PRControl](src/PRControl.tsx), [TicketControl](src/TicketControl.tsx), [TaskChatDialog](src/forms.tsx), [ConnectionDialog](src/ConnectionDialog.tsx), [NewTaskChatField](src/NewTaskChatField.tsx) |
-| A poller or its editor | [Card pollers](http://127.0.0.1:6006/?path=/docs/polling-card-pollers--docs), [task rules](http://127.0.0.1:6006/?path=/docs/polling-task-rules--docs), [source settings and creation](http://127.0.0.1:6006/?path=/docs/polling-source-settings--docs). | [CardPollers](src/CardPollers.tsx), [PollingRules](src/PollingRules.tsx), [SourceEditor](src/SourceEditor.tsx) |
+| A task row, connection or status | [Task rows](http://127.0.0.1:6006/?path=/docs/rows-task-row--docs), [row connections](http://127.0.0.1:6006/?path=/story/rows-connections--linked-and-empty), [status overview](http://127.0.0.1:6006/?path=/story/elements-statuses--status-overview). | [TaskCard and its parts](src/App.tsx), [ArcStatusBadge](src/PRStatusBadge.tsx) |
+| A connection editor | [Link chat](http://127.0.0.1:6006/?path=/story/board-task-board--link-chat), [Add ticket](http://127.0.0.1:6006/?path=/story/board-task-board--add-ticket), [Add PR](http://127.0.0.1:6006/?path=/story/details-pr-link--empty), [ticket and Codex save errors](http://127.0.0.1:6006/?path=/story/rows-connections--edit-errors), [Chat selection in New task](http://127.0.0.1:6006/?path=/story/details-create-task--form). | [PRControl](src/PRControl.tsx), [TicketControl](src/TicketControl.tsx), [TaskChatDialog](src/forms.tsx), [ConnectionDialog](src/ConnectionDialog.tsx), [NewTaskChatField](src/NewTaskChatField.tsx) |
+| A poller or its editor | [Card pollers](http://127.0.0.1:6006/?path=/docs/polling-row-poller--docs), [task rules](http://127.0.0.1:6006/?path=/docs/polling-task-rules--docs), [source settings and creation](http://127.0.0.1:6006/?path=/docs/polling-source-settings--docs). | [CardPollers](src/CardPollers.tsx), [PollingRules](src/PollingRules.tsx), [SourceEditor](src/SourceEditor.tsx) |
 | Details and workflow feedback | [Task inspector](http://127.0.0.1:6006/?path=/story/details-task-inspector--overview), [retry Overview](http://127.0.0.1:6006/?path=/story/details-task-inspector--retry-save), [History with requests](http://127.0.0.1:6006/?path=/story/details-task-inspector--history), [confirm Done](http://127.0.0.1:6006/?path=/story/details-move-pr-to-done--confirmation). | [TaskInspector](src/App.tsx), [PRDoneDialog](src/PRDoneDialog.tsx) |
 | Feedback, errors and retry | [Feedback overview](http://127.0.0.1:6006/?path=/docs/elements-feedback--docs) and [Retry details](http://127.0.0.1:6006/?path=/story/board-task-board--retry-details). | [App](src/App.tsx), [feedback styles](src/style.css) |
 | Surfaces, text, spacing and focus | [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs). | [Shared stylesheet](src/style.css) |
-| Board layout and density | [40 px task rows](http://127.0.0.1:6006/?path=/story/board-task-board--aligned-rows), [Dense board](http://127.0.0.1:6006/?path=/story/board-task-board--dense-board). Use the story at desktop widths to compare wrapping, sticky section headings and collapsed lanes. Compare the [five typography samples](http://127.0.0.1:6006/?path=/story/board-task-board--font-ys) on the same ten-row register. | [App](src/App.tsx), [BoardSection](src/BoardSection.tsx) |
+| Board layout and density | [40 px task rows](http://127.0.0.1:6006/?path=/story/board-task-board--aligned-rows), [Dense board](http://127.0.0.1:6006/?path=/story/board-task-board--dense-board). Use the story at desktop widths to compare wrapping, sticky section headings and collapsed lanes. The register includes ten rows in w/o PRs. | [App](src/App.tsx), [BoardSection](src/BoardSection.tsx) |
 
 Connection dialogs place a flat Cancel button at the left edge. The single accent submit sits at the right edge, with an optional secondary action beside it. Keep feedback above this row.
 
@@ -85,7 +85,7 @@ result in Canvas at a width where the UI actually displays it. Keep mocks and re
 data in [the Storybook fixture directory](src/storybook).
 
 Start a visual change in [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs).
-Its examples use the production task card, action and selection colors, and measured form spacing.
+Its examples use the production task row, action and selection colors, and measured form spacing.
 Use the `withInspectorBody` decorator for standalone fields and form fragments so line wrapping and density match the inspector.
 Use `Feedback` for local or board-wide notices. Pass the recovery control through `actions`, and use the warning theme for a paused workflow.
 
@@ -156,21 +156,20 @@ and missing static/API assets.
 
 The board uses an Arcanum-inspired dark theme with gray-purple surfaces, blue
 links and purple primary actions. Shared color tokens in [tokens.css](src/tokens.css) cover
-the board, inspector, forms, diagnostics and workflow states. YS Text loads from
+the board, inspector, forms, diagnostics and workflow states. The register uses locally bundled Source Sans 3 with 16 px task titles at weight 450. Other controls use YS Text from
 `yastatic.net`; if the font CDN is unavailable, the system sans-serif fallback
 keeps the board usable. Gravity UI controls use the same color tokens in the
 board and Storybook.
 
 Task details use a compact shared header: editable column, independent execution
 state and priority on one row above the tabs. Overview starts with Description and holds the PR link and status.
-Tracker and Codex shortcuts live in the card footer, with Tracker editing
+Tracker and Codex shortcuts live in the task row, with Tracker editing
 available on Task and Schedule cards. Descriptions grow to their full
 content height while staying editable. The inspector scrolls when the content
 exceeds the window.
 Review/feedback icons follow the existing source classification and appear inline
 at the beginning of the task title, including wrapped card titles.
-The PR lane header shows reviewers in Outgoing, the author in Assigned, and both in Linked PRs when available. Click anywhere on a header with cards to expand or collapse it, or use Enter or Space on its leading disclosure button. The PR number opens Arcanum and the merged PR action opens its own confirmation. A role badge identifies a role additional to the current section. The board
-groups associated cards underneath it by task column. The detail panel can show
+The PR lane header shows participant avatars for reviewers in Outgoing, the author in Assigned, and both in Linked PRs when available. Reviewers carry a decision icon. Hover for the name and decision. Click anywhere on a header with cards to expand or collapse it, or use Enter or Space on its leading disclosure button. The PR number opens Arcanum and the merged PR action opens its own confirmation. A role badge identifies a role additional to the current section. The board shows associated tasks in manual order below each PR. The detail panel can show
 cached PR metadata for an archived card without creating Arcanum polling demand.
 
 ## Failed PR merge checks

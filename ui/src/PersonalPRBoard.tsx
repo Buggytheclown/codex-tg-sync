@@ -2,6 +2,7 @@ import CirclePauseFill from "@gravity-ui/icons/CirclePauseFill";
 import { Button, Label, Link } from "@gravity-ui/uikit";
 
 import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
+import { PRParticipant } from "./PRParticipant";
 import { ArcStatusBadge } from "./PRStatusBadge";
 
 const personalLists = ["outgoing", "assigned"] as const;
@@ -257,9 +258,8 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
       )}</span>}
     </div>
     {(author || !!reviewers?.length) && <div className="pr-lane-people">
-      {author && <span>{author}</span>}
-      {!!reviewers?.length && <span>{reviewers.map(reviewer =>
-        reviewer.action === "ship" ? `${reviewer.name} ✓` : reviewer.name).join(", ")}</span>}
+      {author && <PRParticipant name={author} />}
+      {reviewers?.map(reviewer => <PRParticipant key={reviewer.name} name={reviewer.name} action={reviewer.action} reviewer />)}
     </div>}
     <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />
     {onMoveDone && <Button view="flat" className="pr-done-button" type="button" onClick={onMoveDone} disabled={busy}>Move all to Done</Button>}

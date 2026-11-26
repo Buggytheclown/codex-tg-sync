@@ -4,15 +4,12 @@ import { TaskCard } from "./App";
 import { exampleCard, examplePR, exampleSchedule, exampleTask } from "./storybook/boardFixture";
 
 const meta = {
-  title: "Cards/Task card",
+  title: "Rows/Task row",
   component: TaskCard,
   tags: ["autodocs"],
   args: { task: exampleCard(exampleTask()), selected: false, onSelect: () => {} },
   render: ({ task, saving, selected }) => <CardSample key={task.title} initial={task} saving={saving} selected={selected} />,
-  parameters: { docs: { description: { component: [
-    "Use the same card layout for Task, PR and Schedule. See `ui/src/App.tsx`.",
-    "See [heading](?path=/story/cards-card-parts--heading), [priority](?path=/story/cards-card-parts--priority), [footer](?path=/story/cards-card-parts--footer-overview) and [pollers](?path=/story/polling-card-pollers--active) separately.",
-  ].join(" ") } } },
+  parameters: { docs: { description: { component: "Production task rows with chat, priority, status, poller, ticket and title. Change the viewport to inspect wrapping." } } },
 } satisfies Meta<typeof TaskCard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -30,7 +27,7 @@ export const Schedule: Story = { args: { task: exampleCard(exampleSchedule()) } 
 
 const longTitleCard = exampleCard(examplePR());
 
-/** Compare the same title, priority and polling rules at narrow and typical desktop column widths. */
+/** Compare the same title, priority and polling rules by resizing the viewport. */
 export const LongTitle: Story = {
   args: { task: {
     ...longTitleCard,
@@ -40,10 +37,7 @@ export const LongTitle: Story = {
       { type: "pr_wait", condition_groups: [["pr_merged"]] },
     ] },
   } },
-  render: ({ task }) => <div className="story-card-widths">
-    <section className="story-card-narrow"><h3>Narrow column</h3><CardSample initial={task} /></section>
-    <section><h3>Typical column</h3><CardSample initial={task} /></section>
-  </div>,
+
 };
 
 /** The saving state reserves position feedback inside the existing card. */

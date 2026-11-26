@@ -1,7 +1,6 @@
 import { screen, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { App } from "./App";
-import { TypographyPreview, type FontSample } from "./storybook/TypographyPreview";
 import { createBoardSession, loadMockNetwork, setBoardStorySelection } from "./storybook/mockNetwork";
 import type { BoardOptions } from "./storybook/mockNetwork";
 
@@ -33,26 +32,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof App>;
 
-/** Use the real board to compare the section, PR lane and empty column. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
+/** Use the real board to compare the section headings, PR lanes and task rows. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
 
 /** Compare the running arc on “Add a retry regression test” with its idle and unlinked neighbors. Drag a row to an insertion line, a status in the search slot, or Done. Escape cancels the move. */
 export const AlignedRows: Story = {
-  name: "Доска с выровненными строками",
+  name: "Реестр",
+  parameters: { board: { longList: true } },
 };
-
-function typographyStory(initial: FontSample): Story {
-  return {
-    parameters: { board: { longList: true } },
-    decorators: [Story => <TypographyPreview initial={initial}><Story /></TypographyPreview>],
-  };
-}
-
-export const FontYS: Story = { ...typographyStory("ys"), name: "Шрифт · YS Text" };
-export const FontInter: Story = { ...typographyStory("inter"), name: "Шрифт · Inter" };
-export const FontPlex: Story = { ...typographyStory("plex"), name: "Шрифт · IBM Plex Sans" };
-export const FontSource: Story = { ...typographyStory("source"), name: "Шрифт · Source Sans 3" };
-export const FontSystem: Story = { ...typographyStory("system"), name: "Шрифт · Системный" };
 
 /** Use the same long titles and section hierarchy at desktop widths. Expand Assigned to compare its rows. */
 export const DenseBoard: Story = { parameters: { board: { dense: true } } };

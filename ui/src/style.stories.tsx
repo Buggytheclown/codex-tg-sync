@@ -15,13 +15,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Choose a surface by role. The task footer has its own quieter surface. */
+/** Choose a surface by role. The inspector uses a quieter secondary surface. */
 export const Surfaces: Story = {
   render: () => <div style={{ display: "grid", gap: "var(--space-12)", maxWidth: "var(--inspector-width)" }}>
     {[
       ["--background", "Page"],
       ["--surface", "Task surface"],
-      ["--footer", "Compact footer"],
+      ["--footer", "Secondary surface"],
     ].map(([variable, label]) => <div key={variable} style={{
       background: `var(${variable})`, border: "var(--stroke) solid var(--border)", borderRadius: "var(--radius)", padding: "var(--space-12)",
     }}>
@@ -55,7 +55,7 @@ export const SemanticColors: Story = {
 
 /** Use meta for compact status details, caption for labels and hints, control for actions, body for card titles, section for group headings and title for the inspector. */
 export const Typography: Story = {
-  render: () => <div style={{ maxWidth: "var(--inspector-width)" }}>
+  render: () => <div>
     <header className="app-header"><div className="brand"><strong>Codex</strong></div></header>
     <CardSample initial={exampleCard(exampleTask({ thread_id: "storybook-example-thread" }))} />
     <div className="detail-heading"><h2 className="detail-title">Inspect a payment retry</h2></div>

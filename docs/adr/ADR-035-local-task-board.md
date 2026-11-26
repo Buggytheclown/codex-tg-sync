@@ -624,7 +624,7 @@ Each expanded PR lane and the unlinked section display one manually ordered list
 travels around its stationary icon and stays still with reduced motion. Desktop rows are 40 px tall. Rows narrower than 530 px place the ticket and title
 on a second line. Chat, priority, status, polling, ticket and title use shared
 column widths. Missing chat and editable ticket links keep their add controls.
-Active PR watches use an amber outlined label. An empty polling cell reserves its width. The title icon identifies the card type.
+Active PR watch labels and the Polling selector share the blue Waiting for review color. The register uses bundled Source Sans 3 with 16 px titles at weight 450. PR headings show participant avatars with a reviewer decision badge and an accessible name. An empty polling cell reserves its width. The title icon identifies the card type.
 
 A pause icon at the leading edge of an Outgoing or Assigned section, PR and card
 marks a linked watch in Inbox or TODO for that open PR. Collapsed sections

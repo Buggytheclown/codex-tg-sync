@@ -31,8 +31,8 @@ it("keeps the card brief in details and omits the issue list and update date fro
     <TaskCard task={compactTask(task("Check retry", { description: "Details of the retry" }))} selected={false} onSelect={vi.fn()} />
   </>);
   expect(screen.getByText("TEAM-42 Fix retry")).toBeTruthy();
-  expect(screen.queryByText("author")).toBeNull();
-  expect(screen.getByText("reviewer ✓")).toBeTruthy();
+  expect(screen.queryByRole("img", { name: "Author: author" })).toBeNull();
+  expect(screen.getByRole("img", { name: "Reviewer: reviewer · Ship" })).toBeTruthy();
   expect(screen.getByText("Review completed")).toBeTruthy();
   expect(screen.queryByText(/TEAM-99/)).toBeNull();
   expect(container.querySelector(".pr-lane-heading time")).toBeNull();
@@ -46,8 +46,8 @@ it("shows the participants for the current section and keeps PR actions independ
   const shared = { pr, roles: new Set(["assigned", "outgoing"] as const),
     disclosure: { expanded: true, controls: "cards", toggle }, onMoveDone: moveDone };
   const { rerender } = render(<PRLaneHeader {...shared} section="assigned" />);
-  expect(screen.queryByText("reviewer")).toBeNull();
-  fireEvent.click(screen.getByText("author"));
+  expect(screen.queryByRole("img", { name: /Reviewer: reviewer/ })).toBeNull();
+  fireEvent.click(screen.getByRole("img", { name: "Author: author" }));
   fireEvent.click(screen.getByText("Merged"));
   fireEvent.click(screen.getByText("Fix retry"));
   fireEvent.click(screen.getByRole("button", { name: "Fix retry", expanded: true }));
@@ -56,11 +56,27 @@ it("shows the participants for the current section and keeps PR actions independ
   expect(toggle).toHaveBeenCalledTimes(4);
   expect(moveDone).toHaveBeenCalledOnce();
   rerender(<PRLaneHeader {...shared} section="outgoing" />);
-  expect(screen.getByText("reviewer")).toBeTruthy();
-  expect(screen.queryByText("author")).toBeNull();
+  expect(screen.getByRole("img", { name: "Reviewer: reviewer · Waiting for review" })).toBeTruthy();
+  expect(screen.queryByRole("img", { name: "Author: author" })).toBeNull();
   rerender(<PRLaneHeader {...shared} section="linked" />);
-  expect(screen.getByText("author")).toBeTruthy();
-  expect(screen.getByText("reviewer")).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Author: author" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Reviewer: reviewer · Waiting for review" })).toBeTruthy();
+});
+
+it.each([
+  ["sticky_ship", "Sticky ship"], ["block_merge", "Merge blocked"], ["comment", "Commented"],
+  ["waiting_for_changes", "Waiting for changes"], ["needs_work", "Needs work"], ["review_in_progress", "Review in progress"],
+  ["unknown", "Unknown review action"], ["new_action", "new_action"],
+])("keeps the %s decision visible when the reviewer's photo fails to load", (action, label) => {
+  render(<PRLaneHeader pr={{ id: "42", summary: "Review", reviewers: [{ name: "demo", action }],
+    common_status: "open", label: "Open" }} roles={new Set()} section="outgoing" />);
+  const avatar = screen.getByRole("img", { name: `Reviewer: demo · ${label}` });
+  const photo = avatar.querySelector("img")!;
+  expect(photo.getAttribute("src")).toBe("https://center.yandex-team.ru/user/avatar/demo/32/square");
+  fireEvent.error(photo);
+  expect(photo.hidden).toBe(true);
+  expect(avatar.textContent).toContain("D");
+  expect(avatar.querySelector("svg")).toBeTruthy();
 });
 
 it.each([

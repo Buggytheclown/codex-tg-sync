@@ -209,7 +209,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
     personalPRs: (): PersonalBoard => ({
       outgoing: { status: "current", items: [{
         id: demoPR.review, summary: "Payment retries · clarify duplicate handling", lifecycle: "open",
-        author: "demo-user", reviewers: [{ name: "demo-reviewer" }], issues: ["DEMO-42"],
+        author: "demo-user", reviewers: [{ name: "demo-reviewer", action: "ship" }, { name: "demo-owner", action: "comment" }], issues: ["DEMO-42"],
         updated_at: stamp, common_status: "review_completed", label: "Review completed",
       }, ...extraPRs("outgoing")] },
       assigned: { status: "current", items: [{

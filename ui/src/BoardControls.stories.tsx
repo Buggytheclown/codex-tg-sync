@@ -26,7 +26,7 @@ export const FormActions: Story = {
   </div>,
 };
 
-/** Use a regular link for navigation. See the task footer and board lane for links to external services. */
+/** Use a regular link for navigation. See the task row and PR heading for links to external services. */
 export const Links: Story = {
   render: () => <Link href="#example-source">Open source ↗</Link>,
 };

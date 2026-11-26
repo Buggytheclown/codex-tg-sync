@@ -1,3 +1,18 @@
+@import "@fontsource-variable/source-sans-3/wght.css";
+
+:is(.board, .board-row) {
+  font-family: var(--register-font-family);
+  --g-text-body-font-family: var(--register-font-family);
+  --row-meta: var(--type-control);
+}
+.board-row .card-title strong, .pr-lane-title strong {
+  font-family: var(--register-font-family); font-size: var(--type-section); color: var(--register-title);
+}
+.board-row .card-title strong { font-weight: 450; }
+.pr-lane-title strong, .board-section-heading button { font-weight: 600; }
+.row-status .g-select-control__button { color: var(--register-meta); }
+.pr-lane-id, .row-ticket a, .board-section-count { font-family: var(--register-font-family); font-variant-numeric: tabular-nums; }
+
 /* Active rows share a single ordered list in each lane. */
 .board .row-list, .pr-lane-body > .row-list {
   display: block; min-height: 0; padding: 0;
@@ -61,7 +76,6 @@
 .board-row-fields .card-title { min-width: 0; }
 .board-row-fields .card-title strong {
   display: flex; align-items: center; gap: var(--space-8);
-  font-size: var(--row-title, var(--type-body)); font-weight: var(--weight-regular);
 }
 .board-row-fields .row-title-text,
 .board-row-fields .ticket-actions > a span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -149,9 +163,6 @@
 
 
 .pr-lane-heading .arc-status .g-label__text,
-.row-poll [data-poller-type="pr_wait"] .g-label_theme_warning .g-label__text {
+.row-poll [data-poller-type="pr_wait"] .g-label_theme_info .g-label__text {
   font-size: var(--type-caption); font-weight: var(--weight-medium);
-}
-.row-poll [data-poller-type="pr_wait"] .g-label_theme_warning {
-  color: var(--amber); background: var(--amber-soft); box-shadow: inset 0 0 0 var(--stroke) var(--amber-border);
 }

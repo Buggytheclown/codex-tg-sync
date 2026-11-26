@@ -614,7 +614,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest("[data-preserve-board-selection], .task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .board-select-popup, .board-modal, [aria-haspopup='dialog']")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .board-select-popup, .board-modal, [aria-haspopup='dialog']")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
     window.addEventListener("keydown", rememberOverlayEscape, true);

@@ -22,7 +22,7 @@ const preview: Preview = {
   </BoardTheme>],
   parameters: {
     docs: { theme: createCatalogTheme() },
-    options: { storySort: { order: ["Board", "Elements", "Cards", "Polling", "Details"] } },
+    options: { storySort: { order: ["Board", "Elements", "Rows", "Polling", "Details"] } },
   },
 };
 

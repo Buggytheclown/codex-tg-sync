@@ -127,6 +127,11 @@ export function createBoardSession(options: BoardOptions) {
   let rejectDetailsOnce = options.details === "failOnce";
   const handlers = [
     trackerLookup, recentChats,
+    http.get("https://center.yandex-team.ru/user/avatar/:name/32/square", ({ params }) => {
+      const fill = params.name === "demo-reviewer" ? "#88659f" : "#527a8b";
+      const portrait = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${fill}"/><g fill="#efe7df"><circle cx="16" cy="12" r="6"/><ellipse cx="16" cy="31" rx="12" ry="11"/></g></svg>`;
+      return new HttpResponse(portrait, { headers: { "Content-Type": "image/svg+xml" } });
+    }),
     http.post<never, CreateExample>("/v1/tasks", async ({ request }) => {
       const input = await request.json();
       if (signal.aborted) return failure(410, "Example closed.");

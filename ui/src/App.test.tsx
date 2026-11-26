@@ -497,12 +497,10 @@ it("dismisses details with Escape, clears only the task URL parameter and reopen
 it("dismisses on an outside click while preserving inside clicks and destination actions", async () => {
   rows.push(makeTask({ id: "task-2", title: "Other task" }));
   window.history.replaceState(null, "", "/?task=task-1");
-  render(<><button data-preserve-board-selection>Compare appearance</button><App /></>);
+  render(<App />);
   await screen.findByLabelText("Title");
   fireEvent.click(screen.getByLabelText("Description"));
   expect(screen.getByLabelText("Title")).toBeTruthy();
-  fireEvent(screen.getByText("Compare appearance"), new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-  expect(new URLSearchParams(window.location.search).get("task")).toBe("task-1");
   fireEvent(document.body, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
   await screen.findByRole("img", { name: "No task selected" });
   fireEvent.click(screen.getByRole("button", { name: /TASK Review the next revision/ }));

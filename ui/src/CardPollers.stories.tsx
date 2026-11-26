@@ -1,17 +1,15 @@
+import { CardSample } from "./storybook/CardSample";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CardPollers } from "./CardPollers";
+import { CompactPoller } from "./CardPollers";
 import { exampleCard, examplePR } from "./storybook/boardFixture";
 
 const polling = exampleCard(examplePR()).polling!;
 const meta = {
-  title: "Polling/Card pollers",
-  component: CardPollers,
+  title: "Polling/Row poller",
+  component: CompactPoller,
   tags: ["autodocs"],
-  decorators: [Story => <div className="card-with-link" style={{ maxWidth: "var(--story-card-width)" }}>
-    <div className="task-card"><Story /></div>
-  </div>],
-  parameters: { docs: { description: { component: "Show the compact poller summary inside an actual card container. Use the Polling tab for configuration. See `ui/src/CardPollers.tsx`." } } },
-} satisfies Meta<typeof CardPollers>;
+  render: args => <CardSample key={JSON.stringify(args)} initial={{ ...exampleCard(examplePR()), ...args }} />,
+} satisfies Meta<typeof CompactPoller>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

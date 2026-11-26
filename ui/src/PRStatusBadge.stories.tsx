@@ -2,7 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ArcStatusBadge } from "./PRStatusBadge";
 import { TaskExecutionBadge } from "./App";
 import statusCatalog from "../../internal/model/pr_statuses.json";
-import { labels } from "./model";
+import { StatusSelect } from "./controls";
+import { useState } from "react";
+import { columns, type Column } from "./model";
 
 const meta = {
   title: "Elements/Statuses",
@@ -12,6 +14,11 @@ const meta = {
 } satisfies Meta<typeof ArcStatusBadge>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+function StatusExample({ initial }: { initial: Column }) {
+  const [value, setValue] = useState(initial);
+  return <StatusSelect aria-label="Task status" view="clear" value={value} onChange={setValue} />;
+}
 
 /** Compare PR observations, board columns and Codex execution states together on the board surface. */
 export const StatusOverview: Story = {
@@ -26,11 +33,9 @@ export const StatusOverview: Story = {
       </div>
     </section>
     <section style={{ display: "grid", gap: "var(--space-8)" }}>
-      <h3>Board column</h3>
+      <h3>Task status</h3>
       <div style={{ display: "flex", gap: "var(--space-8)", flexWrap: "wrap" }}>
-        {Object.entries(labels).map(([column, name]) => <div className={`column ${column}`} key={column}>
-          <div className="column-heading"><h2><span className="column-dot" />{name}</h2></div>
-        </div>)}
+        {columns.map(value => <StatusExample key={value} initial={value} />)}
       </div>
     </section>
     <section style={{ display: "grid", gap: "var(--space-8)" }}>
