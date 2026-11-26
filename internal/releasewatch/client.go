@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -115,6 +116,37 @@ type detail struct {
 	Status string  `json:"status"`
 	Stages []stage `json:"stages"`
 	Jobs   []job   `json:"jobs"`
+}
+
+func (d detail) completeProductionFacts(p Process, listed []launchStage) bool {
+	for _, stage := range d.Stages {
+		if stage.ID != p.Stage {
+			continue
+		}
+		if stage.Status != "RELEASED" {
+			return stage.Status != ""
+		}
+		if stage.Finished.IsZero() {
+			return false
+		}
+		for _, required := range p.Jobs {
+			if !slices.ContainsFunc(d.Jobs, func(job job) bool {
+				if job.ID != required {
+					return false
+				}
+				switch job.Status {
+				case "SUCCESSFUL", "FAILED", "CANCELED", "CANCELLED", "SKIPPED":
+					return true
+				default:
+					return false
+				}
+			}) {
+				return false
+			}
+		}
+		return true
+	}
+	return d.Stages != nil && listed != nil && !slices.ContainsFunc(listed, func(stage launchStage) bool { return stage.ID == p.Stage })
 }
 
 func (d detail) prodAt(p Process) time.Time {

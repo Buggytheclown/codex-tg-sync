@@ -52,6 +52,15 @@ type SearchResult struct {
 	Pages    int
 }
 
+func (p SearchItem) activePublished() (published, known bool) {
+	for _, diff := range p.Diffs {
+		if diff.ID == p.Active.ID && p.Active.ID != 0 {
+			return diff.Status == "published", diff.Status != ""
+		}
+	}
+	return false, p.Active.ID == 0 && p.Status == "draft"
+}
+
 func (p SearchItem) snapshot() PRSnapshot {
 	s := PRSnapshot{MergeCommit: p.MergeCommit, RevisionKnown: p.Diffs != nil, ID: p.ID, Author: p.Author, Status: p.Lifecycle, CommonStatus: p.CommonStatus}
 	// Arcanum maps these full statuses to pending_review. Keep the phase
@@ -105,6 +114,10 @@ func (c *CLIClient) Search(ctx context.Context, query string, limit int, wanted 
 }
 
 func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit int, wanted map[int64]bool, fields string) (SearchResult, error) {
+	return c.searchSince(ctx, query, limit, wanted, fields, time.Time{})
+}
+
+func (c *CLIClient) searchSince(ctx context.Context, query string, limit int, wanted map[int64]bool, fields string, since time.Time) (SearchResult, error) {
 	result := SearchResult{}
 	if limit <= 0 {
 		limit = 100
@@ -115,6 +128,7 @@ func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit in
 		defer cancel()
 	}
 	seen := map[int64]bool{}
+	var lastUpdated time.Time
 	found := map[int64]bool{}
 	total := -1
 	for offset := 0; ; offset += limit {
@@ -146,6 +160,10 @@ func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit in
 			if p.ID <= 0 || seen[p.ID] {
 				return result, errors.New("PR search repeated or invalid row")
 			}
+			if !since.IsZero() && (p.UpdatedAt.IsZero() || !lastUpdated.IsZero() && p.UpdatedAt.After(lastUpdated)) {
+				return result, errors.New("PR history has invalid update order")
+			}
+			lastUpdated = p.UpdatedAt
 			seen[p.ID] = true
 			p.Snapshot = p.snapshot()
 			result.Items = append(result.Items, p)
@@ -180,6 +198,10 @@ func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit in
 				return result, errors.New("PR search short intermediate page")
 			}
 		} else if len(page.Items) < limit {
+			result.Complete = true
+			return result, nil
+		}
+		if !since.IsZero() && len(page.Items) > 0 && page.Items[len(page.Items)-1].UpdatedAt.Before(since) {
 			result.Complete = true
 			return result, nil
 		}

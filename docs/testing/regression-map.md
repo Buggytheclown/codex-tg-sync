@@ -619,13 +619,24 @@ For live Telegram QA, verify:
 - `daemon/shared_health_test.go` distinguishes normal five/ten-minute waits,
   overdue work, terminal state and actual errors in aggregate recovery.
 - `ui/src/archive.test.tsx` covers explicit archive loading, Done deep links,
-  missing detail retry and no background archive/detail reads on focus or SSE.
+  missing detail retry and list refresh on focus or SSE while Show Done is open.
+  Selected Done details still use explicit reads.
   Existing drag, type filter, relationship and draft/version suites remain.
 - Native browser acceptance was attempted on an isolated fixture board, but the
   browser access host was unavailable. See shared-arcanum-reads-validation.md
   under docs/process. Live Arcanum traffic and action dispatch must be measured
   separately before asserting HTTP counts or production latency. Installation
   is a separate requested action.
+
+- `arcanumreview/release_history_test.go` verifies two shared fast searches per
+  interval, batch size and reuse across restart, and discovery of a merge missed
+  by the open lists.
+- `releasewatch/watch_test.go` verifies process-level call counts, SQLite recovery
+  with delayed Arcanum and zero added CD reads for an unmatched PR.
+- `store_release_polling_test.go` and `board_launch_test.go` cover durable release
+  evidence, stale binding fences, uncertain dispatch and one turn after Retry.
+  Storybook Release Done Inside PR covers the active group and archive on the
+  real board components.
 
 ### Personal PR board
 

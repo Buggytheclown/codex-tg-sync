@@ -45,7 +45,7 @@ func TestReleasePollingOfflineProofAndRetry(t *testing.T) {
 				t.Fatal(err)
 			}
 			demand, err := s.BoardPRs(ctx, nil, "", "")
-			if fact := demand["42"]; err != nil || fact.MergeCommit != "r42" || !fact.ReleaseWaiting {
+			if fact := demand["42"]; err != nil || fact.MergeCommit != "r42" || !fact.ReleaseCheck {
 				t.Fatal(demand, err)
 			}
 			preview, err := s.PreviewPRDone(ctx, "42")

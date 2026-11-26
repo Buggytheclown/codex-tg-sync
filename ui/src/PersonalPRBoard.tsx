@@ -26,6 +26,7 @@ export type BoardRelease = { key: string; process: string; version?: string; sta
 type PersonalPR = {
   release?: BoardRelease;
   other_releases?: BoardRelease[];
+  release_inactive?: boolean;
   release_error?: string;
   id: string;
   url?: string;
@@ -195,14 +196,15 @@ export function personalBoardLayout(
   }
 
   const linkedOnly = new Set((board.linked || []).map(pr => pr.id));
-  const activeIDs = new Set(cards.map(effectivePRID));
+  const activeIDs = new Set(cards.filter(card => card.column !== "done").map(effectivePRID));
   const lanes = [...byID.values()].filter(lane =>
-    (lane.matches || lane.cards.length) && (!linkedOnly.has(lane.pr.id) || activeIDs.has(lane.pr.id) || lane.cards.length)
+    (lane.matches || lane.cards.length) && (!linkedOnly.has(lane.pr.id) || activeIDs.has(lane.pr.id) || lane.cards.length || lane.pr.release && !lane.pr.release_inactive)
   ).sort((a, b) => compareUpdated(b.pr.updated_at, a.pr.updated_at) || a.pr.id.localeCompare(b.pr.id, "en", { numeric: true }));
 
   function sectionFor(lane: Lane, opening?: PRSectionID): PRSectionID {
     if (lane.editingSection) return lane.editingSection;
-    if (lane.pr.release) return "releases";
+    if (lane.pr.release && (!lane.pr.release_inactive || !activeIDs.has(lane.pr.id))) return "releases";
+    if (lane.pr.release_inactive) return "linked";
     if (!lane.roles.has("outgoing")) return lane.roles.has("assigned") ? "assigned" : "linked";
     return lane.roles.has("assigned") && collapsed.has("outgoing") && opening !== "outgoing"
       && (!collapsed.has("assigned") || opening === "assigned") ? "assigned" : "outgoing";
@@ -226,7 +228,7 @@ export function personalBoardLayout(
     assigned: assigned.length,
     linked: groups.linked.length,
     releases: groups.releases.length,
-    unlinked: loose.length,
+    unlinked: loose.filter(card => card.column !== "done").length,
   };
   return { lanes, groups, counts, pausedSections, sectionsByPR, loose, laneByCard };
 }

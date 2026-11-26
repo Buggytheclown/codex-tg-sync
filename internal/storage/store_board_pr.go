@@ -179,7 +179,8 @@ func (s *Store) BoardPRs(ctx context.Context, openIDs []string, outgoingKey, ass
  coalesce(b.lifecycle='merged' AND b.header_complete,0),
  coalesce(m.lifecycle,''),coalesce(m.common_status,''),coalesce(m.last_success_at,''),
  coalesce(b.merge_commit,''),
- EXISTS(SELECT 1 FROM tasks t JOIN task_polling p ON p.task_id=t.id WHERE t.column='polling' AND (`+effectivePRSQL+`)=w.id AND (`+releasePollingSQL+`)),
+ EXISTS(SELECT 1 FROM tasks t WHERE t.column='done' AND (`+effectivePRSQL+`)=w.id),
+ EXISTS(SELECT 1 FROM tasks t JOIN task_polling p ON p.task_id=t.id WHERE `+activeBoardCardsSQL+` AND (`+effectivePRSQL+`)=w.id AND (`+releasePollingSQL+`)),
  EXISTS(SELECT 1 FROM arcanum_board_membership WHERE list_key=? AND pr_id=w.id),
  EXISTS(SELECT 1 FROM arcanum_board_membership WHERE list_key=? AND pr_id=w.id)
  FROM wanted w LEFT JOIN active a ON a.id=w.id LEFT JOIN arcanum_pr_metadata m ON m.pr_id=w.id
@@ -192,7 +193,7 @@ func (s *Store) BoardPRs(ctx context.Context, openIDs []string, outgoingKey, ass
 	for rows.Next() {
 		var pr model.BoardPRInfo
 		var updated, observed, lifecycle, common, success string
-		if err := rows.Scan(&pr.ID, &pr.Active, &pr.Lifecycle, &pr.Summary, &pr.URL, &pr.Author, &updated, &observed, &pr.LookupFailed, &pr.HasMergedHeader, &lifecycle, &common, &success, &pr.MergeCommit, &pr.ReleaseWaiting, &pr.Outgoing, &pr.Assigned); err != nil {
+		if err := rows.Scan(&pr.ID, &pr.Active, &pr.Lifecycle, &pr.Summary, &pr.URL, &pr.Author, &updated, &observed, &pr.LookupFailed, &pr.HasMergedHeader, &lifecycle, &common, &success, &pr.MergeCommit, &pr.Archived, &pr.ReleaseCheck, &pr.Outgoing, &pr.Assigned); err != nil {
 			return nil, err
 		}
 		status := projectPRStatus(pr.ID, lifecycle, common, "", success, "", pr.Lifecycle, observed, time.Now())
@@ -206,6 +207,32 @@ func (s *Store) BoardPRs(ctx context.Context, openIDs []string, outgoingKey, ass
 		result[pr.ID] = pr
 	}
 	return result, rows.Err()
+}
+
+func (s *Store) ReleaseBoardPRs(ctx context.Context, outgoing, assigned string, includeDone bool) (map[string]model.BoardPRInfo, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT m.pr_id FROM arcanum_board_membership m
+ JOIN arcanum_board_pr b ON b.pr_id=m.pr_id
+ WHERE m.list_key=? AND b.lifecycle='merged'
+ UNION SELECT DISTINCT (`+effectivePRSQL+`) FROM tasks t
+ WHERE ? AND t.column='done' AND (`+effectivePRSQL+`)<>''
+ `, outgoing, includeDone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return s.BoardPRs(ctx, ids, outgoing, assigned)
 }
 
 func (s *Store) SaveBoardPRMembership(ctx context.Context, key string, ids []string) error {

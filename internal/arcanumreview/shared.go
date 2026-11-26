@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -87,7 +88,6 @@ type SharedReader struct {
 	slow             map[int64]slowObservation
 	searches         map[string]searchObservation
 	releaseHistory   bool
-	historyNotices   map[string]string // Owned by the search worker.
 	personalOutgoing string
 	personalAssigned string
 	personalFailures map[string]bool
@@ -128,7 +128,9 @@ func (r *SharedReader) SetDemand(ctx context.Context, d Demand) error {
 		d.PRs = map[int64]PRNeed{}
 	}
 	if r.personalOutgoing != "" {
-		d.Queries = slices.Clone(d.Queries)
+		d.Queries = slices.DeleteFunc(slices.Clone(d.Queries), func(query string) bool {
+			return r.searchSource(query) != query
+		})
 		for _, query := range []string{r.personalOutgoing, r.personalAssigned} {
 			if !slices.Contains(d.Queries, query) {
 				d.Queries = append(d.Queries, query)
@@ -429,11 +431,6 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 	for _, q := range queries {
 		run(q, nil)
 	}
-	if r.releaseHistory {
-		if err := r.reconcileTicketHistory(ctx); err != nil {
-			failures = append(failures, err)
-		}
-	}
 	if len(personalSearches) > 0 {
 		if err := r.reconcilePersonalTickets(ctx, personalSearches); err != nil {
 			failures = append(failures, err)
@@ -635,7 +632,7 @@ func (r *SharedReader) SlowOnce(ctx context.Context) error {
 			failures = append(failures, so.checksErr)
 		}
 	}
-	return errors.Join(errors.Join(failures...), r.readLinkedBoardPR(ctx))
+	return errors.Join(errors.Join(failures...), r.readLinkedBoardPR(ctx), r.readReleaseHistory(ctx))
 }
 func (r *SharedReader) PublishOnce(ctx context.Context) error {
 	r.mu.Lock()
@@ -788,10 +785,18 @@ func (r *SharedReader) ReadPRChecks(_ context.Context, diff int64) ([]PRCheck, e
 	}
 	return nil, &PendingRead{NextAt: r.now().Add(SlowInterval)}
 }
+func (r *SharedReader) searchSource(q string) string {
+	if r.personalOutgoing != "" && (q == ChangesQuery(r.personalLogin, true) || q == ChangesQuery(r.personalLogin, false)) {
+		return r.personalOutgoing
+	}
+	return q
+}
+
 func (r *SharedReader) list(q string) ([]PullRequest, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	o, ok := r.searches[q]
+	source := r.searchSource(q)
+	o, ok := r.searches[source]
 	if !ok {
 		return nil, &PendingRead{NextAt: r.now().Add(SearchInterval)}
 	}
@@ -803,6 +808,18 @@ func (r *SharedReader) list(q string) ([]PullRequest, error) {
 	}
 	result := make([]PullRequest, 0, len(o.result.Items))
 	for _, p := range o.result.Items {
+		if source != q {
+			if !strings.EqualFold(p.Author.Name, r.personalLogin) {
+				continue
+			}
+			published, known := p.activePublished()
+			if !known {
+				return nil, errors.New("current PR publication is unavailable")
+			}
+			if !published || q == ChangesQuery(r.personalLogin, false) && p.Snapshot.CommonStatus != "waiting_for_changes" {
+				continue
+			}
+		}
 		if p.Author.Name == "" || p.Summary == "" {
 			return nil, errors.New("incomplete discovery metadata")
 		}
@@ -835,7 +852,7 @@ func samePRFacts(a, b PRSnapshot) bool {
 func (r *SharedReader) SearchObservationAt(query string) time.Time {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.searches[query].at
+	return r.searches[r.searchSource(query)].at
 }
 func (r *SharedReader) NextSlowAt(ctx context.Context, id int64) (time.Time, error) {
 	key := strconv.FormatInt(id, 10)

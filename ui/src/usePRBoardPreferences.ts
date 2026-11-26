@@ -51,9 +51,12 @@ function readCollapsedPRs(getStorage: () => BoardViewStorage) {
   return collapsed;
 }
 
-export function personalPRSnapshotPath(getStorage = browserViewStorage) {
+export function personalPRSnapshotPath(getStorage = browserViewStorage, showDone = false) {
   const ids = [...readCollapsedPRs(getStorage)].slice(0, 128);
-  return ids.length ? `/v1/personal-prs?collapsed=${ids.join(",")}` : "/v1/personal-prs";
+  const params = [];
+  if (ids.length) params.push(`collapsed=${ids.join(",")}`);
+  if (showDone) params.push("done=true");
+  return params.length ? `/v1/personal-prs?${params.join("&")}` : "/v1/personal-prs";
 }
 
 export function usePRBoardPreferences(board: PersonalBoard, getStorage: () => BoardViewStorage) {

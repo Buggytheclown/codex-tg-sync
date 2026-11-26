@@ -43,11 +43,12 @@ type BoardBackend interface {
 }
 
 type Options struct {
-	Board         BoardBackend
-	PersonalPRs   func(context.Context, ...string) (arcanumreview.PersonalBoard, error)
-	ListenAddress string
-	StaticDir     string
-	DevOrigin     string
+	Board             BoardBackend
+	PersonalPRs       func(context.Context, ...string) (arcanumreview.PersonalBoard, error)
+	PersonalPRArchive func(context.Context, ...string) (arcanumreview.PersonalBoard, error)
+	ListenAddress     string
+	StaticDir         string
+	DevOrigin         string
 	// EventInterval controls shared projection reconciliation, not source polling.
 	EventInterval time.Duration
 }
@@ -58,7 +59,11 @@ func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 		registerPRProcesses(mux, b)
 		if opts.PersonalPRs != nil {
 			mux.HandleFunc("GET /v1/personal-prs", func(w http.ResponseWriter, r *http.Request) {
-				value, err := opts.PersonalPRs(r.Context(), strings.Split(r.URL.Query().Get("collapsed"), ",")...)
+				read := opts.PersonalPRs
+				if r.URL.Query().Get("done") == "true" && opts.PersonalPRArchive != nil {
+					read = opts.PersonalPRArchive
+				}
+				value, err := read(r.Context(), strings.Split(r.URL.Query().Get("collapsed"), ",")...)
 				boardResult(w, 200, value, err)
 			})
 		}

@@ -14,21 +14,22 @@ import (
 )
 
 type PersonalPR struct {
-	Release       *model.BoardRelease  `json:"release,omitempty"`
-	OtherReleases []model.BoardRelease `json:"other_releases,omitempty"`
-	ReleaseError  string               `json:"release_error,omitempty"`
-	ID            string               `json:"id"`
-	URL           string               `json:"url,omitempty"`
-	Summary       string               `json:"summary"`
-	Author        string               `json:"author,omitempty"`
-	UpdatedAt     *time.Time           `json:"updated_at,omitempty"`
-	Issues        []string             `json:"issues"`
-	Reviewers     []PersonalReviewer   `json:"reviewers,omitempty"`
-	CommonStatus  string               `json:"common_status"`
-	Label         string               `json:"label"`
-	Lifecycle     string               `json:"lifecycle,omitempty"`
-	Outgoing      bool                 `json:"outgoing,omitempty"`
-	Assigned      bool                 `json:"assigned,omitempty"`
+	Release         *model.BoardRelease  `json:"release,omitempty"`
+	OtherReleases   []model.BoardRelease `json:"other_releases,omitempty"`
+	ReleaseInactive bool                 `json:"release_inactive,omitempty"`
+	ReleaseError    string               `json:"release_error,omitempty"`
+	ID              string               `json:"id"`
+	URL             string               `json:"url,omitempty"`
+	Summary         string               `json:"summary"`
+	Author          string               `json:"author,omitempty"`
+	UpdatedAt       *time.Time           `json:"updated_at,omitempty"`
+	Issues          []string             `json:"issues"`
+	Reviewers       []PersonalReviewer   `json:"reviewers,omitempty"`
+	CommonStatus    string               `json:"common_status"`
+	Label           string               `json:"label"`
+	Lifecycle       string               `json:"lifecycle,omitempty"`
+	Outgoing        bool                 `json:"outgoing,omitempty"`
+	Assigned        bool                 `json:"assigned,omitempty"`
 }
 
 type PersonalReviewer struct {
@@ -63,9 +64,13 @@ func (r *SharedReader) ConfigurePersonalBoard(login string) {
 	if loginPattern.MatchString(login) {
 		r.personalLogin = login
 		r.personalStarted = r.now()
-		r.personalOutgoing = "open(true);author_or_coauthor(" + login + ")"
+		r.personalOutgoing = outgoingQuery(login)
 		r.personalAssigned = AssignedQuery(login)
 	}
+}
+
+func outgoingQuery(login string) string {
+	return "open(true);author_or_coauthor(" + login + ")"
 }
 
 func (r *SharedReader) isPersonalSearch(query string) bool {
@@ -320,4 +325,18 @@ func (r *SharedReader) addLinkedRows(ctx context.Context, store linkedBoardStore
 		return strings.Compare(a.ID, b.ID)
 	})
 	return nil
+}
+
+func (r *SharedReader) ReleaseBoardPRs(ctx context.Context, includeDone bool) (map[string]model.BoardPRInfo, error) {
+	store, ok := r.store.(interface {
+		ReleaseBoardPRs(context.Context, string, string, bool) (map[string]model.BoardPRInfo, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	outgoing := ""
+	if r.releaseHistory && r.personalLogin != "" {
+		outgoing = personalSearchKey(outgoingQuery(r.personalLogin))
+	}
+	return store.ReleaseBoardPRs(ctx, outgoing, personalSearchKey(r.personalAssigned), includeDone)
 }

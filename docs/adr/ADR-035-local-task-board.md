@@ -649,9 +649,22 @@ their original spelling and a neutral tone.
 An explicit daemon allowlist selects CD processes, a production stage and the
 jobs that attest to deployment. A shared read-only collector joins the stored
 Arcanum merge commit to CD changelogs and free commits. Board and active rules
-share cached launch facts. The release projection is rebuilt from CD after
-restart. Proven rollout times can survive in the rule cursor scoped to the
-current configuration and waiting generation.
+share launch facts and the last covered range persisted in SQLite per process.
+The collector reads each configured process every five minutes and uses the
+saved range to recover releases missed offline. Only an exact member of a
+numbered launch can add an on-demand read of its production status. Proven
+rollout times also survive in the rule cursor scoped to the current configuration
+and waiting generation.
+
+Outgoing and Assigned share thirty-second open PR reads with other consumers.
+Five-minute Arcanum history passes cover PRs closed between open reads. New and
+changed ticket links use one complete batch per role, with retries for incomplete
+data. An unchanged, fully checked ticket adds zero history queries.
+
+A confirmed release collects outgoing PRs even without cards. Production proof
+and closure of all configured production checks retire the group from active
+Releases. Show Done loads the archive during ordinary board refresh and places
+completed cards in their PR group.
 
 An active rule follows the card's current PR. It accepts one event per armed
 wait after the first proven production stage finish plus the chosen delay.

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"time"
 
@@ -11,31 +12,40 @@ import (
 
 const unlinkedTicketSQL = activeBoardCardsSQL + ` AND t.card_type IN ('task','schedule') AND t.ticket_url<>'' AND t.linked_pr_id='' AND t.pr_ticket_match=0`
 
-func (s *Store) UnlinkedPRTickets(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT t.ticket_url FROM tasks t WHERE `+unlinkedTicketSQL)
+func (s *Store) UnlinkedPRTickets(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id,t.ticket_url FROM tasks t WHERE `+unlinkedTicketSQL+` ORDER BY t.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	keys := map[string]bool{}
+	keys := map[string][]string{}
 	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
 			return nil, err
 		}
 		if key, err := tracker.Key(raw); err == nil {
-			keys[key] = true
+			keys[key] = append(keys[key], id)
 		}
 	}
-	tickets := make([]string, 0, len(keys))
-	for key := range keys {
-		tickets = append(tickets, key)
+	tickets := make(map[string]string, len(keys))
+	for key, ids := range keys {
+		token, err := json.Marshal(ids)
+		if err != nil {
+			return nil, err
+		}
+		tickets[key] = string(token)
 	}
-	slices.Sort(tickets)
 	return tickets, rows.Err()
 }
 
-func (s *Store) LinkTicketHistory(ctx context.Context, key string, matches []model.PRTicketMatch) (bool, error) {
+func (s *Store) LinkTicketHistory(ctx context.Context, key string, matches []model.PRTicketMatch, scope ...string) (bool, error) {
+	var ids []string
+	if len(scope) != 0 {
+		if err := json.Unmarshal([]byte(scope[0]), &ids); err != nil {
+			return false, err
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -54,7 +64,7 @@ func (s *Store) LinkTicketHistory(ctx context.Context, key string, matches []mod
 		if err := rows.Scan(&id, &raw, &created); err != nil {
 			return false, err
 		}
-		if k, err := tracker.Key(raw); err != nil || k != key {
+		if k, err := tracker.Key(raw); err != nil || k != key || len(scope) != 0 && !slices.Contains(ids, id) {
 			continue
 		}
 		at, _ := time.Parse(time.RFC3339Nano, created)

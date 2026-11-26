@@ -450,35 +450,43 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     }
     queuedRefresh.current = false;
     const id = ++refreshID.current;
-    void api<PersonalBoard>(personalPRSnapshotPath(getViewStorage)).then(snapshot => {
-      if (mounted.current && id === refreshID.current && snapshot?.outgoing && snapshot?.assigned) {
-        setPersonalPRs(previous => acceptPersonalBoard(previous, snapshot));
-      }
-    }).catch(() => {
-      if (!mounted.current || id !== refreshID.current) return;
-      setPersonalPRs(previous => acceptPersonalBoard(previous, {
-        ...previous,
-        outgoing: { items: [], status: "error" },
-        assigned: { items: [], status: "error" },
-      }));
-    });
+    const prs = api<PersonalBoard>(personalPRSnapshotPath(getViewStorage, showDone)).catch(() => null);
+    const archive = showDone ? api<Card[]>("/v1/task-cards?column=done").catch(() => null) : Promise.resolve(null);
     try {
-      const next = await api<Card[]>("/v1/task-cards");
+      const [next, snapshot, archived] = await Promise.all([api<Card[]>("/v1/task-cards"), prs, archive]);
       if (mounted.current && id === refreshID.current) {
         if (dragRef.current || pendingMove.current) {
           queuedRefresh.current = true;
           return;
         }
-        // Active refreshes never fetch or replace the archive cache.
-        const fresh=next.filter(card=>card.column!=="done").map(card=>{
-          const owned=acceptedCards.current.get(card.id);
-          if(owned&&owned.version>card.version)return owned;
-          if(owned&&card.version>=owned.version)acceptedCards.current.delete(card.id);
-          return card;
-        });
-        setActiveTasks(fresh.filter(card=>card.column!=="done"));
-        const activeIDs=new Set(fresh.filter(card=>card.column!=="done").map(card=>card.id));
-        setDoneTasks(current=>current.filter(card=>!activeIDs.has(card.id)));
+        if (snapshot?.outgoing && snapshot?.assigned) {
+          setPersonalPRs(previous => acceptPersonalBoard(previous, snapshot));
+        } else {
+          setPersonalPRs(previous => acceptPersonalBoard(previous, {
+            ...previous,
+            outgoing: { items: [], status: "error" },
+            assigned: { items: [], status: "error" },
+          }));
+        }
+        const latest = new Map<string, Card>();
+        for (const card of [...next, ...(archived ?? [])]) {
+          const previous = latest.get(card.id);
+          if (!previous || card.version >= previous.version) latest.set(card.id, card);
+        }
+        for (const [key, owned] of acceptedCards.current) {
+          const observed = latest.get(key);
+          if (observed && observed.version >= owned.version) {
+            acceptedCards.current.delete(key);
+          } else if (observed || owned.column === "done") {
+            latest.set(key, owned);
+          }
+        }
+        const active = [...latest.values()].filter(card => card.column !== "done");
+        setActiveTasks(active);
+        const activeIDs = new Set(active.map(card => card.id));
+        setDoneTasks(current => archived === null
+          ? current.filter(card => !activeIDs.has(card.id))
+          : [...latest.values()].filter(card => card.column === "done"));
         if (refreshError.current) setError("");
         refreshError.current = false;
       }
@@ -489,7 +497,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         setConnection("Disconnected");
       }
     }
-  }, [getViewStorage]);
+  }, [getViewStorage, showDone]);
   useEffect(() => {
     mounted.current = true;
     void refresh();
@@ -524,25 +532,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     setInsertion(null);
     if (reconcile && queuedRefresh.current) void refresh();
   };
-  const archiveRequest=useRef(0);
-  useEffect(()=>{
-    const request=++archiveRequest.current;
-    if(!showDone)return;
-    api<Card[]>("/v1/task-cards?column=done").then(cards=>{
-      if(!mounted.current||request!==archiveRequest.current)return;
-      const currentActive=new Map(tasksRef.current.filter(card=>card.column!=="done").map(card=>[card.id,card]));
-      const merged=new Map<string,Card>();
-      for(const card of cards){
-        const owned=acceptedCards.current.get(card.id);
-        const latest=owned&&owned.version>=card.version?owned:card;
-        if(latest.column==="done"&&(!currentActive.has(latest.id)||currentActive.get(latest.id)!.version<latest.version))merged.set(latest.id,latest);
-      }
-      for(const card of acceptedCards.current.values())if(card.column==="done"&&(!currentActive.has(card.id)||currentActive.get(card.id)!.version<card.version)&&(!merged.has(card.id)||merged.get(card.id)!.version<card.version))merged.set(card.id,card);
-      setActiveTasks(current=>current.filter(card=>!merged.has(card.id)||merged.get(card.id)!.version<card.version));
-      setDoneTasks([...merged.values()]);
-    }).catch(e=>{if(request===archiveRequest.current)setError(e.message)});
-    return()=>{++archiveRequest.current};
-  },[showDone]);
   const selectedCard = tasks.find((t) => t.id === selectedID) || (detail?.id===selectedID?compactTask(detail):undefined);
   const detailVisible = panel !== "details" || (!detailDismissed && !!selectedID);
   const detailPresent = useDetailPresence(detailContent, detailVisible, `${panel}:${selectedID}:${detailActivation}`);
@@ -939,7 +928,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   const searchPR = arcanumReviewLink(query.trim());
   const searchNeedle = searchPR?.id || (/^#[1-9]\d*$/.test(searchText) ? searchText.slice(1) : searchText);
   const sources = tasks.filter(isSource);
-  const layout = personalBoardLayout(personalPRs, collapsedSections, activeTasks.filter(t => !isSource(t)), searchNeedle, inlineEdits);
+  const layout = personalBoardLayout(personalPRs, collapsedSections, [...activeTasks, ...(showDone ? doneTasks : [])].filter(t => !isSource(t)), searchNeedle, inlineEdits);
   useLayoutEffect(() => {
     if (layout.groups.linked.length) lastLinkedIDs.current = layout.groups.linked.map(({ pr }) => pr.id);
   }, [layout.groups.linked]);
@@ -948,7 +937,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     : layout.laneByCard.get(card.id);
   const cardsInLane = (cardID?: string) => {
     const lane = cardID && layout.laneByCard.get(cardID);
-    return lane ? layout.lanes.find(group => group.pr.id === lane)!.cards : layout.loose;
+    return (lane ? layout.lanes.find(group => group.pr.id === lane)!.cards : layout.loose).filter(card => card.column !== "done");
   };
   const movingCard = drag ? tasks.find(task => task.id === drag) : undefined;
   const beginDrag = (id: string) => {
@@ -985,7 +974,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           className={`column ${archive ? "done" : "active"}${archive && drag && insertion?.column === "done" && insertion.lane === lane && activeTasks.some(t => t.id === drag) ? " done-drop-active" : ""}`}
           data-task-list={archive ? "done" : "active"}
           data-lane={lane}
-          aria-label={archive ? "Done column" : "Active tasks"}
+          aria-label={archive ? (lane ? `Done tasks for PR #${lane}` : "Done column") : "Active tasks"}
           onDragOver={(e) => {
             if (!dragRef.current || pendingMove.current) return;
             const target = insertionAt(e.currentTarget, e.clientY, archive);
@@ -999,7 +988,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           }}
           onDrop={(e) => drop(e, archive)}
         >
-          {archive && <div className="column-heading">
+          {archive && !lane && <div className="column-heading">
             <h2>
               <span className="column-dot" />
               Done{" "}
@@ -1009,7 +998,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           <div className="column-cards">
             {list.map((task, index) => (
               <Fragment key={task.id}>
-                {archive && (index === 0 || doneDay(task.done_at) !== doneDay(list[index - 1].done_at)) && (
+                {archive && !lane && (index === 0 || doneDay(task.done_at) !== doneDay(list[index - 1].done_at)) && (
                   <h3 className="done-day">{doneDayLabel(doneDay(task.done_at))}</h3>
                 )}
                 <div className={`card-slot${drag === task.id ? " drag-origin" : ""}`}>
@@ -1057,7 +1046,10 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const content = <div className="pr-lane" data-expanded={disclosure?.expanded}>
       <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure} onProcess={() => setProcessPR(pr.id)} onAddTask={() => open("new-task", pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
       {disclosure && <div className="pr-lane-disclosure" id={bodyID} inert={folded} aria-hidden={folded || undefined}>
-        <div className="pr-lane-body">{renderColumns(cards, pr.id, false, section, [...roles].join(","), pausedWatches)}</div>
+        <div className="pr-lane-body">
+          {renderColumns(cards.filter(card => card.column !== "done"), pr.id, false, section, [...roles].join(","), pausedWatches)}
+          {cards.some(card => card.column === "done") && renderColumns(cards.filter(card => card.column === "done"), pr.id, true, section, [...roles].join(","))}
+        </div>
       </div>}
     </div>;
     return { id: pr.id, content };
@@ -1075,7 +1067,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     collapsed={collapsedSections.has(id)} disabled={!!drag} onToggle={() => {
       if (!dragRef.current) toggleSection(id);
     }}>
-    {id === "unlinked" ? <div className="pr-lane-body">{renderColumns(layout.loose, undefined, false, id)}</div>
+    {id === "unlinked" ? <div className="pr-lane-body">{renderColumns(layout.loose.filter(card => card.column !== "done"), undefined, false, id)}</div>
       : id === "releases" ? <div className="release-groups">
         {[...groupsByRelease].map(([key, lanes]) => {
           const release = lanes[0].pr.release!;
@@ -1216,7 +1208,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         <BoardLanes lanes={layout.counts.linked ? [{ id: "linked", content: renderSection("linked") }] : []}
           moved={() => linkedMoved} />
         {(personalPRs.releases_enabled || layout.counts.releases > 0) && renderSection("releases")}
-        {showDone && renderColumns(doneTasks.filter(card => !isSource(card) && cardMatchesQuery(card, searchNeedle)), undefined, true)}
+        {showDone && renderColumns(layout.loose.filter(card => card.column === "done"), undefined, true)}
       </main>
       {processPR && <PRProcessDialog key={processPR} pr={processPR} onClose={() => setProcessPR("")} onOpenTask={async id => {
         const task = await api<Task>(`/v1/tasks/${id}`);

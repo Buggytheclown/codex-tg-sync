@@ -12,7 +12,8 @@ type PRTicketObservation struct {
 // BoardPRInfo is display metadata from a positive identity-checked read.
 type BoardPRInfo struct {
 	MergeCommit     string
-	ReleaseWaiting  bool
+	Archived        bool
+	ReleaseCheck    bool
 	ID              string
 	Lifecycle       string
 	CommonStatus    string

@@ -85,10 +85,14 @@ func (s *Service) ReconcileLinkedPRTickets(ctx context.Context, observations []m
 	return s.store.ReconcileLinkedPRTickets(ctx, observations)
 }
 
-func (s *Service) UnlinkedPRTickets(ctx context.Context) ([]string, error) {
+func (s *Service) UnlinkedPRTickets(ctx context.Context) (map[string]string, error) {
 	return s.store.UnlinkedPRTickets(ctx)
 }
 
-func (s *Service) LinkTicketHistory(ctx context.Context, key string, matches []model.PRTicketMatch) (bool, error) {
-	return s.store.LinkTicketHistory(ctx, key, matches)
+func (s *Service) LinkTicketHistory(ctx context.Context, key string, matches []model.PRTicketMatch, scope ...string) (bool, error) {
+	return s.store.LinkTicketHistory(ctx, key, matches, scope...)
+}
+
+func (s *Service) ReleaseBoardPRs(ctx context.Context, outgoing, assigned string, includeDone bool) (map[string]model.BoardPRInfo, error) {
+	return s.store.ReleaseBoardPRs(ctx, outgoing, assigned, includeDone)
 }

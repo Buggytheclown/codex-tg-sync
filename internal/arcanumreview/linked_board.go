@@ -130,7 +130,13 @@ func (r *SharedReader) readLinkedBoardPR(ctx context.Context) error {
 	if waiting {
 		return nil
 	}
-	cards, err := board.BoardPRs(ctx, nil, "", "")
+	var cards map[string]model.BoardPRInfo
+	if r.releaseHistory {
+		cards, err = r.ReleaseBoardPRs(ctx, false)
+	}
+	if cards == nil && err == nil {
+		cards, err = board.BoardPRs(ctx, nil, "", "")
+	}
 	if err != nil {
 		return err
 	}
@@ -179,7 +185,7 @@ func (r *SharedReader) readLinkedBoardPR(ctx context.Context) error {
 	id := queue[0].id
 	raw := strconv.FormatInt(id, 10)
 	latest, err := board.BoardPRs(ctx, []string{raw}, "", "")
-	if err != nil || !latest[raw].Active {
+	if err != nil || !latest[raw].Active && !cards[raw].Outgoing {
 		return err
 	}
 	covered, waiting = r.freshOpenIDs()

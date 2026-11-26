@@ -42,7 +42,7 @@ it("requires confirmation of the updated Done preview after a version conflict",
   expect(submitted[1]).toEqual([{ id: "review", version: 2 }]);
 });
 
-it("loads Done explicitly and never refetches its list or selected detail on background signals",async()=>{
+it("refreshes the open Done list and keeps selected detail reads explicit",async()=>{
  vi.useFakeTimers({toFake:["setInterval","clearInterval"]});
  let invalidate=()=>{};let stream!:{onopen:null|(()=>void);onerror:null|(()=>void)};
  const archived=task("archived","done"),active=task("active","todo");
@@ -61,14 +61,14 @@ it("loads Done explicitly and never refetches its list or selected detail on bac
  fireEvent.click(await screen.findByRole("button",{name:/TASK archived/}));await screen.findByLabelText("Title");
  const listCount=count("/v1/task-cards?column=done"),detailCount=count("/v1/tasks/archived");
  await act(async()=>{invalidate();fireEvent.focus(window);stream.onerror?.();stream.onopen?.()});
- expect(count("/v1/task-cards?column=done")).toBe(listCount);
+ expect(count("/v1/task-cards?column=done")).toBe(listCount+3);
  expect(count("/v1/tasks/archived")).toBe(detailCount);
  await act(async()=>{await vi.advanceTimersByTimeAsync(90000)});
- expect(count("/v1/task-cards?column=done")).toBe(listCount);
+ expect(count("/v1/task-cards?column=done")).toBe(listCount+6);
  expect(count("/v1/tasks/archived")).toBe(detailCount);
  expect(screen.getByRole("button",{name:/TASK archived/})).toBeTruthy();
  fireEvent.click(screen.getByRole("button",{name:"Hide Done"}));fireEvent.click(screen.getByRole("button",{name:"Show Done"}));
- await waitFor(()=>expect(count("/v1/task-cards?column=done")).toBe(listCount+1));
+ await waitFor(()=>expect(count("/v1/task-cards?column=done")).toBe(listCount+7));
 });
 it("opens a Done deep link without loading the archive",async()=>{
  const archived=task("archived","done");window.localStorage.clear();window.history.replaceState(null,"","/?task=archived");

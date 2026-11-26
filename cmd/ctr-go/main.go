@@ -157,16 +157,16 @@ func runDaemon(cfg config.Config) error {
 	}
 
 	shared := arcanumreview.NewSharedReader(prClient, service)
-	var releases *releasewatch.Watch
-	if len(processes) != 0 {
-		releases = releasewatch.New(processes, cfg.ArcanumYABin)
-		shared.EnableReleaseHistory()
-		go releases.Run(ctx, func(ctx context.Context) (map[string]model.BoardPRInfo, error) {
-			return service.BoardPRs(ctx, nil, "", "")
-		}, func(err error) { logger.Printf("CD release collection failed: %s", telegram.SanitizeLogError(err)) })
-	}
 	if cfg.ControlAPIListen != "" {
 		shared.ConfigurePersonalBoard(cfg.ArcanumReviewLogin)
+	}
+	var releases *releasewatch.Watch
+	if len(processes) != 0 {
+		releases = releasewatch.New(processes, cfg.ArcanumYABin, service)
+		shared.EnableReleaseHistory(strings.TrimSpace(cfg.ArcanumReviewLogin))
+		go releases.Run(ctx, func(ctx context.Context) (map[string]model.BoardPRInfo, error) {
+			return shared.ReleaseBoardPRs(ctx, true)
+		}, func(err error) { logger.Printf("CD release collection failed: %s", telegram.SanitizeLogError(err)) })
 	}
 	if err := startControlAPI(ctx, cfg, service, shared, logger, releases); err != nil {
 		return err
@@ -305,20 +305,30 @@ func startControlAPI(ctx context.Context, cfg config.Config, service *daemon.Ser
 		return nil
 	}
 	logger.Printf("ctr-go control api listening on %s", listener.Addr().String())
-	go func() {
-		if err := controlapi.Serve(ctx, listener, controlapi.NewHandler(version.Version, service, controlapi.Options{ListenAddress: cfg.ControlAPIListen, StaticDir: cfg.UIStaticDir, DevOrigin: cfg.UIDevOrigin, PersonalPRs: func(ctx context.Context, ids ...string) (arcanumreview.PersonalBoard, error) {
+	snapshot := func(includeDone bool) func(context.Context, ...string) (arcanumreview.PersonalBoard, error) {
+		return func(ctx context.Context, ids ...string) (arcanumreview.PersonalBoard, error) {
 			board, err := shared.PersonalBoard(ctx, ids...)
-			if err == nil && releases != nil {
-				for i := range board.Linked {
-					pr := &board.Linked[i]
-					if pr.Lifecycle == "merged" {
-						result := releases.Result(pr.ID)
-						pr.Release, pr.OtherReleases, pr.ReleaseError = result.Primary, result.Other, result.Error
-					}
-				}
+			if err != nil || releases == nil && !includeDone {
+				return board, err
 			}
-			return board, err
-		}}), logger); err != nil && ctx.Err() == nil {
+			facts, err := shared.ReleaseBoardPRs(ctx, includeDone)
+			if err != nil {
+				return board, err
+			}
+			var results map[string]releasewatch.Result
+			if releases != nil {
+				results = releases.Results()
+			}
+			applyBoardReleases(&board, facts, results, includeDone)
+			return board, nil
+		}
+	}
+	go func() {
+		handler := controlapi.NewHandler(version.Version, service, controlapi.Options{
+			ListenAddress: cfg.ControlAPIListen, StaticDir: cfg.UIStaticDir, DevOrigin: cfg.UIDevOrigin,
+			PersonalPRs: snapshot(false), PersonalPRArchive: snapshot(true),
+		})
+		if err := controlapi.Serve(ctx, listener, handler, logger); err != nil && ctx.Err() == nil {
 			logger.Printf("ctr-go control api stopped: %v", err)
 		}
 	}()

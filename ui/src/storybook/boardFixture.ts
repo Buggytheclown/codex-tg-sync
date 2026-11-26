@@ -118,7 +118,7 @@ function backlogExamples(): Partial<Task>[] {
   ];
 }
 
-export function createBoardFixture(visitID: string = crypto.randomUUID(), { dense, longList, release }: { dense?: boolean; longList?: boolean; release?: "assembling" | "released" | "retry" } = {}) {
+export function createBoardFixture(visitID: string = crypto.randomUUID(), { dense, longList, release }: { dense?: boolean; longList?: boolean; release?: "assembling" | "released" | "retry" | "archive" } = {}) {
   const id = (key: string) => `storybook-${visitID}-${key}`;
   const sample: Task[] = [
     { ...examplePR(), id: id("review") },
@@ -175,6 +175,20 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
     }) },
     { id: demoPR.discarded, summary: "Retry experiment", lifecycle: "discarded", common_status: "discarded", label: "Discarded", outgoing: true },
   ];
+  if (release === "archive") {
+    closedPRs.push({ ...closedPRs[0], id: "9120", summary: "Release PR without cards", other_releases: [] });
+    tasks.set(id("other-project"), exampleTask({
+      ...tasks.get(id("merged-inbox"))!,
+      id: id("other-project"), title: "Wait for a PR outside monitored releases", column: "polling", linked_pr_id: "9121",
+    }));
+    closedPRs.push({ ...closedPRs[0], id: "9121", summary: "PR outside monitored releases", release: undefined, other_releases: [] });
+  }
+  const releaseRows = (archive: boolean) => {
+    const ended = release === "archive" && tasks.get(id("merged-inbox"))?.column === "done";
+    return closedPRs.filter(pr => related(pr.id).length || release === "archive" && pr.release && !ended ||
+      archive && [...tasks.values()].some(task => task.column === "done" && effectivePRID(task) === pr.id))
+      .map(pr => ended && pr.release ? { ...pr, release_inactive: true } : pr);
+  };
   const eligibleForDone = (pr: string) => related(pr).filter(task => pr !== demoPR.merged ||
     !task.polling?.config.rules?.some(rule => rule.type === "release_prod"));
   function extraPRs(section: keyof typeof densePRs): PersonalPR[] {
@@ -224,7 +238,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
       id: id("event"), task_id: taskID, kind: "created", event_key: id("created"),
       created_at: stamp, result_task_id: "", payload: { title: "Demo task created" },
     }] : [],
-    personalPRs: (): PersonalBoard => ({
+    personalPRs: (archive = false): PersonalBoard => ({
       releases_enabled: !!release,
       outgoing: { status: "current", items: [{
         id: demoPR.review, summary: "Payment retries · clarify duplicate handling", lifecycle: "open",
@@ -238,7 +252,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
         id: "9117", summary: "Align invoice posting dates", lifecycle: "open", author: "demo-author",
         common_status: "waiting_for_review", label: "Waiting for review",
       }] : []), ...extraPRs("assigned")] },
-      linked: [...closedPRs.filter(pr => related(pr.id).length), ...extraPRs("linked")],
+      linked: [...releaseRows(archive), ...extraPRs("linked")],
     }),
     refreshPRs() { refreshed = true; },
     save,

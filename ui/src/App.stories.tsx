@@ -144,3 +144,25 @@ export const ReleasePromptRetry: Story = {
     });
   },
 };
+
+export const ReleaseDoneInsidePR: Story = {
+  parameters: { board: { release: "archive", details: "empty" } },
+  play: async ({ canvas, userEvent }) => {
+    const group = (await canvas.findByRole("link", { name: "Payments release #28 · in production" })).closest<HTMLElement>(".release-group")!;
+    await within(group).findByText("Release PR without cards");
+    await expect(within(group).queryByText("PR outside monitored releases")).toBeNull();
+    await canvas.findByRole("button", { name: /TASK Wait for a PR outside monitored releases/i });
+    await userEvent.click(canvas.getByRole("button", { name: "Show Done" }));
+    await userEvent.click(await within(group).findByRole("button", { name: /TASK Verify merged changes/i }));
+    const details = within(await canvas.findByRole("complementary", { name: "Task details and settings" }));
+    await userEvent.click(await details.findByRole("combobox", { name: "Move task" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Done" }));
+    await waitFor(() => expect(canvas.queryByRole("link", { name: "Payments release #28 · in production" })).toBeNull());
+    const linked = within(canvas.getByRole("region", { name: "Linked PRs" }));
+    const row = await linked.findByRole("button", { name: /TASK Verify merged changes/i });
+    await within(row.closest<HTMLElement>(".pr-lane")!).findByRole("button", { name: /TASK Close the rollout checklist/i });
+    await expect(canvas.getAllByRole("button", { name: /TASK Verify merged changes/i })).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Done" }));
+    await waitFor(() => expect(canvas.queryByRole("button", { name: /TASK Verify merged changes/i })).toBeNull());
+  },
+};

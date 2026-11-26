@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/mideco-tech/codex-tg/internal/appserver"
 	"github.com/mideco-tech/codex-tg/internal/polling"
+	"github.com/mideco-tech/codex-tg/internal/releasewatch"
 	"strings"
 	"testing"
 	"time"
@@ -841,5 +842,103 @@ func TestReleasePromptRetryStartsOneTurnAfterKnownUnsentRestart(t *testing.T) {
 				t.Fatal(ok, err)
 			}
 		})
+	}
+}
+
+func TestReleaseAutoStartDoesNotReplayAcrossDaemonRestart(t *testing.T) {
+	ctx := context.Background()
+	s := activeSyncService(t)
+	const thread = "release-chat"
+	rule := model.TaskPolling{Type: model.PollingRelease, Mode: model.PollingOnce, Config: json.RawMessage(`{"delay_minutes":15}`),
+		Action: model.TaskPollingAction{Type: model.PollingResumeTask, Column: model.TaskTODO, Prompt: "Verify production", AutoStart: true}}
+	task, err := s.store.CreateTask(ctx, model.CreateTaskInput{Title: "Verify production", LinkedPRID: "42", ThreadID: thread, Column: model.TaskPollingColumn, Polling: &rule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Add(time.Hour)
+	checker := polling.NewChecker(nil)
+	checker.ReleaseScope = "fixture"
+	known := releasewatch.Result{}
+	checker.Releases = func(id string) releasewatch.Result {
+		if id == "42" {
+			return known
+		}
+		return releasewatch.Result{}
+	}
+	check := func(want int) model.TaskPollingOutcome {
+		t.Helper()
+		tasks, err := s.ListPollingTasks(ctx)
+		if err != nil || len(tasks) != 1 || tasks[0].ID != task.ID {
+			t.Fatal(tasks, err)
+		}
+		out, err := checker.Check(ctx, *tasks[0].Polling, now)
+		if err != nil || len(out.Events) != want {
+			t.Fatalf("check: %+v %v", out, err)
+		}
+		if ok, err := s.AcceptTaskPollingOutcome(ctx, out, 123); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return out
+	}
+	restart := func() {
+		t.Helper()
+		cfg := s.cfg
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s, err = New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		current := s
+		t.Cleanup(func() { _ = current.Close() })
+	}
+	check(0)
+	restart()
+	check(0)
+	current, err := s.store.GetTask(ctx, task.ID)
+	if err != nil || len(current.Requests) != 0 || current.Column != model.TaskPollingColumn {
+		t.Fatal(current, err)
+	}
+
+	known.ProdAt = now.Add(-15 * time.Minute)
+	out := check(1)
+	current, err = s.store.GetTask(ctx, task.ID)
+	if err != nil || len(current.Requests) != 1 {
+		t.Fatal(current, err)
+	}
+	id := current.Requests[0].ID
+	if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, id, 1, model.ExternalLaunchPendingApproval); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.store.ClaimExternalLaunchRequest(ctx, id); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	payload := boardThreadPayload(thread, "completed", "previous-turn", "answer")
+	writer := &stubSession{threadReads: map[string]map[string]any{thread: payload}}
+	connect := func() {
+		s.SetSyncForum(&fakeSyncForum{})
+		s.poll = &stubSession{threadReads: map[string]map[string]any{thread: payload}}
+		s.pollConnected = true
+		s.liveFactory = func() Session { return writer }
+	}
+	connect()
+	s.dispatchExternalLaunchRequest(ctx, id)
+	if len(writer.turnStartCalls) != 1 {
+		req, _ := s.store.GetExternalLaunchRequest(ctx, id)
+		t.Fatal(writer.turnStartCalls, req)
+	}
+	restart()
+	connect()
+	if err := s.store.RecoverExternalDispatchPhases(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.AcceptTaskPollingOutcome(ctx, out, 123); err != nil || ok {
+		t.Fatal(ok, err)
+	}
+	s.dispatchExternalLaunchRequest(ctx, id)
+	current, err = s.store.GetTask(ctx, task.ID)
+	if err != nil || len(current.Requests) != 1 || len(writer.turnStartCalls) != 1 {
+		t.Fatal(current, err, writer.turnStartCalls)
 	}
 }
