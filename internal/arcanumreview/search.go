@@ -10,16 +10,18 @@ import (
 
 const searchItemFields = "id,url,summary,author(uid,name),status,full_status,common_status,active_diff_set(id,arc_branch_heads(from_id)),diff_sets(id,status,published_at)"
 const SearchFields = "review_requests(" + searchItemFields + "),total_count"
-const personalSearchFields = "review_requests(" + searchItemFields + ",updated_at,issues,reviewers(user(name),review_system(display_name),action)),total_count"
+const personalSearchFields = "review_requests(" + searchItemFields + ",merge_commit,closed_at,updated_at,issues,reviewers(user(name),review_system(display_name),action)),total_count"
 
 type SearchItem struct {
-	ID        int64      `json:"id"`
-	URL       string     `json:"url"`
-	Summary   string     `json:"summary"`
-	Author    PRIdentity `json:"author"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	Issues    []string   `json:"issues"`
-	Reviewers []struct {
+	ID          int64      `json:"id"`
+	URL         string     `json:"url"`
+	Summary     string     `json:"summary"`
+	Author      PRIdentity `json:"author"`
+	MergeCommit string     `json:"merge_commit"`
+	ClosedAt    time.Time  `json:"closed_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	Issues      []string   `json:"issues"`
+	Reviewers   []struct {
 		User struct {
 			Name string `json:"name"`
 		} `json:"user"`
@@ -51,7 +53,7 @@ type SearchResult struct {
 }
 
 func (p SearchItem) snapshot() PRSnapshot {
-	s := PRSnapshot{RevisionKnown: p.Diffs != nil, ID: p.ID, Author: p.Author, Status: p.Lifecycle, CommonStatus: p.CommonStatus}
+	s := PRSnapshot{MergeCommit: p.MergeCommit, RevisionKnown: p.Diffs != nil, ID: p.ID, Author: p.Author, Status: p.Lifecycle, CommonStatus: p.CommonStatus}
 	// Arcanum maps these full statuses to pending_review. Keep the phase
 	// separately so readers can display it without treating it as a merge.
 	switch p.Lifecycle {
@@ -186,21 +188,22 @@ func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit in
 
 func (c *CLIClient) ReadPRInfo(ctx context.Context, id int64) (PRSnapshot, error) {
 	var value struct {
-		ID        int64           `json:"id"`
-		Status    string          `json:"status"`
-		Author    json.RawMessage `json:"author"`
-		Summary   json.RawMessage `json:"summary"`
-		URL       json.RawMessage `json:"url"`
-		UpdatedAt json.RawMessage `json:"updated_at"`
+		MergeCommit string          `json:"merge_commit"`
+		ID          int64           `json:"id"`
+		Status      string          `json:"status"`
+		Author      json.RawMessage `json:"author"`
+		Summary     json.RawMessage `json:"summary"`
+		URL         json.RawMessage `json:"url"`
+		UpdatedAt   json.RawMessage `json:"updated_at"`
 	}
-	err := c.readJSON(ctx, &value, "pr", "get", strconv.FormatInt(id, 10), "--fields", "id,status,author(uid,name),summary,url,updated_at")
+	err := c.readJSON(ctx, &value, "pr", "get", strconv.FormatInt(id, 10), "--fields", "id,status,author(uid,name),summary,url,updated_at,merge_commit")
 	if err != nil {
 		return PRSnapshot{}, err
 	}
 	if value.ID != id || (value.Status != "open" && value.Status != "merged" && value.Status != "discarded") {
 		return PRSnapshot{}, errors.New("incomplete PR lifecycle")
 	}
-	s := PRSnapshot{ID: value.ID, Status: value.Status}
+	s := PRSnapshot{ID: value.ID, Status: value.Status, MergeCommit: value.MergeCommit}
 	var author PRIdentity
 	if json.Unmarshal(value.Author, &author) == nil {
 		s.Author = author

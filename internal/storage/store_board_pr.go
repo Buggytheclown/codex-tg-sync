@@ -43,13 +43,7 @@ func (s *Store) SetTaskPRLink(ctx context.Context, id string, in model.SetTaskPR
 	if err := checkTaskVersion(task, in.ExpectedVersion); err != nil {
 		return err
 	}
-	if pr != "" && task.LinkedPRID == pr {
-		return nil
-	}
-	match := prTicketUnconfirmed
-	if pr == "" {
-		match = prTicketDisabled
-	}
+	match := prTicketDisabled
 	result, err := tx.ExecContext(ctx, `UPDATE tasks SET linked_pr_id=?,pr_ticket_match=?,version=version+1,updated_at=?
  WHERE id=? AND (linked_pr_id<>? OR pr_ticket_match<>?)`, pr, match, model.NowString(), id, pr, match)
 	if err != nil {
@@ -95,7 +89,9 @@ func previewPRDoneTx(ctx context.Context, tx *sql.Tx, pr string) ([]model.PRDone
 	if status.Lifecycle != "merged" && status.Lifecycle != "discarded" {
 		return nil, fmt.Errorf("%w: PR must be merged or discarded", ErrTaskConflict)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.version,t.title,t.column FROM tasks t WHERE `+activeBoardCardsSQL+` AND (`+effectivePRSQL+`)=? ORDER BY t.position,t.id`, pr)
+	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.version,t.title,t.column FROM tasks t WHERE `+activeBoardCardsSQL+` AND (`+effectivePRSQL+`)=?
+ AND (?<>'merged' OR NOT EXISTS(SELECT 1 FROM task_polling p WHERE p.task_id=t.id AND (`+releasePollingSQL+`)))
+ ORDER BY t.position,t.id`, pr, status.Lifecycle)
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +178,8 @@ func (s *Store) BoardPRs(ctx context.Context, openIDs []string, outgoingKey, ass
  coalesce(b.summary,''),coalesce(b.url,''),coalesce(b.author,''),coalesce(b.updated_at,''),coalesce(b.observed_at,''),coalesce(b.failed_at,'')>coalesce(b.observed_at,''),
  coalesce(b.lifecycle='merged' AND b.header_complete,0),
  coalesce(m.lifecycle,''),coalesce(m.common_status,''),coalesce(m.last_success_at,''),
+ coalesce(b.merge_commit,''),
+ EXISTS(SELECT 1 FROM tasks t JOIN task_polling p ON p.task_id=t.id WHERE t.column='polling' AND (`+effectivePRSQL+`)=w.id AND (`+releasePollingSQL+`)),
  EXISTS(SELECT 1 FROM arcanum_board_membership WHERE list_key=? AND pr_id=w.id),
  EXISTS(SELECT 1 FROM arcanum_board_membership WHERE list_key=? AND pr_id=w.id)
  FROM wanted w LEFT JOIN active a ON a.id=w.id LEFT JOIN arcanum_pr_metadata m ON m.pr_id=w.id
@@ -194,7 +192,7 @@ func (s *Store) BoardPRs(ctx context.Context, openIDs []string, outgoingKey, ass
 	for rows.Next() {
 		var pr model.BoardPRInfo
 		var updated, observed, lifecycle, common, success string
-		if err := rows.Scan(&pr.ID, &pr.Active, &pr.Lifecycle, &pr.Summary, &pr.URL, &pr.Author, &updated, &observed, &pr.LookupFailed, &pr.HasMergedHeader, &lifecycle, &common, &success, &pr.Outgoing, &pr.Assigned); err != nil {
+		if err := rows.Scan(&pr.ID, &pr.Active, &pr.Lifecycle, &pr.Summary, &pr.URL, &pr.Author, &updated, &observed, &pr.LookupFailed, &pr.HasMergedHeader, &lifecycle, &common, &success, &pr.MergeCommit, &pr.ReleaseWaiting, &pr.Outgoing, &pr.Assigned); err != nil {
 			return nil, err
 		}
 		status := projectPRStatus(pr.ID, lifecycle, common, "", success, "", pr.Lifecycle, observed, time.Now())
@@ -248,18 +246,19 @@ func (s *Store) PublishBoardPR(ctx context.Context, info model.BoardPRInfo) erro
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO arcanum_board_pr(pr_id,lifecycle,summary,url,author,updated_at,observed_at,header_complete)
- SELECT ?,?,?,?,?,?,?,? WHERE ?='merged' OR NOT EXISTS(SELECT 1 FROM arcanum_pr_metadata WHERE pr_id=? AND lifecycle='merged')
+	_, err = tx.ExecContext(ctx, `INSERT INTO arcanum_board_pr(pr_id,lifecycle,summary,url,author,updated_at,observed_at,header_complete,merge_commit)
+ SELECT ?,?,?,?,?,?,?,?,? WHERE ?='merged' OR NOT EXISTS(SELECT 1 FROM arcanum_pr_metadata WHERE pr_id=? AND lifecycle='merged')
  ON CONFLICT(pr_id) DO UPDATE SET lifecycle=excluded.lifecycle,
  summary=coalesce(nullif(excluded.summary,''),arcanum_board_pr.summary),
  url=coalesce(nullif(excluded.url,''),arcanum_board_pr.url),
  author=coalesce(nullif(excluded.author,''),arcanum_board_pr.author),
  updated_at=coalesce(nullif(excluded.updated_at,''),arcanum_board_pr.updated_at),
  observed_at=excluded.observed_at,
+ merge_commit=coalesce(nullif(excluded.merge_commit,''),arcanum_board_pr.merge_commit),
  header_complete=CASE WHEN arcanum_board_pr.lifecycle=excluded.lifecycle THEN max(arcanum_board_pr.header_complete,excluded.header_complete) ELSE excluded.header_complete END
  WHERE (arcanum_board_pr.lifecycle<>'merged' OR excluded.lifecycle='merged')
  AND (arcanum_board_pr.observed_at<=excluded.observed_at OR (arcanum_board_pr.lifecycle<>'merged' AND excluded.lifecycle='merged'))`,
-		info.ID, info.Lifecycle, info.Summary, info.URL, info.Author, boardTime(info.UpdatedAt), boardTime(info.ObservedAt), info.Summary != "" && !info.UpdatedAt.IsZero(), info.Lifecycle, info.ID)
+		info.ID, info.Lifecycle, info.Summary, info.URL, info.Author, boardTime(info.UpdatedAt), boardTime(info.ObservedAt), info.Summary != "" && !info.UpdatedAt.IsZero(), info.MergeCommit, info.Lifecycle, info.ID)
 	if err != nil {
 		return err
 	}

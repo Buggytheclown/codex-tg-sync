@@ -44,6 +44,20 @@ func (c *Checker) checkRules(ctx context.Context, p model.TaskPolling, now time.
 		if r.Type == TypeCron {
 			out.Terminal = false
 		}
+		if model.HasReleasePolling(&p) && r.Type == TypePRWait && r.Action.Column == model.TaskDone {
+			cfg, err := DecodeConfig(r.Polling(p))
+			if err != nil {
+				return out, err
+			}
+			cfg.ConditionGroups = slices.DeleteFunc(cfg.ConditionGroups, func(group []string) bool { return slices.Contains(group, ConditionMerged) })
+			if len(cfg.ConditionGroups) == 0 {
+				cfg.ConditionGroups = nil
+				if len(cfg.Conditions) == 0 {
+					continue
+				}
+			}
+			r.Config = jsonBytes(cfg)
+		}
 		runtime := state.Rules[r.ID]
 		// Re-entry increments generation, so old deadlines must not delay a new arm.
 		due, err := time.Parse(time.RFC3339Nano, string(runtime.NextCheckAt))
@@ -55,7 +69,14 @@ func (c *Checker) checkRules(ctx context.Context, p model.TaskPolling, now time.
 		}
 		leaf := r.Polling(p)
 		leaf.Cursor = runtime.Cursor
+		if r.Type == model.PollingRelease && state.Generation != p.Generation {
+			leaf.Cursor = nil
+		}
 		result, err := client.Check(ctx, leaf, now)
+		if result.ReleasePR != nil {
+			out.ReleasePR = result.ReleasePR
+			out.ReleaseCursor = out.ReleaseCursor || result.ReleaseCursor
+		}
 		if err != nil {
 			out.Terminal = false
 			failures = append(failures, fmt.Errorf("rule %s: %w", r.ID, err))

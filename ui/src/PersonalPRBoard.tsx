@@ -1,4 +1,5 @@
 import CirclePauseFill from "@gravity-ui/icons/CirclePauseFill";
+import FilePlus from "@gravity-ui/icons/FilePlus";
 import Plus from "@gravity-ui/icons/Plus";
 import { Button, Label, Link } from "@gravity-ui/uikit";
 
@@ -8,11 +9,11 @@ import { ArcStatusBadge } from "./PRStatusBadge";
 
 const personalLists = ["outgoing", "assigned"] as const;
 type PersonalListID = typeof personalLists[number];
-export const boardSections = [...personalLists, "unlinked", "linked"] as const;
+export const boardSections = [...personalLists, "unlinked", "linked", "releases"] as const;
 export type BoardSectionID = typeof boardSections[number];
 type PRSectionID = Exclude<BoardSectionID, "unlinked">;
 export const boardSectionLabels: Record<BoardSectionID, string> = {
-  outgoing: "Outgoing", assigned: "Assigned", unlinked: "w/o PRs", linked: "Linked PRs",
+  outgoing: "Outgoing", assigned: "Assigned", unlinked: "w/o PRs", linked: "Linked PRs", releases: "Releases",
 };
 
 export type InlineEditLocation = {
@@ -21,7 +22,11 @@ export type InlineEditLocation = {
   roles: { initial?: string; changed: boolean };
 };
 
+export type BoardRelease = { key: string; process: string; version?: string; status: string; url?: string };
 type PersonalPR = {
+  release?: BoardRelease;
+  other_releases?: BoardRelease[];
+  release_error?: string;
   id: string;
   url?: string;
   summary: string;
@@ -41,6 +46,7 @@ type PersonalPRList = {
   last_success_at?: string;
 };
 export type PersonalBoard = {
+  releases_enabled?: boolean;
   outgoing: PersonalPRList;
   assigned: PersonalPRList;
   linked?: PersonalPR[];
@@ -99,6 +105,7 @@ export function acceptPersonalBoard(previous: PersonalBoard, next: PersonalBoard
   return { ...next, outgoing, assigned, hidden_merged_ids: [...hidden] };
 }
 export function personalListNotice(board: PersonalBoard, section: BoardSectionID) {
+  if (section === "releases" && !board.linked?.some(pr => pr.release)) return "No linked releases yet";
   if (section !== "outgoing" && section !== "assigned") return;
   const list = board[section];
   if (hasListSnapshot(list)) return;
@@ -195,12 +202,13 @@ export function personalBoardLayout(
 
   function sectionFor(lane: Lane, opening?: PRSectionID): PRSectionID {
     if (lane.editingSection) return lane.editingSection;
+    if (lane.pr.release) return "releases";
     if (!lane.roles.has("outgoing")) return lane.roles.has("assigned") ? "assigned" : "linked";
     return lane.roles.has("assigned") && collapsed.has("outgoing") && opening !== "outgoing"
       && (!collapsed.has("assigned") || opening === "assigned") ? "assigned" : "outgoing";
   }
 
-  const groups: Record<PRSectionID, Lane[]> = { outgoing: [], assigned: [], linked: [] };
+  const groups: Record<PRSectionID, Lane[]> = { outgoing: [], assigned: [], linked: [], releases: [] };
   const sectionsByPR = new Map<string, PRSectionID>();
   for (const lane of lanes) {
     const section = sectionFor(lane);
@@ -217,6 +225,7 @@ export function personalBoardLayout(
     outgoing: outgoing.length,
     assigned: assigned.length,
     linked: groups.linked.length,
+    releases: groups.releases.length,
     unlinked: loose.length,
   };
   return { lanes, groups, counts, pausedSections, sectionsByPR, loose, laneByCard };
@@ -228,11 +237,11 @@ export function PausedWatchMarker({ hint }: { hint: string }) {
   </span>;
 }
 
-export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, onMoveDone, onProcess, busy }: {
+export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, onMoveDone, onProcess, onAddTask, busy }: {
   pr: PersonalPR; roles: ReadonlySet<PersonalListID>; section: PRSectionID;
   pausedWatches?: ReadonlyMap<string, string>;
   disclosure?: { expanded: boolean; controls: string; toggle: () => void };
-  onProcess?: () => void; onMoveDone?: () => void; busy?: boolean;
+  onProcess?: () => void; onAddTask?: () => void; onMoveDone?: () => void; busy?: boolean;
 }) {
   const url = pr.url && arcanumReviewLink(pr.url)?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const extraRoles = personalLists.filter(role => role !== section && roles.has(role));
@@ -253,9 +262,17 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
       <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>
       {onProcess && <Button view="flat-secondary" size="xs" aria-haspopup="dialog" aria-label={`Run process for PR #${pr.id}`}
         title="Run PR process" disabled={busy} onClick={onProcess}><Button.Icon><Plus /></Button.Icon></Button>}
+      {onAddTask && <Button className="pr-add-task" view="flat-secondary" size="xs" disabled={busy} onClick={onAddTask}
+        title="Add task" aria-label={`Add task to PR #${pr.id}`}><Button.Icon><FilePlus /></Button.Icon></Button>}
     </div>
     <div className="pr-lane-title">
       <strong>{title}</strong>
+      {!!pr.other_releases?.length && <div className="pr-release-links">{pr.other_releases.map(release => {
+        const text = releaseLabel(release);
+        return release.url ? <Link key={release.key} href={release.url} target="_blank" rel="noreferrer">{text}</Link>
+          : <span key={release.key}>{text}</span>;
+      })}</div>}
+      {pr.release_error && <span className="pr-release-links" role="status">{pr.release_error}</span>}
       {extraRoles.length > 0 && <span className="pr-lane-roles">{extraRoles.map(role =>
         <Label key={role} size="2xs" theme={role === "outgoing" ? "info" : "utility"} className={`pr-lane-role ${role}`}>{boardSectionLabels[role]}</Label>
       )}</span>}
@@ -270,4 +287,9 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
       <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />
     </div>
   </div>;
+}
+
+export function releaseLabel(release: BoardRelease) {
+  const status = release.status === "assembling" ? "Assembling release" : release.status.replaceAll("_", " ");
+  return `${release.process}${release.version ? ` #${release.version}` : ""} · ${status}`;
 }

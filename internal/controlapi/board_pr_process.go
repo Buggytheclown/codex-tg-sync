@@ -50,7 +50,7 @@ func registerPRProcesses(mux *http.ServeMux, board BoardBackend) {
 		result, err := b.RunPRProcess(r.Context(), r.PathValue("id"), in)
 		boardResult(w, 200, result, err)
 	})
-	mux.HandleFunc("POST /v1/pr-process-runs/{id}/retry", func(w http.ResponseWriter, r *http.Request) {
+	retry := func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			RequestID string `json:"request_id"`
 		}
@@ -59,5 +59,7 @@ func registerPRProcesses(mux *http.ServeMux, board BoardBackend) {
 		}
 		err := b.RetryPRProcess(r.Context(), r.PathValue("id"), in.RequestID)
 		boardResult(w, 200, true, err)
-	})
+	}
+	mux.HandleFunc("POST /v1/pr-process-runs/{id}/retry", retry)
+	mux.HandleFunc("POST /v1/tasks/{id}/launch-retry", retry)
 }

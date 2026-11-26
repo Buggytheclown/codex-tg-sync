@@ -52,6 +52,7 @@ type TaskCardPolling struct {
 }
 
 type TaskCardPollingRule struct {
+	DelayMinutes    *int       `json:"delay_minutes,omitempty"`
 	Type            string     `json:"type"`
 	Title           string     `json:"title,omitempty"`
 	PRID            string     `json:"pr_id,omitempty"`

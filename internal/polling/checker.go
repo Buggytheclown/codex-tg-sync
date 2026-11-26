@@ -15,6 +15,7 @@ import (
 	"github.com/mideco-tech/codex-tg/internal/arcanumreview"
 	"github.com/mideco-tech/codex-tg/internal/cronpoller"
 	"github.com/mideco-tech/codex-tg/internal/model"
+	"github.com/mideco-tech/codex-tg/internal/releasewatch"
 )
 
 type PRClient interface {
@@ -25,9 +26,11 @@ type PRClient interface {
 	ReadPRSnapshot(context.Context, int64) (arcanumreview.PRSnapshot, error)
 }
 type Checker struct {
-	arms  armTimes
-	pr    PRClient
-	Login *string
+	arms         armTimes
+	pr           PRClient
+	Login        *string
+	ReleaseScope string
+	Releases     func(string) releasewatch.Result
 }
 
 func NewChecker(pr PRClient) *Checker { return &Checker{pr: pr} }
@@ -62,6 +65,8 @@ func (c *Checker) check(ctx context.Context, p model.TaskPolling, now time.Time)
 	}
 	out.NextCheckAt = timestamp(now.Add(time.Duration(cfg.IntervalSeconds) * time.Second))
 	switch p.Type {
+	case model.PollingRelease:
+		return c.checkRelease(p, cfg, now, out)
 	case TypeCron:
 		slot, due, err := cronpoller.DueOccurrence(cfg.Cron, cfg.Timezone, cfg.MaxLateness, now)
 		if err != nil {

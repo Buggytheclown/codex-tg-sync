@@ -7,11 +7,13 @@ import { ScheduleIcon, SourceIcon } from "./ServiceIcons";
 const ruleTypes: Record<string, string> = {
   cron: "Cron",
   pr_wait: "Arcanum PR",
+  release_prod: "Release",
   pr_review_source: "PR review",
   pr_changes_source: "PR feedback",
 };
 
 function ruleLabel(rule: CardPollingRule) {
+  if (rule.type === "release_prod" && rule.delay_minutes != null) return `Production + ${rule.delay_minutes} min`;
   const groups = rule.condition_groups?.filter(group => group.length) || [];
   return groups.map(group => {
     const terms = group.map(term => term === "merge_checks_failed" ? "Failed merge checks" : eventLabels[term] || term).join(" and ");

@@ -122,8 +122,9 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .pr-lane-heading { --pr-people-width: calc(3 * var(--space-24) + 2 * var(--space-6)); --pr-status-width: 136px; --pr-meta-tracks: var(--pr-people-width) var(--pr-status-width); display: grid; grid-template-columns: auto minmax(0, 1fr) var(--pr-meta-tracks); align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); min-height: 42px; border-block-end: var(--stroke) solid var(--border-soft); }
 .pr-lane-heading:has(.pr-lane-toggle) { cursor: pointer; }
 .pr-lane-heading:has(.pr-lane-toggle):hover:not(:has(.pr-lane-id:hover, .pr-done-button:hover)) { background: var(--layer-raised); }
-.pr-lane-leading { display: grid; grid-template-columns: var(--control-compact) auto auto; align-items: center; gap: var(--space-4); }
+.pr-lane-leading { display: grid; grid-template-columns: var(--control-compact) auto auto auto; align-items: center; gap: var(--space-4); }
 .pr-lane-leading > [aria-haspopup="dialog"] { grid-column: 3; grid-row: 1; }
+.pr-lane-leading > .pr-add-task { grid-column: 4; grid-row: 1; }
 .pr-process-content, .pr-process-content form { display: grid; gap: var(--space-8); }
 .pr-process-content .connection-actions { flex-wrap: wrap; }
 .manual-run-state { color: var(--secondary); font-size: var(--type-meta); margin-inline-start: var(--space-6); }
@@ -600,3 +601,7 @@ body.board-dragging .board .card-with-link { transform: none; transition: border
 .arc-status { display: inline-flex; vertical-align: middle; }
 .arc-status-draft { --g-color-base-neutral-light: var(--draft-fill); --g-color-text-complementary: var(--draft-text); }
 .arc-status-stale { margin-inline-start: var(--space-4); font-size: var(--type-caption); opacity: .75; }
+
+.release-group { margin-block: var(--space-12); }
+.release-group h3 { margin: 0 0 var(--space-8); font-size: var(--type-body); color: var(--secondary); }
+.pr-release-links { display: flex; flex-wrap: wrap; gap: var(--space-8); font-size: var(--type-caption); }

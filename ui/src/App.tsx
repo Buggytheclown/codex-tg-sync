@@ -4,7 +4,7 @@ import Minus from "@gravity-ui/icons/Minus";
 import FileText from "@gravity-ui/icons/FileText";
 import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
 import { PRProcessDialog } from "./PRProcessDialog";
-import { ManualLaunchStatus, manualLaunch } from "./ManualLaunchStatus";
+import { ManualLaunchStatus, ReleaseRetry, manualLaunch } from "./ManualLaunchStatus";
 import { FixChatName } from "./CreateChat";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -52,7 +52,7 @@ import { PRStatusBadge } from "./PRStatusBadge";
 import { PRDoneDialog } from "./PRDoneDialog";
 import {
   acceptPersonalBoard, cardMatchesQuery, isClosedPR, loadingPersonalBoard, personalBoardLayout,
-  personalListNotice, PausedWatchMarker, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
+  personalListNotice, releaseLabel, PausedWatchMarker, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
 } from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
 import { browserViewStorage, personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
@@ -643,7 +643,9 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     url.searchParams.set("task", task.id);
     window.history.replaceState(null, "", url);
   };
-  const open = (next: Panel) => {
+  const [newTaskPR, setNewTaskPR] = useState("");
+  const open = (next: Panel, pr = "") => {
+    setNewTaskPR(pr);
     setPanel(next);
     setActivationRequested(false);
     setInfo("");
@@ -1046,20 +1048,27 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       </div>
     );
   };
-  const renderPRLanes = (section: "outgoing" | "assigned" | "linked") => layout.groups[section].map(({ pr, roles, cards, pausedWatches }) => {
-    const canMove = isClosedPR(pr.lifecycle) && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card));
+  const renderPRLane = (section: Exclude<BoardSectionID, "unlinked">, { pr, roles, cards, pausedWatches }: typeof layout.lanes[number]) => {
+    const canMove = isClosedPR(pr.lifecycle) && activeTasks.some(card => effectivePRID(card) === pr.id && !isSource(card) && (pr.lifecycle !== "merged" || (card.polling?.type !== "release_prod" && !card.polling?.rules?.some(rule => rule.type === "release_prod"))));
     const onMoveDone = canMove ? () => setMovingPR(pr.id) : undefined;
     const folded = collapsedPRs.has(pr.id);
     const bodyID = `pr-lane-${section}-${pr.id}-body`;
     const disclosure = cards.length ? { expanded: !folded, controls: bodyID, toggle: () => toggleLane(pr.id) } : undefined;
     const content = <div className="pr-lane" data-expanded={disclosure?.expanded}>
-      <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure} onProcess={() => setProcessPR(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
+      <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure} onProcess={() => setProcessPR(pr.id)} onAddTask={() => open("new-task", pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
       {disclosure && <div className="pr-lane-disclosure" id={bodyID} inert={folded} aria-hidden={folded || undefined}>
         <div className="pr-lane-body">{renderColumns(cards, pr.id, false, section, [...roles].join(","), pausedWatches)}</div>
       </div>}
     </div>;
     return { id: pr.id, content };
-  });
+  };
+  const groupsByRelease = new Map<string, typeof layout.lanes>();
+  for (const lane of layout.groups.releases) {
+    const release = lane.pr.release!;
+    const group = groupsByRelease.get(release.key) || [];
+    group.push(lane);
+    groupsByRelease.set(release.key, group);
+  }
   const renderSection = (id: BoardSectionID) => <BoardSection id={id}
     pausedWatch={(id === "assigned" || id === "outgoing") && layout.pausedSections[id]}
     count={layout.counts[id]} notice={personalListNotice(personalPRs, id)}
@@ -1067,7 +1076,15 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       if (!dragRef.current) toggleSection(id);
     }}>
     {id === "unlinked" ? <div className="pr-lane-body">{renderColumns(layout.loose, undefined, false, id)}</div>
-      : <BoardLanes lanes={renderPRLanes(id)} moved={prID => layout.sectionsByPR.has(prID)} />}
+      : id === "releases" ? <div className="release-groups">
+        {[...groupsByRelease].map(([key, lanes]) => {
+          const release = lanes[0].pr.release!;
+          return <section key={key} className="release-group">
+            <h3>{release.url ? <Link href={release.url} target="_blank" rel="noreferrer">{releaseLabel(release)}</Link> : releaseLabel(release)}</h3>
+            <BoardLanes lanes={lanes.map(lane => renderPRLane(id, lane))} moved={prID => layout.sectionsByPR.has(prID)} />
+          </section>;
+        })}
+      </div> : <BoardLanes lanes={layout.groups[id].map(lane => renderPRLane(id, lane))} moved={prID => layout.sectionsByPR.has(prID)} />}
   </BoardSection>;
   const linkedMoved = lastLinkedIDs.current.some(id => {
     const section = layout.sectionsByPR.get(id);
@@ -1198,6 +1215,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         {renderSection("unlinked")}
         <BoardLanes lanes={layout.counts.linked ? [{ id: "linked", content: renderSection("linked") }] : []}
           moved={() => linkedMoved} />
+        {(personalPRs.releases_enabled || layout.counts.releases > 0) && renderSection("releases")}
         {showDone && renderColumns(doneTasks.filter(card => !isSource(card) && cardMatchesQuery(card, searchNeedle)), undefined, true)}
       </main>
       {processPR && <PRProcessDialog key={processPR} pr={processPR} onClose={() => setProcessPR("")} onOpenTask={async id => {
@@ -1322,6 +1340,8 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             onLink={(thread_id, expected_version) => mutate<Task>(`/v1/tasks/${selected.id}/chat`, "POST", { expected_version, thread_id })} />
         ) : panel === "details" ? null : panel === "new-task" ? (
           <NewTask
+            key={newTaskPR}
+            linkedPR={newTaskPR}
             busy={busy}
             onSave={async (input) =>
               created(await mutate<Task>("/v1/tasks", "POST", input))
@@ -1392,6 +1412,7 @@ export function TaskInspector({
           {info}
         </Feedback>
       )}
+      <ReleaseRetry task={task} />
       <div className="detail-tab-stage">
         <div className="panel-body">
           {feedback}
@@ -1592,9 +1613,11 @@ function History({ task }: { task: Task }) {
 }
 export function NewTask({
   busy,
+  linkedPR,
   onSave,
 }: {
   busy: boolean;
+  linkedPR?: string;
   onSave: (input: unknown) => Promise<void>;
 }) {
   const [cardType, setCardType] = useState<"task" | "pr">("task");
@@ -1660,6 +1683,7 @@ export function NewTask({
         description,
         priority,
         card_type: cardType,
+        ...(linkedPR && { linked_pr_id: linkedPR }),
         ticket_url: cardType === "task" ? ticket : "",
         source_url: cardType === "pr" ? sourceURL : "",
         column: "todo",
@@ -1685,11 +1709,12 @@ export function NewTask({
           <BoardTextArea rows={3} value={description} onChange={e => setDescription(e.target.value)} />
         </Field>
         <div className="field-pair">
+          {linkedPR ? <Field label="Linked PR"><Link href={`https://a.yandex-team.ru/review/${linkedPR}`} target="_blank" rel="noreferrer">#{linkedPR}</Link></Field> :
           <Field label="Card type">
             <BoardSelect label="Card type" value={cardType} disabled={busy}
               options={[{ value: "task", label: "Task" }, { value: "pr", label: "PR" }]}
               onChange={value => { resetLookup(); setCardType(value); }} />
-          </Field>
+          </Field>}
           <PriorityField value={priority} onChange={setPriority} />
         </div>
         {cardType === "pr" ? (

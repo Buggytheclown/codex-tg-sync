@@ -163,6 +163,29 @@ PR and cron sources live in the local task board's SQLite database. Existing cro
 
 Arcanum polling uses the authenticated `ya tool gena-arcanum-cli`. Assigned PRs authored by the configured reviewer are skipped. Sources create one board task per PR cycle, with a copied source-owned task definition and Telegram launch request. Source initial launch defaults to manual `Start`; the Source editor also supports trusted PR authors or automatic launch. Automatic requests appear in Telegram before starting. Continuations require `Start`, and existing requests retain their frozen policy. Imported review sources restore the configured trusted-author allowlist once; feedback and existing cron sources stay manual. Fresh cron imports retain their configured launch policy. Moving a task to Polling enables its prepared wait. A matching event returns it to Inbox and can request continuation of the same chat.
 
+### Production releases on the board
+
+Set the watched Arcadia CD processes in the daemon config. Each entry selects
+one trunk release and the CI stage and jobs that prove its production rollout.
+Omit the setting to disable release reads.
+
+```dotenv
+CTR_GO_RELEASE_PROCESSES='[{"name":"Example backend","config_path":"services/example/a.yaml","release_id":"backend","prod_stage":"production","prod_jobs":["deploy-production"]}]'
+```
+
+The daemon uses the authenticated `ya tool mcp connect cd` with the same
+configured `CTR_GO_ARCANUM_YA_BIN` as Arcanum. **Add task** on a PR creates a
+linked card. In its Polling settings choose **Production release**, set the
+delay in minutes and choose the action. The delay starts with the earliest
+qualifying rollout among the configured processes. The task must be in
+Polling for the rule to run. A prompt continuation also needs a linked Codex
+chat. Merge keeps release tasks out of bulk Done.
+
+Merged PRs with confirmed membership appear under **Releases**. A PR that
+appears in several runs keeps one group, with links to other confirmed runs.
+After a crash, the launch card offers **Retry** when the SQLite journal proves
+the prompt was unsent. An unknown dispatch is reconciled with Codex.
+
 ## Local task board
 
 The board has a collapsible source list on the left, Inbox / TODO / Polling / Done in the center, and card details on the right. Running/completed describes the chat pass, independently of the column. Sources configure initial launch policy; Telegram shows requests and approves manual initial starts and continuations. Discussion and result review stay in Codex. New child titles start with the source name; cron adds the scheduled local date/time and timezone. The default review source is `PR review`; custom source names and historical task/request titles are preserved.

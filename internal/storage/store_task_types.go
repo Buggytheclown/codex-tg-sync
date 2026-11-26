@@ -35,7 +35,7 @@ const taskTypeIndexesSQL = `
 
  CREATE TABLE IF NOT EXISTS arcanum_board_pr (
  pr_id TEXT PRIMARY KEY, lifecycle TEXT NOT NULL, summary TEXT NOT NULL,
- url TEXT NOT NULL, author TEXT NOT NULL, updated_at TEXT NOT NULL, observed_at TEXT NOT NULL, failed_at TEXT NOT NULL DEFAULT '', header_complete INTEGER NOT NULL DEFAULT 0);
+ url TEXT NOT NULL, author TEXT NOT NULL, updated_at TEXT NOT NULL, observed_at TEXT NOT NULL, failed_at TEXT NOT NULL DEFAULT '', header_complete INTEGER NOT NULL DEFAULT 0, merge_commit TEXT NOT NULL DEFAULT '');
  CREATE TABLE IF NOT EXISTS arcanum_board_membership (list_key TEXT NOT NULL, pr_id TEXT NOT NULL, PRIMARY KEY(list_key,pr_id));
 `
 

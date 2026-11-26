@@ -11,6 +11,7 @@ import (
 
 // PRSnapshot contains observation facts, not a claim that a model reviewed them.
 type PRSnapshot struct {
+	MergeCommit     string      `json:"-"`
 	Summary         string      `json:"-"`
 	URL             string      `json:"-"`
 	UpdatedAt       time.Time   `json:"-"`

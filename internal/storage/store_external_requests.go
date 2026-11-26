@@ -308,7 +308,7 @@ func (s *Store) RetryExternalLaunchRequest(ctx context.Context, id string) (bool
 	SET status=?, error_type=NULL, error_summary=NULL,
 		reply_status=NULL, reply_text=NULL, reply_message_id=0, reply_attempts=0,
 		reply_available_at=NULL, reply_error=NULL, updated_at=?
-	WHERE id=? AND status=? AND dispatch_phase IN ('not_sent','thread_ready') AND (task_id IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE tasks.id=task_id AND tasks.column IN ('inbox','polling','todo')))`, model.ExternalLaunchStarting, model.NowString(), id, model.ExternalLaunchFailed)
+	WHERE id=? AND status=? AND dispatch_phase IN ('not_sent','thread_ready') AND (task_id IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE tasks.id=task_id AND tasks.column IN ('inbox','polling','todo'))) AND `+currentReleaseRequestSQL, model.ExternalLaunchStarting, model.NowString(), id, model.ExternalLaunchFailed)
 	if err != nil {
 		return false, err
 	}
@@ -351,7 +351,7 @@ func (s *Store) ResolveExternalLaunchOutcome(ctx context.Context, id, threadID, 
 }
 
 func (s *Store) transitionExternalLaunchRequest(ctx context.Context, id, from, to string) (bool, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET status=?, dispatch_phase=CASE WHEN dispatch_phase='' THEN 'not_sent' ELSE dispatch_phase END, updated_at=? WHERE id=? AND status=? AND (task_id IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE tasks.id=task_id AND tasks.column IN ('inbox','polling','todo')))`,
+	result, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET status=?, dispatch_phase=CASE WHEN dispatch_phase='' THEN 'not_sent' ELSE dispatch_phase END, updated_at=? WHERE id=? AND status=? AND (task_id IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE tasks.id=task_id AND tasks.column IN ('inbox','polling','todo'))) AND `+currentReleaseRequestSQL,
 		to, model.NowString(), id, from)
 	if err != nil {
 		return false, err

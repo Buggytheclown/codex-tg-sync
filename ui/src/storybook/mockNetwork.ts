@@ -72,6 +72,7 @@ export type BoardOptions = {
   dense?: boolean;
   longList?: boolean;
   pausedWatch?: boolean;
+  release?: "assembling" | "released" | "retry";
 };
 
 function wait(signal: AbortSignal, duration?: number) {
@@ -227,6 +228,14 @@ export function createBoardSession(options: BoardOptions) {
         return saved ? HttpResponse.json(exampleCard(saved)) : failure(409, "Demo task or version changed.");
       },
     ),
+    http.post<{ id: string }, { request_id: string }>("/v1/tasks/:id/launch-retry", async ({ params, request }) => {
+      const { request_id } = await request.json();
+      const task = board.details(params.id);
+      if (!task?.requests.some(r => r.id === request_id && r.release_retry)) return failure(409, "Launch is no longer retryable.");
+      board.save(task.id, task.version, { requests: task.requests.map(r => r.id === request_id
+        ? { ...r, release_retry: false, status: "starting", error_summary: undefined } : r) });
+      return HttpResponse.json(true);
+    }),
     http.post<{ id: string }, { expected_version: number; thread_id: string }>(
       "/v1/tasks/:id/chat", async ({ params, request }) => {
         const { expected_version, thread_id } = await request.json();

@@ -1,4 +1,4 @@
-import { screen, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { App } from "./App";
 import { createBoardSession, loadMockNetwork, setBoardStorySelection } from "./storybook/mockNetwork";
@@ -82,4 +82,65 @@ export const LinkChat: Story = {
 
 export const AddTicket: Story = {
   play: ({ canvas, userEvent }) => openConnection(canvas, userEvent, "Add ticket", "Add ticket"),
+};
+
+export const AssemblingRelease: Story = {
+  parameters: { board: { release: "assembling", details: "empty" } },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("heading", { name: "Payments release · Assembling release" });
+    await userEvent.click(await canvas.findByRole("button", { name: /TASK Verify merged changes/i }));
+    await userEvent.click(await canvas.findByRole("tab", { name: "Polling" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Production + 15 min" }));
+    const delay = await canvas.findByRole("spinbutton", { name: "Minutes after production" });
+    await expect(delay).toHaveValue(15);
+    await userEvent.clear(delay);
+    await userEvent.type(delay, "20");
+    await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save settings" })).toBeDisabled());
+    await canvas.findByRole("button", { name: "Production + 20 min" });
+  },
+};
+
+export const ReleasedPR: Story = {
+  parameters: { board: { release: "released", details: "empty" } },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("link", { name: "Payments release #28 · in production" });
+    await canvas.findByRole("link", { name: "Payments release #27 · canceled" });
+    const lane = (await canvas.findByRole("button", { name: "Add task to PR #9103" })).closest<HTMLElement>(".pr-lane")!;
+    await userEvent.click(within(lane).getByRole("button", { name: "Move all to Done" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move PR #9103 cards to Done" });
+    await within(dialog).findByText("Close the rollout checklist");
+    await expect(within(dialog).queryByText("Verify merged changes")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move to Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Move PR #9103 cards to Done" })).toBeNull());
+    await expect(canvas.getAllByRole("button", { name: /TASK Verify merged changes/i })).toHaveLength(1);
+    await expect(canvas.queryByRole("button", { name: /Close the rollout checklist/i })).toBeNull();
+  },
+};
+
+export const AddTaskToPR: Story = {
+  parameters: { board: { release: "released", details: "empty" } },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("link", { name: "Payments release #28 · in production" });
+    await userEvent.click(await canvas.findByRole("button", { name: "Add task to PR #9101" }));
+    const inspector = within(await canvas.findByRole("complementary", { name: "Task details and settings" }));
+    await inspector.findByRole("link", { name: "#9101" });
+    await userEvent.type(inspector.getByRole("textbox", { name: "Title" }), "Check the new rollout in production");
+    await userEvent.click(inspector.getByRole("button", { name: /create task/i }));
+    const group = (await canvas.findByRole("button", { name: "Add task to PR #9101" })).closest(".pr-lane")!;
+    await within(group as HTMLElement).findByRole("button", { name: /Check the new rollout in production/ });
+  },
+};
+
+export const ReleasePromptRetry: Story = {
+  parameters: { board: { release: "retry" } },
+  play: async ({ canvas, userEvent, step }) => {
+    const error = await canvas.findByRole("alert");
+    await within(error).findByText("Синк прервался до отправки промпта");
+    await step("Retry the same release launch", async () => {
+      const retry = within(error).getByRole("button", { name: "Retry" });
+      await userEvent.click(retry);
+      await waitFor(() => expect(retry).toBeDisabled());
+    });
+  },
 };

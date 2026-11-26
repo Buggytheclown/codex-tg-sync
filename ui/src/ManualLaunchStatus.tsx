@@ -31,3 +31,22 @@ export function ManualLaunchStatus({ task, compact }: { task: LaunchCard; compac
     {label}{request.error_summary && ` · ${request.error_summary}`}{feedback && ` · ${feedback}`}
   </Feedback>;
 }
+
+export function ReleaseRetry({ task }: { task: Omit<LaunchCard, "requests"> & { requests: RequestInfo[] } }) {
+  const request = [...task.requests].reverse().find(request => request.release_retry);
+  const [last, setLast] = useState<{ id: string; pending?: boolean; accepted?: boolean; error?: string }>();
+  if (!request || task.column === "done") return null;
+  const attempt = last?.id === request.id ? last : undefined;
+  return <Feedback role="alert"
+    actions={<Button size="s" disabled={attempt?.pending || attempt?.accepted} onClick={async () => {
+      setLast({ id: request.id, pending: true });
+      try {
+        await api(`/v1/tasks/${task.id}/launch-retry`, "POST", { request_id: request.id });
+        setLast({ id: request.id, accepted: true });
+      } catch (err) {
+        setLast({ id: request.id, error: (err as Error).message });
+      }
+    }}>Retry</Button>}>
+    {request.error_summary || "Синк прервался до отправки промпта"}{attempt?.error && ` · ${attempt.error}`}
+  </Feedback>;
+}

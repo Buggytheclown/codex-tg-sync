@@ -120,6 +120,12 @@ func (s *Service) createManualCardWithChat(ctx context.Context, in model.CreateT
 		if in.CardType != "" && in.CardType != existing.CardType {
 			return nil, fmt.Errorf("%w: chat already belongs to a different card type", tasks.ErrConflict)
 		}
+		if in.LinkedPRID != "" {
+			id, err := model.ParseArcanumPR(in.LinkedPRID)
+			if err != nil || id != existing.EffectivePRID() {
+				return nil, fmt.Errorf("%w: chat already belongs to a different task", tasks.ErrConflict)
+			}
+		}
 		if in.CardType == model.CardPR {
 			id, err := model.ParseArcanumPR(in.SourceURL)
 			if err != nil {

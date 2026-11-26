@@ -45,7 +45,7 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
     column: next === 'none' ? column === 'done' ? 'done' : 'inbox' : 'todo', auto_start: next === 'auto',
   } });
   const groups = rule.config.condition_groups || (rule.config.conditions || []).map(term => [term]);
-  const source = rule.type === 'cron' ? 'Cron' : rule.config.pr_id === '{{pr_id}}' ? 'Source PR'
+  const source = rule.type === 'release_prod' ? 'Production release' : rule.type === 'cron' ? 'Cron' : rule.config.pr_id === '{{pr_id}}' ? 'Source PR'
     : rule.config.pr_id ? `PR #${rule.config.pr_id}` : 'Configure PR';
   const title = { source: 'Source and check frequency', events: 'Events', run: 'Prompt action', settings: 'Rule settings' };
   return <Card view="outlined" role="region" className="polling-rule" aria-label={rule.title || `Rule ${index + 1}`} onKeyDown={event => {
@@ -65,7 +65,8 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
     <div className="rule-card-body">
       <div className="rule-card-row"><span className="rule-row-label">When</span><div className="rule-blocks">
         <Button type="button" view="outlined" size="s" className="rule-block" title="Rule source" selected={panel === 'source'} aria-expanded={panel === 'source'} aria-controls={panel === 'source' ? editorID : undefined} onClick={e => toggle('source', e)}>{source}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
-        {rule.type === 'cron' ? <Button type="button" view="outlined" size="s" className="rule-block" title={`${rule.config.cron || ''} · ${rule.config.timezone || ''}`} onClick={e => toggle('source', e)}>{scheduleLabel(rule.config)}</Button>
+        {rule.type === 'release_prod' ? <Button type="button" view="outlined" size="s" className="rule-block" onClick={e => toggle('source', e)}>Production + {rule.config.delay_minutes ?? '…'} min</Button>
+          : rule.type === 'cron' ? <Button type="button" view="outlined" size="s" className="rule-block" title={`${rule.config.cron || ''} · ${rule.config.timezone || ''}`} onClick={e => toggle('source', e)}>{scheduleLabel(rule.config)}</Button>
           : <EventSummary groups={groups} expanded={panel === 'events'} controls={editorID} onClick={e => toggle('events', e)} />}
       </div></div>
       <div className="rule-card-row rule-then"><span className="rule-row-label">Then</span><div className="rule-blocks">
@@ -80,9 +81,11 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
         <Button type="button" aria-label={`Remove rule ${index + 1}`} onClick={onRemove}>Remove rule</Button>
       </>}
       {panel === 'source' && <>
-        <BoardSelect label="Event source" value={rule.type} options={[{ value: 'pr_wait', label: 'Arcanum PR' }, { value: 'cron', label: 'Cron schedule' }]} onChange={type => onChange({ ...rule, type, config: type === 'cron'
-          ? { cron: '0 9 * * 1', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, max_lateness: '5m' } : defaultRule().config })} />
-        {rule.type === 'cron' ? <>
+        <BoardSelect label="Event source" value={rule.type} options={[{ value: 'pr_wait', label: 'Arcanum PR' }, { value: 'cron', label: 'Cron schedule' }, ...(!child ? [{ value: 'release_prod', label: 'Production release' }] : [])]} onChange={type => onChange({ ...rule, type, config: type === 'cron'
+          ? { cron: '0 9 * * 1', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, max_lateness: '5m' } : type === 'release_prod' ? { delay_minutes: 5 } : defaultRule().config })} />
+        {rule.type === 'release_prod' ? <Field label="Minutes after production" hint="Follows the first production deployment of this task’s linked PR.">
+          <BoardInput type="number" min={0} max={525600} step={1} required value={String(rule.config.delay_minutes ?? '')} onChange={e => onChange({ ...rule, config: { delay_minutes: e.target.value === '' ? undefined : Number(e.target.value) } })} />
+        </Field> : rule.type === 'cron' ? <>
           <Field label="Cron schedule" hint="Daily or one weekday (0–6), for example 0 9 * * 1."><BoardInput value={rule.config.cron || ''} onChange={e => cfg('cron', e.target.value)} /></Field>
           <Field label="Timezone"><BoardInput value={rule.config.timezone || ''} onChange={e => cfg('timezone', e.target.value)} /></Field>
           <Field label="Maximum lateness"><BoardInput value={rule.config.max_lateness || ''} onChange={e => cfg('max_lateness', e.target.value)} /></Field>

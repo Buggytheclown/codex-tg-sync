@@ -21,7 +21,7 @@ type linkedBoardStore interface {
 }
 
 func searchBoardInfo(item SearchItem, at time.Time) model.BoardPRInfo {
-	return model.BoardPRInfo{ID: strconv.FormatInt(item.ID, 10), Lifecycle: item.Snapshot.Status, Summary: item.Summary, URL: item.URL, Author: item.Author.Name, UpdatedAt: item.UpdatedAt, ObservedAt: at}
+	return model.BoardPRInfo{ID: strconv.FormatInt(item.ID, 10), MergeCommit: item.MergeCommit, Lifecycle: item.Snapshot.Status, Summary: item.Summary, URL: item.URL, Author: item.Author.Name, UpdatedAt: item.UpdatedAt, ObservedAt: at}
 }
 
 func (r *SharedReader) publishMerge(ctx context.Context, o PRObservation) error {
@@ -32,7 +32,7 @@ func (r *SharedReader) publishMerge(ctx context.Context, o PRObservation) error 
 }
 
 func (r *SharedReader) acceptBoardInfo(ctx context.Context, s PRSnapshot, started time.Time) error {
-	info := model.BoardPRInfo{ID: strconv.FormatInt(s.ID, 10), Lifecycle: s.Status, Summary: s.Summary, URL: s.URL, Author: s.Author.Name, UpdatedAt: s.UpdatedAt, ObservedAt: started}
+	info := model.BoardPRInfo{ID: strconv.FormatInt(s.ID, 10), MergeCommit: s.MergeCommit, Lifecycle: s.Status, Summary: s.Summary, URL: s.URL, Author: s.Author.Name, UpdatedAt: s.UpdatedAt, ObservedAt: started}
 	board, hasBoard := r.store.(linkedBoardStore)
 	if s.Status == "merged" {
 		r.mu.Lock()
@@ -140,7 +140,7 @@ func (r *SharedReader) readLinkedBoardPR(ctx context.Context) error {
 	}
 	var queue []entry
 	for raw, info := range cards {
-		if info.HasMergedHeader {
+		if info.HasMergedHeader && (!r.releaseHistory || info.MergeCommit != "") {
 			continue
 		}
 		id, err := strconv.ParseInt(raw, 10, 64)
@@ -189,7 +189,7 @@ func (r *SharedReader) readLinkedBoardPR(ctx context.Context) error {
 	r.mu.Lock()
 	pending := r.pendingMergeLocked(id)
 	r.mu.Unlock()
-	if pending || latest[raw].HasMergedHeader {
+	if pending || latest[raw].HasMergedHeader && (!r.releaseHistory || latest[raw].MergeCommit != "") {
 		return nil
 	}
 	key := "get." + raw

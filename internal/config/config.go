@@ -64,6 +64,7 @@ type Config struct {
 	YMessengerAllowedSenders  []string
 	YMessengerPollInterval    time.Duration
 	YMessengerRequireApproval bool
+	ReleaseProcessesJSON      string
 	ArcanumReviewEnabled      bool
 	ArcanumReviewLogin        string
 	ArcanumYABin              string
@@ -177,6 +178,7 @@ func fromSource(source envSource) Config {
 		YMessengerAllowedSenders:  parseStringList(source.get("CTR_GO_YMESSENGER_ALLOWED_SENDERS")),
 		YMessengerPollInterval:    source.durationSeconds("CTR_GO_YMESSENGER_POLL_SECONDS", 2*time.Second),
 		YMessengerRequireApproval: source.bool("CTR_GO_YMESSENGER_REQUIRE_APPROVAL", true),
+		ReleaseProcessesJSON:      source.get("CTR_GO_RELEASE_PROCESSES"),
 		ArcanumReviewEnabled:      source.bool("CTR_GO_ARCANUM_REVIEW_ENABLED", false),
 		ArcanumReviewLogin:        source.get("CTR_GO_ARCANUM_REVIEW_LOGIN"),
 		ArcanumYABin:              arcanumYABin,

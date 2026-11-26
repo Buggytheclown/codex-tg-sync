@@ -63,6 +63,9 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if _, err = s.db.ExecContext(ctx, taskTypeIndexesSQL); err != nil {
 		return err
 	}
+	if err := s.ensureColumn(ctx, "arcanum_board_pr", "merge_commit", `ALTER TABLE arcanum_board_pr ADD COLUMN merge_commit TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	if err = s.removeReviewColumn(ctx); err != nil {
 		return fmt.Errorf("retire Review column: %w", err)
 	}
@@ -111,7 +114,7 @@ func validatePolling(p model.TaskPolling) error {
 		}
 		ids := map[string]bool{}
 		for _, r := range cfg.Rules {
-			if r.ID == "" || ids[r.ID] || (r.Type != "pr_wait" && r.Type != "cron") {
+			if r.ID == "" || ids[r.ID] || (r.Type != "pr_wait" && r.Type != "cron" && r.Type != model.PollingRelease) {
 				return ErrTaskInvalid
 			}
 			ids[r.ID] = true
@@ -244,14 +247,16 @@ func (s *Store) readTask(ctx context.Context, row *sql.Row) (*model.Task, error)
 			return nil, err
 		}
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,coalesce(trigger_event_id,''),coalesce(target_thread_id,''),coalesce(thread_id,''),coalesce(turn_id,''),status,prompt,coalesce(error_type,''),coalesce(error_summary,''),created_at FROM external_launch_requests WHERE task_id=? ORDER BY created_at,id`, t.ID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,coalesce(trigger_event_id,''),coalesce(target_thread_id,''),coalesce(thread_id,''),coalesce(turn_id,''),status,prompt,coalesce(error_type,''),coalesce(error_summary,''),created_at,
+ (status='failed' AND coalesce(error_type,'')='daemon_restart' AND dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL AND `+currentReleaseRequestSQL+`)
+ FROM external_launch_requests WHERE task_id=? ORDER BY created_at,id`, t.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var r model.TaskRequestInfo
-		if err := rows.Scan(&r.ID, &r.TriggerEventID, &r.TargetThreadID, &r.ThreadID, &r.TurnID, &r.Status, &r.Prompt, &r.ErrorType, &r.ErrorSummary, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.TriggerEventID, &r.TargetThreadID, &r.ThreadID, &r.TurnID, &r.Status, &r.Prompt, &r.ErrorType, &r.ErrorSummary, &r.CreatedAt, &r.ReleaseRetry); err != nil {
 			return nil, err
 		}
 		t.Requests = append(t.Requests, r)
@@ -395,6 +400,15 @@ func (s *Store) CreateTask(ctx context.Context, in model.CreateTaskInput) (*mode
 	if err := normalizeCard(&t); err != nil {
 		return nil, err
 	}
+	if in.LinkedPRID != "" {
+		if t.CardType != model.CardTask || t.IsSource() {
+			return nil, ErrTaskInvalid
+		}
+		t.LinkedPRID, err = model.ParseArcanumPR(in.LinkedPRID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid linked PR", ErrTaskInvalid)
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -409,6 +423,9 @@ func (s *Store) CreateTask(ctx context.Context, in model.CreateTaskInput) (*mode
 				return nil, readErr
 			}
 			if in.CardType != "" && in.CardType != existing.CardType {
+				return nil, ErrTaskConflict
+			}
+			if t.LinkedPRID != "" && existing.EffectivePRID() != t.LinkedPRID {
 				return nil, ErrTaskConflict
 			}
 			if incoming, parseErr := model.ParseArcanumPR(in.SourceURL); parseErr == nil && incoming != existing.ArcanumPRID {
@@ -456,6 +473,11 @@ func (s *Store) CreateTask(ctx context.Context, in model.CreateTaskInput) (*mode
 			return nil, err
 		}
 		if err := setPollingTx(ctx, tx, p); err != nil {
+			return nil, err
+		}
+	}
+	if t.LinkedPRID != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET pr_ticket_match=? WHERE id=?`, prTicketDisabled, t.ID); err != nil {
 			return nil, err
 		}
 	}
@@ -539,6 +561,9 @@ func (s *Store) UpdateTask(ctx context.Context, id string, in model.UpdateTaskIn
 		return nil, err
 	}
 	if previousPRID != t.ArcanumPRID {
+		if err := resetReleaseLinkTx(ctx, tx, id, previousPRID); err != nil {
+			return nil, err
+		}
 		owned, err := prSourceOwnedTx(ctx, tx, *t)
 		if err != nil {
 			return nil, err

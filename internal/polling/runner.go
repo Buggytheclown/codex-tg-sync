@@ -157,11 +157,11 @@ func (r *Runner) PollOnce(ctx context.Context) error {
 			out.Events, out.Cursor, out.Error = nil, p.Cursor, checkErr.Error()
 			out.PRStatus = ""
 		}
-		_, acceptErr := r.store.AcceptTaskPollingOutcome(ctx, out, r.topicID)
+		accepted, acceptErr := r.store.AcceptTaskPollingOutcome(ctx, out, r.topicID)
 		resultErr := errors.Join(checkErr, acceptErr)
 		if schedule, ok := r.store.(interface {
 			SetTaskPollSchedule(context.Context, string, model.TimeString, bool) error
-		}); ok && p.Type != TypeCron {
+		}); ok && accepted && p.Type != TypeCron {
 			resultErr = errors.Join(resultErr, schedule.SetTaskPollSchedule(ctx, p.TaskID, out.NextCheckAt, out.Terminal))
 		}
 		var diagnostic error

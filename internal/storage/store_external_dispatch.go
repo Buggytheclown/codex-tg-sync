@@ -18,7 +18,7 @@ func (s *Store) SetExternalDispatchPhase(ctx context.Context, id, from, to strin
 			return errors.New("first turn cancelled after thread creation")
 		}
 	}
-	r, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET dispatch_phase=?,updated_at=? WHERE id=? AND status='starting' AND dispatch_phase=?`, to, model.NowString(), id, from)
+	r, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET dispatch_phase=?,updated_at=? WHERE id=? AND status='starting' AND dispatch_phase=? AND `+currentReleaseRequestSQL, to, model.NowString(), id, from)
 	if err != nil {
 		return err
 	}
@@ -101,7 +101,7 @@ func (s *Store) RecoverExternalDispatchPhases(ctx context.Context) error {
 		return err
 	}
 	// Recovery is local only. Interrupted sends never receive a new RPC.
-	_, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET status=CASE WHEN dispatch_phase IN ('not_sent','thread_ready') THEN 'failed' ELSE 'outcome_unknown' END,error_type='daemon_restart',error_summary='Daemon restart interrupted dispatch; use the available recovery action.',telegram_rendered_status='',telegram_rendered_fp='' WHERE status='starting' AND dispatch_phase<>'turn_confirmed'`)
+	_, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET status=CASE WHEN dispatch_phase IN ('not_sent','thread_ready') THEN 'failed' ELSE 'outcome_unknown' END,error_type='daemon_restart',error_summary=CASE WHEN dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL THEN 'Синк прервался до отправки промпта' ELSE 'Daemon restart interrupted dispatch; use the available recovery action.' END,telegram_rendered_status='',telegram_rendered_fp='' WHERE status='starting' AND dispatch_phase<>'turn_confirmed'`)
 	if err != nil {
 		return err
 	}

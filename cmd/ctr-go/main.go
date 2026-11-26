@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"github.com/mideco-tech/codex-tg/internal/daemon"
 	"github.com/mideco-tech/codex-tg/internal/model"
 	"github.com/mideco-tech/codex-tg/internal/polling"
+	"github.com/mideco-tech/codex-tg/internal/releasewatch"
 	"github.com/mideco-tech/codex-tg/internal/telegram"
 	"github.com/mideco-tech/codex-tg/internal/version"
 	"github.com/mideco-tech/codex-tg/internal/ymessenger"
@@ -94,6 +96,11 @@ func runWithIO(args []string, in io.Reader, out io.Writer) error {
 }
 
 func runDaemon(cfg config.Config) error {
+	processes, err := releasewatch.ParseConfig(cfg.ReleaseProcessesJSON)
+	if err != nil {
+		return err
+	}
+
 	if strings.TrimSpace(cfg.TelegramBotToken) == "" {
 		return errors.New("CTR_GO_TELEGRAM_BOT_TOKEN or CTR_TELEGRAM_BOT_TOKEN must be set")
 	}
@@ -150,10 +157,18 @@ func runDaemon(cfg config.Config) error {
 	}
 
 	shared := arcanumreview.NewSharedReader(prClient, service)
+	var releases *releasewatch.Watch
+	if len(processes) != 0 {
+		releases = releasewatch.New(processes, cfg.ArcanumYABin)
+		shared.EnableReleaseHistory()
+		go releases.Run(ctx, func(ctx context.Context) (map[string]model.BoardPRInfo, error) {
+			return service.BoardPRs(ctx, nil, "", "")
+		}, func(err error) { logger.Printf("CD release collection failed: %s", telegram.SanitizeLogError(err)) })
+	}
 	if cfg.ControlAPIListen != "" {
 		shared.ConfigurePersonalBoard(cfg.ArcanumReviewLogin)
 	}
-	if err := startControlAPI(ctx, cfg, service, shared, logger); err != nil {
+	if err := startControlAPI(ctx, cfg, service, shared, logger, releases); err != nil {
 		return err
 	}
 
@@ -174,6 +189,10 @@ func runDaemon(cfg config.Config) error {
 	startYMessengerPoller(ctx, cfg, service, logger)
 	checker := polling.NewChecker(shared)
 	checker.Login = &cfg.ArcanumReviewLogin
+	if releases != nil {
+		checker.Releases = releases.Result
+		checker.ReleaseScope = fmt.Sprintf("%x", sha256.Sum256([]byte(cfg.ReleaseProcessesJSON)))
+	}
 	var demandMu sync.Mutex
 	shared.RefreshDemand = func(ctx context.Context) error {
 		demandMu.Lock()
@@ -277,7 +296,7 @@ func startArcanumChangesPoller(ctx context.Context, cfg config.Config, sink arca
 	return true
 }
 
-func startControlAPI(ctx context.Context, cfg config.Config, service *daemon.Service, shared *arcanumreview.SharedReader, logger *log.Logger) error {
+func startControlAPI(ctx context.Context, cfg config.Config, service *daemon.Service, shared *arcanumreview.SharedReader, logger *log.Logger, releases *releasewatch.Watch) error {
 	listener, err := controlapi.Listen(cfg.ControlAPIListen)
 	if err != nil {
 		return err
@@ -287,7 +306,19 @@ func startControlAPI(ctx context.Context, cfg config.Config, service *daemon.Ser
 	}
 	logger.Printf("ctr-go control api listening on %s", listener.Addr().String())
 	go func() {
-		if err := controlapi.Serve(ctx, listener, controlapi.NewHandler(version.Version, service, controlapi.Options{ListenAddress: cfg.ControlAPIListen, StaticDir: cfg.UIStaticDir, DevOrigin: cfg.UIDevOrigin, PersonalPRs: shared.PersonalBoard}), logger); err != nil && ctx.Err() == nil {
+		if err := controlapi.Serve(ctx, listener, controlapi.NewHandler(version.Version, service, controlapi.Options{ListenAddress: cfg.ControlAPIListen, StaticDir: cfg.UIStaticDir, DevOrigin: cfg.UIDevOrigin, PersonalPRs: func(ctx context.Context, ids ...string) (arcanumreview.PersonalBoard, error) {
+			board, err := shared.PersonalBoard(ctx, ids...)
+			if err == nil && releases != nil {
+				for i := range board.Linked {
+					pr := &board.Linked[i]
+					if pr.Lifecycle == "merged" {
+						result := releases.Result(pr.ID)
+						pr.Release, pr.OtherReleases, pr.ReleaseError = result.Primary, result.Other, result.Error
+					}
+				}
+			}
+			return board, err
+		}}), logger); err != nil && ctx.Err() == nil {
 			logger.Printf("ctr-go control api stopped: %v", err)
 		}
 	}()

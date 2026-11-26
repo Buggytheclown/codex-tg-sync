@@ -17,6 +17,11 @@ const (
 )
 
 func recordPRLinkChangeTx(ctx context.Context, tx *sql.Tx, id, from, to, reason string) error {
+	if from != to {
+		if err := resetReleaseLinkTx(ctx, tx, id, from); err != nil {
+			return err
+		}
+	}
 	return addTaskEventTx(ctx, tx, id, "pr_link_changed", map[string]string{"from": from, "to": to, "reason": reason})
 }
 
@@ -41,6 +46,14 @@ func resetPRForTicketChangeTx(ctx context.Context, tx *sql.Tx, id, oldTicket, ne
 // ReconcilePRTickets uses one current personal board snapshot. Missing PRs
 // provide no evidence about their tickets.
 func (s *Store) ReconcilePRTickets(ctx context.Context, observations []model.PRTicketObservation) error {
+	return s.reconcilePRTickets(ctx, observations, true)
+}
+
+func (s *Store) ReconcileLinkedPRTickets(ctx context.Context, observations []model.PRTicketObservation) error {
+	return s.reconcilePRTickets(ctx, observations, false)
+}
+
+func (s *Store) reconcilePRTickets(ctx context.Context, observations []model.PRTicketObservation, allowNewLinks bool) error {
 	if len(observations) == 0 {
 		return nil
 	}
@@ -66,7 +79,7 @@ func (s *Store) ReconcilePRTickets(ctx context.Context, observations []model.PRT
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.ticket_url,t.linked_pr_id,t.pr_ticket_match
  FROM tasks t WHERE `+activeBoardCardsSQL+` AND t.card_type IN ('task','schedule')
- AND t.ticket_url<>'' AND t.pr_ticket_match<>?`, prTicketDisabled)
+ AND t.ticket_url<>'' AND t.pr_ticket_match<>? AND (? OR t.linked_pr_id<>'')`, prTicketDisabled, allowNewLinks)
 	if err != nil {
 		return err
 	}
@@ -94,7 +107,10 @@ func (s *Store) ReconcilePRTickets(ctx context.Context, observations []model.PRT
 		case containsTicket:
 			nextState = prTicketConfirmed
 		case pr == "" || state == prTicketConfirmed && found && observation.Fresh:
-			nextPR, nextState = candidates[key], prTicketUnconfirmed
+			nextPR, nextState = "", prTicketUnconfirmed
+			if allowNewLinks {
+				nextPR = candidates[key]
+			}
 			if nextPR != "" {
 				nextState = prTicketConfirmed
 			}

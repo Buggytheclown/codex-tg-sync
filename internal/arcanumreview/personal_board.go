@@ -14,18 +14,21 @@ import (
 )
 
 type PersonalPR struct {
-	ID           string             `json:"id"`
-	URL          string             `json:"url,omitempty"`
-	Summary      string             `json:"summary"`
-	Author       string             `json:"author,omitempty"`
-	UpdatedAt    *time.Time         `json:"updated_at,omitempty"`
-	Issues       []string           `json:"issues"`
-	Reviewers    []PersonalReviewer `json:"reviewers,omitempty"`
-	CommonStatus string             `json:"common_status"`
-	Label        string             `json:"label"`
-	Lifecycle    string             `json:"lifecycle,omitempty"`
-	Outgoing     bool               `json:"outgoing,omitempty"`
-	Assigned     bool               `json:"assigned,omitempty"`
+	Release       *model.BoardRelease  `json:"release,omitempty"`
+	OtherReleases []model.BoardRelease `json:"other_releases,omitempty"`
+	ReleaseError  string               `json:"release_error,omitempty"`
+	ID            string               `json:"id"`
+	URL           string               `json:"url,omitempty"`
+	Summary       string               `json:"summary"`
+	Author        string               `json:"author,omitempty"`
+	UpdatedAt     *time.Time           `json:"updated_at,omitempty"`
+	Issues        []string             `json:"issues"`
+	Reviewers     []PersonalReviewer   `json:"reviewers,omitempty"`
+	CommonStatus  string               `json:"common_status"`
+	Label         string               `json:"label"`
+	Lifecycle     string               `json:"lifecycle,omitempty"`
+	Outgoing      bool                 `json:"outgoing,omitempty"`
+	Assigned      bool                 `json:"assigned,omitempty"`
 }
 
 type PersonalReviewer struct {
@@ -40,6 +43,7 @@ type PersonalPRList struct {
 }
 
 type PersonalBoard struct {
+	ReleasesEnabled   bool           `json:"releases_enabled,omitempty"`
 	Outgoing          PersonalPRList `json:"outgoing"`
 	Assigned          PersonalPRList `json:"assigned"`
 	Linked            []PersonalPR   `json:"linked"`
@@ -206,7 +210,7 @@ func (r *SharedReader) PersonalBoard(ctx context.Context, tracked ...string) (Pe
 	if outgoingErr != nil && assignedErr != nil {
 		return PersonalBoard{}, errors.Join(outgoingErr, assignedErr)
 	}
-	snapshot := PersonalBoard{Outgoing: outgoing, Assigned: assigned, Linked: []PersonalPR{}}
+	snapshot := PersonalBoard{ReleasesEnabled: r.releaseHistory, Outgoing: outgoing, Assigned: assigned, Linked: []PersonalPR{}}
 	r.mu.Lock()
 	snapshot.TicketMatchNotice = r.prTicketNotice
 	r.mu.Unlock()

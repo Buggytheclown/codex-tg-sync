@@ -643,3 +643,20 @@ PR badges use the shared labels and tones in `internal/model/pr_statuses.json` f
 `CommonStatus` and `ReviewRequestFullStatus`. Merging is an in-progress state. Confirmed
 Merged and Discarded take precedence over review details. Unrecognized codes retain
 their original spelling and a neutral tone.
+
+## Production release polling amendment
+
+An explicit daemon allowlist selects CD processes, a production stage and the
+jobs that attest to deployment. A shared read-only collector joins the stored
+Arcanum merge commit to CD changelogs and free commits. Board and active rules
+share cached launch facts. The release projection is rebuilt from CD after
+restart. Proven rollout times can survive in the rule cursor scoped to the
+current configuration and waiting generation.
+
+An active rule follows the card's current PR. It accepts one event per armed
+wait after the first proven production stage finish plus the chosen delay.
+SQLite accepts the event and optional launch request atomically. Relinking
+fences stale observations and dismisses the old PR's provably unsent release
+request. Dispatch and Retry also verify the binding. After a restart, the
+existing launch journal exposes manual Retry for a proven unsent request and
+reconciles ambiguous outcomes with Codex.

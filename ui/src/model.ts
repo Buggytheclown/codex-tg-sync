@@ -20,6 +20,7 @@ export type TaskConfig = {
   execution: ExecutionSettings;
 };
 export type PollConfig = {
+  delay_minutes?: number;
   rules?: PollingRule[];
   condition_groups?: string[][];
   check_merge_failures?: boolean;
@@ -59,6 +60,7 @@ export type Polling = {
 };
 export type PollingRule = Pick<Polling, "type" | "config" | "action"> & { id: string; title?: string };
 export type RequestInfo = {
+  release_retry?: boolean;
   id: string;
   status: string;
   prompt: string;
@@ -101,6 +103,7 @@ export type Task = {
   requests: RequestInfo[];
 };
 export type CardPollingRule = {
+  delay_minutes?: number;
   type: string;
   title?: string;
   pr_id?: string;
@@ -233,7 +236,7 @@ export function pollingProblem(p?: Polling, child = false): string {
     return "";
   }
   if (
-    !["pr_review_source", "pr_changes_source", "pr_wait", "cron"].includes(
+    !["pr_review_source", "pr_changes_source", "pr_wait", "cron", "release_prod"].includes(
       p.type,
     )
   )
@@ -287,6 +290,10 @@ export function pollingProblem(p?: Polling, child = false): string {
       )
         return "Enter a continuation prompt for repeat work.";
     }
+  }
+  if (p.type === "release_prod") {
+    const delay = p.config.delay_minutes ?? -1;
+    return Number.isInteger(delay) && delay >= 0 && delay <= 525600 ? "" : "Enter a whole number of minutes from 0 to 525600.";
   }
   if (p.type === "cron") {
     if (!p.config.cron?.trim() || !p.config.timezone?.trim())

@@ -38,6 +38,9 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 	if t.Column != model.TaskPollingColumn || t.Polling == nil || t.Polling.Generation != out.Generation {
 		return false, nil
 	}
+	if out.ReleasePR != nil && *out.ReleasePR != t.EffectivePRID() {
+		return false, nil
+	}
 	now := out.CheckedAt
 	if now == "" {
 		now = model.NowString()
@@ -52,7 +55,7 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 	}
 	if out.Waiting && len(out.Events) == 0 && out.PRStatus == "" {
 		// Waiting is a scheduling update, not a fabricated attempt or successful IO.
-		_, err = tx.ExecContext(ctx, `UPDATE task_polling SET next_check_at=? WHERE task_id=?`, out.NextCheckAt, t.ID)
+		_, err = tx.ExecContext(ctx, `UPDATE task_polling SET next_check_at=?,cursor_json=CASE WHEN ? THEN ? ELSE cursor_json END WHERE task_id=?`, out.NextCheckAt, out.ReleaseCursor, string(out.Cursor), t.ID)
 		if err != nil {
 			return false, err
 		}

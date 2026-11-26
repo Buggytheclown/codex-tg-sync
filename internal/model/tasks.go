@@ -41,6 +41,7 @@ type TaskPollingAction struct {
 	ChildDefinition *TaskDefinition   `json:"child_definition,omitempty"`
 }
 type TaskPolling struct {
+	LinkedPR      string            `json:"-"`
 	TaskID        string            `json:"task_id"`
 	Type          string            `json:"type"`
 	Mode          string            `json:"mode"`
@@ -80,6 +81,7 @@ type Task struct {
 	Requests     []TaskRequestInfo    `json:"requests"`
 }
 type TaskRequestInfo struct {
+	ReleaseRetry   bool       `json:"release_retry,omitempty"`
 	ID             string     `json:"id"`
 	TriggerEventID string     `json:"trigger_event_id"`
 	TargetThreadID string     `json:"target_thread_id"`
@@ -108,6 +110,7 @@ type TaskEvent struct {
 	CreatedAt    TimeString      `json:"created_at"`
 }
 type CreateTaskInput struct {
+	LinkedPRID  string       `json:"linked_pr_id,omitempty"`
 	CardType    string       `json:"card_type"`
 	TicketURL   string       `json:"ticket_url"`
 	Priority    string       `json:"priority"`
@@ -154,6 +157,8 @@ type PollingEvent struct {
 	Variables   map[string]string `json:"variables"`
 }
 type TaskPollingOutcome struct {
+	ReleasePR       *string
+	ReleaseCursor   bool
 	DiagnosticNew   bool
 	DiagnosticError string
 	Waiting         bool

@@ -23,7 +23,9 @@ func (r *SharedReader) reconcilePersonalTickets(ctx context.Context, refreshed m
 	outgoing, outgoingErr := r.personalList(ctx, r.personalOutgoing)
 	assigned, assignedErr := r.personalList(ctx, r.personalAssigned)
 	if outgoing.Status != "current" || assigned.Status != "current" {
-		r.setTicketMatchNotice(incompletePRListsNotice)
+		if !r.releaseHistory {
+			r.setTicketMatchNotice(incompletePRListsNotice)
+		}
 		return errors.Join(outgoingErr, assignedErr)
 	}
 
@@ -70,6 +72,14 @@ func (r *SharedReader) reconcilePersonalTickets(ctx context.Context, refreshed m
 			tickets = append(tickets, key)
 		}
 		observations = append(observations, model.PRTicketObservation{ID: id, Tickets: tickets, Fresh: observation.fresh})
+	}
+	if r.releaseHistory {
+		if linked, ok := r.store.(interface {
+			ReconcileLinkedPRTickets(context.Context, []model.PRTicketObservation) error
+		}); ok {
+			return linked.ReconcileLinkedPRTickets(ctx, observations)
+		}
+		return nil
 	}
 	if err := store.ReconcilePRTickets(ctx, observations); err != nil {
 		r.setTicketMatchNotice("PR auto-linking paused because the latest links could not be saved.")

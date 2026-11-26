@@ -10,7 +10,7 @@ export type BoardViewStorage = Pick<Storage, "getItem" | "setItem" | "removeItem
 export const browserViewStorage = (): BoardViewStorage => window.localStorage;
 
 function readSections(getStorage: () => BoardViewStorage): ReadonlySet<BoardSectionID> {
-  const primary = boardSections.filter(section => section !== "linked");
+  const primary = boardSections.filter(section => section !== "linked" && section !== "releases");
   try {
     const storage = getStorage();
     const raw = storage.getItem(sectionsKey);

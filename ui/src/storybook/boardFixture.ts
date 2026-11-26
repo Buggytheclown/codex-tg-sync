@@ -118,7 +118,7 @@ function backlogExamples(): Partial<Task>[] {
   ];
 }
 
-export function createBoardFixture(visitID: string = crypto.randomUUID(), { dense, longList }: { dense?: boolean; longList?: boolean } = {}) {
+export function createBoardFixture(visitID: string = crypto.randomUUID(), { dense, longList, release }: { dense?: boolean; longList?: boolean; release?: "assembling" | "released" | "retry" } = {}) {
   const id = (key: string) => `storybook-${visitID}-${key}`;
   const sample: Task[] = [
     { ...examplePR(), id: id("review") },
@@ -142,7 +142,19 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
   const tasks = new Map(sample.map(task => [task.id, task]));
   let refreshed = false;
   let createdCount = 0;
-  const selectedID = id("review");
+  const selectedID = id(release === "retry" ? "merged-inbox" : "review");
+  if (release) {
+    const key = id("merged-inbox");
+    const card = tasks.get(key)!;
+    tasks.set(key, { ...card, thread_id: "demo-rollout-chat", column: release === "assembling" ? "polling" : card.column,
+      polling: { type: "rules", mode: "once", action: { type: "return_task" }, config: { rules: [{
+        id: "demo-release-wait", type: "release_prod", config: { delay_minutes: 15 },
+        action: { type: "resume_task", column: "todo", auto_start: true, prompt: "Verify the feature in production." },
+      }] } },
+      requests: release === "retry" ? [{ id: "demo-launch-retry", status: "failed", release_retry: true,
+        error_summary: "Синк прервался до отправки промпта", created_at: stamp, prompt: "Verify the feature in production." }] : [],
+    });
+  }
   if (dense) {
     const selected = tasks.get(selectedID)!;
     tasks.set(selectedID, {
@@ -155,10 +167,16 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
     }
   }
   const related = (pr: string) => [...tasks.values()].filter(task => task.column !== "done" && effectivePRID(task) === pr).sort(compareTasks);
-  const closedPRs = [
-    { id: demoPR.merged, summary: "Rollout checklist", reviewers: [{ name: "demo-owner", action: "sticky_ship" }], lifecycle: "merged", common_status: "merged", label: "Merged", outgoing: true },
+  const closedPRs: PersonalPR[] = [
+    { id: demoPR.merged, summary: "Rollout checklist", reviewers: [{ name: "demo-owner", action: "sticky_ship" }], lifecycle: "merged", common_status: "merged", label: "Merged", outgoing: true, ...(release && {
+      release: release === "assembling" ? { key: "payments", process: "Payments release", status: "assembling" }
+        : { key: "payments:28", process: "Payments release", status: "in production", version: "28", url: "https://a.yandex-team.ru/services/example/ci/releases/flow?id=release&version=28" },
+      other_releases: release === "assembling" ? [] : [{ key: "payments:27", process: "Payments release", status: "canceled", version: "27", url: "https://a.yandex-team.ru/services/example/ci/releases/flow?id=release&version=27" }],
+    }) },
     { id: demoPR.discarded, summary: "Retry experiment", lifecycle: "discarded", common_status: "discarded", label: "Discarded", outgoing: true },
   ];
+  const eligibleForDone = (pr: string) => related(pr).filter(task => pr !== demoPR.merged ||
+    !task.polling?.config.rules?.some(rule => rule.type === "release_prod"));
   function extraPRs(section: keyof typeof densePRs): PersonalPR[] {
     return dense ? densePRs[section].filter(pr => section !== "linked" || related(pr.id).length > 0)
       .map(pr => ({ lifecycle: "open", author: "demo-author", updated_at: "2026-01-14T09:00:00Z", ...pr })) : [];
@@ -194,7 +212,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
         card_type: input.card_type ?? "task", title, thread_id: input.thread_id ?? "", description: input.description ?? "",
         column: input.column ?? "todo", priority: input.priority ?? "normal", config: input.config ?? emptyConfig(),
         source_url: prID ? `https://a.yandex-team.ru/review/${prID}` : source, arcanum_pr_id: prID,
-        ticket_url: ticket, polling: input.polling, id: id(`created-${++createdCount}`),
+        ticket_url: ticket, linked_pr_id: input.linked_pr_id, polling: input.polling, id: id(`created-${++createdCount}`),
       });
       tasks.set(task.id, task);
       return task;
@@ -207,6 +225,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
       created_at: stamp, result_task_id: "", payload: { title: "Demo task created" },
     }] : [],
     personalPRs: (): PersonalBoard => ({
+      releases_enabled: !!release,
       outgoing: { status: "current", items: [{
         id: demoPR.review, summary: "Payment retries · clarify duplicate handling", lifecycle: "open",
         author: "demo-user", reviewers: [{ name: "demo-reviewer", action: "ship" }, { name: "demo-owner", action: "comment" }], issues: ["DEMO-42"],
@@ -235,10 +254,10 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
       return tasks.get(taskID);
     },
     preview: (pr: string) => closedPRs.some(item => item.id === pr)
-      ? related(pr).map(({ id, version, title, column }) => ({ id, version, title, column }))
+      ? eligibleForDone(pr).map(({ id, version, title, column }) => ({ id, version, title, column }))
       : [],
     completePR(pr: string, submitted: CardVersion[]) {
-      const active = related(pr);
+      const active = eligibleForDone(pr);
       if (!closedPRs.some(item => item.id === pr) || !active.length || active.length !== submitted.length ||
         !active.every(task => submitted.some(card => card.id === task.id && card.version === task.version))) return;
       return active.map(task => exampleCard(save(task.id, task.version, { column: "done" })!));

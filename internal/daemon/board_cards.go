@@ -80,3 +80,15 @@ func (s *Service) MovePRDone(ctx context.Context, id string, cards []model.TaskV
 func (s *Service) ListRegisteredTaskPollers(ctx context.Context) ([]string, error) {
 	return s.store.ListRegisteredTaskPollers(ctx)
 }
+
+func (s *Service) ReconcileLinkedPRTickets(ctx context.Context, observations []model.PRTicketObservation) error {
+	return s.store.ReconcileLinkedPRTickets(ctx, observations)
+}
+
+func (s *Service) UnlinkedPRTickets(ctx context.Context) ([]string, error) {
+	return s.store.UnlinkedPRTickets(ctx)
+}
+
+func (s *Service) LinkTicketHistory(ctx context.Context, key string, matches []model.PRTicketMatch) (bool, error) {
+	return s.store.LinkTicketHistory(ctx, key, matches)
+}

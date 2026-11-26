@@ -86,6 +86,7 @@ type SharedReader struct {
 	facts            map[int64]PRObservation
 	slow             map[int64]slowObservation
 	searches         map[string]searchObservation
+	releaseHistory   bool
 	personalOutgoing string
 	personalAssigned string
 	personalFailures map[string]bool
@@ -426,6 +427,11 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 	}
 	for _, q := range queries {
 		run(q, nil)
+	}
+	if r.releaseHistory {
+		if err := r.reconcileTicketHistory(ctx); err != nil {
+			failures = append(failures, err)
+		}
 	}
 	if len(personalSearches) > 0 {
 		if err := r.reconcilePersonalTickets(ctx, personalSearches); err != nil {

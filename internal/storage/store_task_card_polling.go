@@ -35,6 +35,7 @@ func cardPollingRules(p model.TaskPolling, sourceKey, parentKey string, now time
 func cardPollingRule(p model.TaskPolling, title string, now time.Time, active bool) model.TaskCardPollingRule {
 	rule := model.TaskCardPollingRule{Type: p.Type, Title: title}
 	var cfg struct {
+		DelayMinutes    *int       `json:"delay_minutes"`
 		PRID            string     `json:"pr_id"`
 		ConditionGroups [][]string `json:"condition_groups"`
 		Conditions      []string   `json:"conditions"`
@@ -46,6 +47,7 @@ func cardPollingRule(p model.TaskPolling, title string, now time.Time, active bo
 		return rule
 	}
 	rule.PRID = cfg.PRID
+	rule.DelayMinutes = cfg.DelayMinutes
 	rule.ConditionGroups = cfg.ConditionGroups
 	if len(rule.ConditionGroups) == 0 {
 		for _, condition := range cfg.Conditions {

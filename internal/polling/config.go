@@ -29,6 +29,7 @@ const (
 )
 
 type Config struct {
+	DelayMinutes       *int       `json:"delay_minutes,omitempty"`
 	ConditionGroups    [][]string `json:"condition_groups,omitempty"`
 	CheckMergeFailures bool       `json:"check_merge_failures,omitempty"`
 	CompleteOnMerge    *bool      `json:"complete_on_merge,omitempty"`
@@ -99,7 +100,17 @@ func Validate(p model.TaskPolling) error {
 			}
 		}
 	}
+	if c.DelayMinutes != nil && p.Type != model.PollingRelease {
+		return errors.New("delay_minutes is only supported for release polling")
+	}
 	switch p.Type {
+	case model.PollingRelease:
+		if c.DelayMinutes == nil || *c.DelayMinutes < 0 || *c.DelayMinutes > 525600 {
+			return errors.New("release delay must be 0..525600 minutes")
+		}
+		if p.Mode != model.PollingOnce || (p.Action.Type != model.PollingResumeTask && p.Action.Type != model.PollingReturnTask) || c.PRID != "" || len(conditions(c)) > 0 {
+			return errors.New("release waiting follows the card's PR and moves or resumes the task once")
+		}
 	case TypeReview, TypeChanges:
 		if !loginPattern.MatchString(c.Login) {
 			return errors.New("valid reviewer login required")
@@ -292,8 +303,8 @@ func validateRules(p model.TaskPolling) error {
 			return errors.New("unique rule IDs required")
 		}
 		ids[r.ID] = true
-		if r.Type != TypePRWait && r.Type != TypeCron {
-			return errors.New("rule source must be PR or cron")
+		if r.Type != TypePRWait && r.Type != TypeCron && r.Type != model.PollingRelease {
+			return errors.New("rule source must be PR, release or cron")
 		}
 		a := r.Action
 		if a.ChildDefinition != nil || a.InitialLaunch != nil {

@@ -34,7 +34,11 @@ func (s *Service) RetryPRProcess(ctx context.Context, taskID, requestID string) 
 	if ok, err := s.store.IsPRProcessRequest(ctx, taskID, requestID); err != nil {
 		return err
 	} else if !ok {
-		return tasks.ErrNotFound
+		if ok, err := s.store.IsReleaseRetry(ctx, taskID, requestID); err != nil {
+			return err
+		} else if !ok {
+			return tasks.ErrNotFound
+		}
 	}
 	r, err := s.store.GetExternalLaunchRequest(ctx, requestID)
 	if err != nil {

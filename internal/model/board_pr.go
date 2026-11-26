@@ -11,6 +11,8 @@ type PRTicketObservation struct {
 
 // BoardPRInfo is display metadata from a positive identity-checked read.
 type BoardPRInfo struct {
+	MergeCommit     string
+	ReleaseWaiting  bool
 	ID              string
 	Lifecycle       string
 	CommonStatus    string
@@ -24,4 +26,10 @@ type BoardPRInfo struct {
 	Active          bool
 	Outgoing        bool
 	Assigned        bool
+}
+
+// PRTicketMatch comes from a complete ticket-scoped Arcanum search.
+type PRTicketMatch struct {
+	ID       string
+	MergedAt time.Time
 }

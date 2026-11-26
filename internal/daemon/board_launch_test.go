@@ -782,3 +782,64 @@ func TestAutomaticBoardContinuationWaitsForIdleWithoutReplay(t *testing.T) {
 		t.Fatalf("manual result moved task: %+v", manual)
 	}
 }
+
+func TestReleasePromptRetryStartsOneTurnAfterKnownUnsentRestart(t *testing.T) {
+	for _, phase := range []string{"not_sent", "thread_ready"} {
+		t.Run(phase, func(t *testing.T) {
+			s := activeSyncService(t)
+			ctx := context.Background()
+			const thread = "release-chat"
+			pr := "42"
+			p := model.TaskPolling{Type: model.PollingRelease, Mode: model.PollingOnce, Config: json.RawMessage(`{"delay_minutes":15}`),
+				Action: model.TaskPollingAction{Type: model.PollingResumeTask, Column: model.TaskTODO, Prompt: "Verify production", AutoStart: true}}
+			task, err := s.store.CreateTask(ctx, model.CreateTaskInput{Title: "Verify production", LinkedPRID: pr, ThreadID: thread, Column: model.TaskPollingColumn, Polling: &p})
+			if err != nil {
+				t.Fatal(err)
+			}
+			outcome := model.TaskPollingOutcome{TaskID: task.ID, Generation: task.Polling.Generation, ReleasePR: &pr,
+				Events: []model.PollingEvent{{Key: "release:1", Payload: json.RawMessage(`{"release_pr_id":"42"}`)}}}
+			if ok, err := s.store.AcceptTaskPollingOutcome(ctx, outcome, 123); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			task, err = s.store.GetTask(ctx, task.ID)
+			if err != nil || len(task.Requests) != 1 {
+				t.Fatal(task, err)
+			}
+			id := task.Requests[0].ID
+			if ok, err := s.store.ClaimExternalLaunchRequest(ctx, id); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			if phase == "thread_ready" {
+				if err := s.store.RecordExternalThread(ctx, id, thread); err != nil {
+					t.Fatal(err)
+				}
+			}
+			payload := boardThreadPayload(thread, "completed", "previous-turn", "answer")
+			s.poll = &stubSession{threadReads: map[string]map[string]any{thread: payload}}
+			s.pollConnected = true
+			writer := &stubSession{threadReads: map[string]map[string]any{thread: payload}}
+			s.liveFactory = func() Session { return writer }
+			if err := s.store.RecoverExternalDispatchPhases(ctx); err != nil {
+				t.Fatal(err)
+			}
+			s.dispatchExternalLaunchRequest(ctx, id)
+			if len(writer.turnStartCalls) != 0 {
+				t.Fatal("started without Retry")
+			}
+			if ok, err := s.store.RetryExternalLaunchRequest(ctx, id); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			s.dispatchExternalLaunchRequest(ctx, id)
+			if ok, err := s.store.RetryExternalLaunchRequest(ctx, id); err != nil || ok {
+				t.Fatal(ok, err)
+			}
+			s.dispatchExternalLaunchRequest(ctx, id)
+			if len(writer.turnStartCalls) != 1 || writer.turnStartCalls[0].message != "Verify production" || writer.turnStartCalls[0].threadID != thread {
+				t.Fatalf("turn calls: %+v", writer.turnStartCalls)
+			}
+			if ok, err := s.store.AcceptTaskPollingOutcome(ctx, outcome, 123); err != nil || ok {
+				t.Fatal(ok, err)
+			}
+		})
+	}
+}
