@@ -1,4 +1,5 @@
 import { http, HttpResponse, sse } from "msw";
+import type { PRProcess } from "../PRProcessDialog";
 import { setupWorker } from "msw/browser";
 import { mswLoader } from "msw-storybook-addon/csf3";
 import { createBoardFixture, demoPR, exampleCard } from "./boardFixture";
@@ -125,7 +126,39 @@ export function createBoardSession(options: BoardOptions) {
     get length() { return preferences.size; },
   };
   let rejectDetailsOnce = options.details === "failOnce";
+  const reviewPrompt = "$arc-pr-review-stefania {{pr_url}}";
+  let processes: PRProcess[] = [
+    { id: "review", version: 1, name: "PR review", kind: "review", chat_name: "Ревью {{review_title}}", prompt: reviewPrompt },
+    { id: "explain", version: 1, name: "PR объяснить", kind: "custom", chat_name: "Разбор #{{pr_id}}", prompt: "Объясни {{pr_url}}" },
+  ];
+  const latestRun = new Map<string, string>();
   const handlers = [
+    http.get("/v1/pr-processes", () => HttpResponse.json({ processes, review_prompt: reviewPrompt })),
+    http.post<never, PRProcess>("/v1/pr-processes", async ({ request }) => {
+      const draft = await request.json();
+      const saved = { ...draft, id: draft.id || crypto.randomUUID(), version: draft.version + 1 };
+      processes = [...processes.filter(p => p.id !== saved.id), saved];
+      return HttpResponse.json(saved);
+    }),
+    http.delete("/v1/pr-processes/:id", ({ params }) => {
+      processes = processes.filter(p => p.id !== params.id);
+      return HttpResponse.json(true);
+    }),
+    http.post<{id: string}, {process_id: string; previous?: string}>("/v1/personal-prs/:id/run-process", async ({ params, request }) => {
+      const input = await request.json();
+      const p = processes.find(process => process.id === input.process_id);
+      if (!p) return failure(404, "Unknown process");
+      const key = params.id + "/" + p.id;
+      const existing = latestRun.get(key);
+      if (existing && input.previous !== existing) return HttpResponse.json({ existing: true, task_id: existing });
+      const run = crypto.randomUUID();
+      const task = board.create({ title: p.name + " · PR #" + params.id });
+      if (!task) return failure(400, "Could not create demo task");
+      board.save(task.id, task.version, { linked_pr_id: params.id, source_key: "manual_pr:" + run,
+        requests: [{id: run, status: "starting", created_at: task.created_at, prompt: p.prompt}] });
+      latestRun.set(key, task.id);
+      return HttpResponse.json({existing: false, task_id: task.id});
+    }),
     trackerLookup, recentChats,
     http.get("https://center.yandex-team.ru/user/avatar/:name/32/square", ({ params }) => {
       const fill = params.name === "demo-reviewer" ? "#88659f" : "#527a8b";

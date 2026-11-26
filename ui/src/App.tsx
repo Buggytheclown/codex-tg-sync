@@ -3,6 +3,8 @@ import ArrowUp from "@gravity-ui/icons/ArrowUp";
 import Minus from "@gravity-ui/icons/Minus";
 import FileText from "@gravity-ui/icons/FileText";
 import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
+import { PRProcessDialog } from "./PRProcessDialog";
+import { ManualLaunchStatus, manualLaunch } from "./ManualLaunchStatus";
 import { FixChatName } from "./CreateChat";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -330,8 +332,9 @@ export function TaskCard({
         <CardHeading task={task} sourceKind={sourceKind} />
         <CardPollers polling={task.polling} column={task.column} />
       </>}
+      {manualLaunch(task) && <ManualLaunchStatus task={task} compact />}
       {task.requests?.some((r) =>
-        ["pending_approval", "starting"].includes(r.status),
+        task.source_key !== `manual_pr:${r.id}` && ["pending_approval", "starting"].includes(r.status),
       ) && <span className="request-hint">Launch request · Telegram</span>}
     </button>
   );
@@ -417,6 +420,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [movingPR, setMovingPR] = useState("");
+  const [processPR, setProcessPR] = useState("");
   const { collapsedSections, collapsed: collapsedPRs, toggleSection, toggleLane } = usePRBoardPreferences(personalPRs, getViewStorage);
   const lastLinkedIDs = useRef<string[]>([]);
   const [showDone, setShowDone] = useState(() => {
@@ -1049,7 +1053,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const bodyID = `pr-lane-${section}-${pr.id}-body`;
     const disclosure = cards.length ? { expanded: !folded, controls: bodyID, toggle: () => toggleLane(pr.id) } : undefined;
     const content = <div className="pr-lane" data-expanded={disclosure?.expanded}>
-      <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure} onMoveDone={onMoveDone} busy={busy || !!drag} />
+      <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure} onProcess={() => setProcessPR(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
       {disclosure && <div className="pr-lane-disclosure" id={bodyID} inert={folded} aria-hidden={folded || undefined}>
         <div className="pr-lane-body">{renderColumns(cards, pr.id, false, section, [...roles].join(","), pausedWatches)}</div>
       </div>}
@@ -1196,6 +1200,15 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           moved={() => linkedMoved} />
         {showDone && renderColumns(doneTasks.filter(card => !isSource(card) && cardMatchesQuery(card, searchNeedle)), undefined, true)}
       </main>
+      {processPR && <PRProcessDialog key={processPR} pr={processPR} onClose={() => setProcessPR("")} onOpenTask={async id => {
+        const task = await api<Task>(`/v1/tasks/${id}`);
+        const card = compactTask(task);
+        if (collapsedPRs.has(processPR)) toggleLane(processPR);
+        const section = layout.sectionsByPR.get(processPR);
+        if (section && collapsedSections.has(section)) toggleSection(section);
+        if (task.column === "done") setShowDone(true);
+        setQuery(""); acceptCard(card); select(card); setProcessPR(""); void refresh();
+      }} />}
       {movingPR && <PRDoneDialog key={movingPR} id={movingPR} onClose={() => setMovingPR("")}
         onConflict={() => void refresh()} onMoved={cards => {
           for (const card of cards) acceptCard(card);
@@ -1384,6 +1397,7 @@ export function TaskInspector({
           {feedback}
           <div hidden={tab !== "overview"}>
             <div className="overview">
+              <ManualLaunchStatus task={task} />
               {form}
               <div className="pr-connection">
                 <PRControl key={task.id} task={task} busy={busy || !!drag}
@@ -1454,9 +1468,8 @@ function RequestHistory({ task }: { task: Task }) {
       <h3>
         Launch requests <span>{task.requests?.length || 0}</span>
       </h3>
-      <p className="note">
-        Start, dismiss and retry in the Telegram Control topic.
-      </p>
+      {(!manualLaunch(task) || task.requests.some(r => task.source_key !== `manual_pr:${r.id}`)) &&
+        <p className="note">Start, dismiss and retry Telegram requests in the Control topic.</p>}
       {task.requests?.map((r) => (
         <div className="request" key={r.id}>
           <div>

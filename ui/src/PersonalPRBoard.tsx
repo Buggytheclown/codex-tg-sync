@@ -1,4 +1,5 @@
 import CirclePauseFill from "@gravity-ui/icons/CirclePauseFill";
+import Plus from "@gravity-ui/icons/Plus";
 import { Button, Label, Link } from "@gravity-ui/uikit";
 
 import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
@@ -227,11 +228,11 @@ export function PausedWatchMarker({ hint }: { hint: string }) {
   </span>;
 }
 
-export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, onMoveDone, busy }: {
+export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, onMoveDone, onProcess, busy }: {
   pr: PersonalPR; roles: ReadonlySet<PersonalListID>; section: PRSectionID;
   pausedWatches?: ReadonlyMap<string, string>;
   disclosure?: { expanded: boolean; controls: string; toggle: () => void };
-  onMoveDone?: () => void; busy?: boolean;
+  onProcess?: () => void; onMoveDone?: () => void; busy?: boolean;
 }) {
   const url = pr.url && arcanumReviewLink(pr.url)?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const extraRoles = personalLists.filter(role => role !== section && roles.has(role));
@@ -250,6 +251,8 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
         <span className="pr-lane-chevron" aria-hidden="true" />
       </button>}
       <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>
+      {onProcess && <Button view="flat-secondary" size="xs" aria-haspopup="dialog" aria-label={`Run process for PR #${pr.id}`}
+        title="Run PR process" disabled={busy} onClick={onProcess}><Button.Icon><Plus /></Button.Icon></Button>}
     </div>
     <div className="pr-lane-title">
       <strong>{title}</strong>

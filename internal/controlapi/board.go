@@ -24,7 +24,7 @@ import (
 )
 
 // BoardBackend keeps HTTP mutations behind the daemon's launch gate.
-// It intentionally has no browser Start or approval operation.
+// PR process commands authorize only explicit board runs, through a dedicated interface.
 type BoardBackend interface {
 	SetTaskPRLink(context.Context, string, model.SetTaskPRLinkInput) (*model.TaskCardDTO, error)
 	ListTasks(context.Context) ([]model.Task, error)
@@ -55,6 +55,7 @@ type Options struct {
 func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 	if b != nil {
 		registerBoardChat(mux, b)
+		registerPRProcesses(mux, b)
 		if opts.PersonalPRs != nil {
 			mux.HandleFunc("GET /v1/personal-prs", func(w http.ResponseWriter, r *http.Request) {
 				value, err := opts.PersonalPRs(r.Context(), strings.Split(r.URL.Query().Get("collapsed"), ",")...)

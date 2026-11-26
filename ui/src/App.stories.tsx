@@ -35,6 +35,13 @@ type Story = StoryObj<typeof App>;
 /** Use the real board to compare the section headings, PR lanes and task rows. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
 
+export const RunPRProcess: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Run process for PR #9101" }));
+    await screen.findByRole("button", { name: "PR review" });
+  },
+};
+
 /** Compare the running arc on “Add a retry regression test” with its idle and unlinked neighbors. Drag a row to an insertion line, a status in the search slot, or Done. Escape cancels the move. */
 export const AlignedRows: Story = {
   name: "Реестр",

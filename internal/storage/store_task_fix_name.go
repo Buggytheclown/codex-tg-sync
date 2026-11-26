@@ -37,11 +37,15 @@ func (s *Store) ReviewChatName(ctx context.Context, t *model.Task) (string, erro
 	if err != nil || strings.TrimSpace(title) == "" {
 		return "", err
 	}
+	return "Ревью " + reviewTitle(t.ArcanumPRID, title), nil
+}
+
+func reviewTitle(prID, title string) string {
 	key, summary := splitPRTitle(title)
 	if key == "" {
-		key = "#" + t.ArcanumPRID
+		key = "#" + prID
 	}
-	return strings.TrimSpace("Ревью " + key + " " + summary), nil
+	return strings.TrimSpace(key + " " + summary)
 }
 
 const fixCandidatePrefix = "board.fix.candidate."

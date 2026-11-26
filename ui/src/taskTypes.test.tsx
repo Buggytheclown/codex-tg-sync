@@ -113,6 +113,32 @@ it("accepts another supported PR URL format without reporting a false save confl
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("starts a process from a folded PR with no cards and opens its linked task", async () => {
+  window.history.replaceState(null,"","/"); window.localStorage.clear();
+  window.localStorage.setItem("codex-tg.pr-collapsed.42","true");
+  vi.stubGlobal("EventSource",class {addEventListener(){} close(){}});
+  const row = task("manual-result",{title:"Explain: Own changes", linked_pr_id:"42", source_key:"manual_pr:req", requests:[{id:"req",status:"starting",prompt:"Explain",created_at:""}]});
+  let launched = false;
+  vi.stubGlobal("fetch",vi.fn(async (url: string) => {
+    const path=url.split("?")[0];
+    if(path==="/v1/personal-prs")return Response.json({outgoing:{status:"current",items:[{id:"42",summary:"Own changes"}]},assigned:{status:"current",items:[]}});
+    if(path==="/v1/task-cards")return Response.json(launched?[compactTask(row)]:[]);
+    if(path==="/v1/pr-processes")return Response.json({processes:[{id:"p",version:1,name:"Explain"}]});
+    if(path==="/v1/personal-prs/42/run-process"){launched=true;return Response.json({task_id:row.id,existing:false});}
+    if(path==="/v1/tasks/manual-result")return Response.json(row);
+    return new Response(null,{status:204});
+  }));
+  render(<App/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Run process for PR #42"}));
+  expect(launched).toBe(false);
+  fireEvent.click(await screen.findByRole("button",{name:"Explain"}));
+  const card = await screen.findByRole("button",{name:"TASK Explain: Own changes"});
+  expect(card.closest(".pr-lane")?.getAttribute("data-expanded")).toBe("true");
+  expect(new URL(location.href).searchParams.get("task")).toBe(row.id);
+  await screen.findByRole("textbox",{name:"Title"});
+  cleanup();window.history.replaceState(null,"","/");window.localStorage.clear();
+});
+
 it("groups open PRs across sections and catches up on focus without losing card drafts", async () => {
   const rows = [
     task("development", { title: "Development", column: "todo", linked_pr_id: "42" }),

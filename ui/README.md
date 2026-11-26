@@ -172,6 +172,10 @@ at the beginning of the task title, including wrapped card titles.
 The PR lane header shows participant avatars for reviewers in Outgoing, the author in Assigned, and both in Linked PRs when available. Reviewers carry a decision icon. Hover for the name and decision. Click anywhere on a header with cards to expand or collapse it, or use Enter or Space on its leading disclosure button. The PR number opens Arcanum and the merged PR action opens its own confirmation. A role badge identifies a role additional to the current section. The board shows associated tasks in manual order below each PR. The detail panel can show
 cached PR metadata for an archived card without creating Arcanum polling demand.
 
+### Manual PR processes
+
+Use **+** beside the PR number to choose a process. **Configure processes** opens your personal menu. Add a custom process or use the editable PR review preset. The first prompt and chat name can include `{{pr_url}}`, `{{pr_id}}` and `{{pr_title}}`. The review preset uses `{{review_title}}` for the leading ticket or PR number plus the summary. Choosing an existing run offers its card and an explicit new run. The inspector shows launch errors and safe retry actions. See the [PR process story](http://127.0.0.1:6006/?path=/story/board-task-board--run-pr-process).
+
 ## Failed PR merge checks
 
 PR feedback sources offer **Also detect failed required merge checks**. When

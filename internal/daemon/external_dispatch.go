@@ -224,6 +224,24 @@ func (s *Service) dispatchExternalContinuationLocked(ctx context.Context, r mode
 }
 
 func (s *Service) startExternalTurnLocked(ctx context.Context, r model.ExternalLaunchRequest, thread model.Thread, lease appserver.WriterLease[Session]) {
+	if r.TaskID != "" && r.TargetThreadID == "" {
+		name, err := s.store.ManualPRChatName(ctx, r.TaskID)
+		if err == nil && name != "" {
+			namer, ok := any(lease.Process).(interface {
+				ThreadSetName(context.Context, string, string) (map[string]any, error)
+			})
+			if !ok {
+				err = fmt.Errorf("Codex naming unavailable")
+			} else {
+				_, err = namer.ThreadSetName(ctx, thread.ID, name)
+			}
+		}
+		if err != nil {
+			s.abortExternalLease(ctx, lease)
+			s.failExternalDispatch(ctx, r, "chat_name", err, false)
+			return
+		}
+	}
 	if err := s.store.SetExternalDispatchPhase(ctx, r.ID, model.ExternalDispatchThreadReady, model.ExternalDispatchTurnSending); err != nil {
 		s.abortExternalLease(ctx, lease)
 		s.failExternalDispatch(ctx, r, "journal_persistence", err, false)

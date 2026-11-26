@@ -69,6 +69,9 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if err := s.migrateFixNameCandidates(ctx); err != nil {
 		return err
 	}
+	if _, err = s.db.ExecContext(ctx, prProcessSchema); err != nil {
+		return err
+	}
 	return s.migrateBoardOrder(ctx)
 }
 

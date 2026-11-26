@@ -18,6 +18,12 @@ Suggested routes: GET/POST /v1/tasks, GET/PATCH /v1/tasks/{id}, POST /v1/tasks/{
 
 Daemon must call MoveTask under its launch mutex, the same mutex spanning claim through definite dispatch. Store cancellation touches pending and starting requests with empty result thread/turn only; an already dispatched or ambiguous request is preserved. Store additionally guards claim/retry of cancelled tasks. Polling runner uses `ListDueTaskPolling(ctx, now, limit)` on Store and `AcceptTaskPollingOutcome(ctx, outcome, approvalTopicID)`; generation captures the due row. Acceptance is atomic with owned child definition copy, cursor, task event and frozen request. No external IO inside the transaction.
 
+## Manual PR processes
+
+`GET /v1/pr-processes` returns the personal process list and the suggested review prompt. `POST /v1/pr-processes` saves one process. Edits and `DELETE /v1/pr-processes/{id}` require its current version. The user opens the editor from the PR header. The optional review preset copies the current review prompt. A custom process needs a menu name, chat name template and first prompt.
+
+`POST /v1/personal-prs/{id}/run-process` takes a saved process ID and version, a client intent UUID, and optionally the previous card ID for an explicit rerun. The response identifies the created or existing card. Acceptance journals a linked TODO task with a frozen prompt, permissions, chat name and launch request. A definite failure can be retried with `POST /v1/pr-process-runs/{task_id}/retry` and its original request ID. Sync admission and uncertain-outcome rules also apply to these launches.
+
 ## Integration details
 
 Default manual column is TODO. Source event children always start Inbox. A source's `polling.action` is `{type:"create_task", child_definition:{title,description,config,polling?}}`. The definition embeds child settings; no template identity or runtime template routes exist. Definition waiting JSON contains only type/mode/config/action, without runtime cursor/generation/diagnostics. It must be a once return/resume wait; nested create_task actions are rejected. Children copy the definition at event acceptance, retain `source_task_id` as provenance, and do not inherit subsequent edits. Trigger and child settings use one version-checked SetTaskPolling transaction. Source on/off uses the existing move operation.
