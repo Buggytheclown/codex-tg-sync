@@ -223,7 +223,7 @@ func (c *Checker) check(ctx context.Context, p model.TaskPolling, now time.Time)
 					baseline.Tracked = append(baseline.Tracked, comment.ID)
 				}
 			}
-			out.Events = append(out.Events, model.PollingEvent{Key: key, SourceKey: key, Title: pr.Summary, SourceURL: url, Cursor: seedChildRules(p.Action.ChildDefinition, cfg.Login, snapshot, baseline), Payload: jsonBytes(map[string]string{"pr_id": id, "author": author, "head_commit": snapshot.HeadCommit, "common_status": snapshot.CommonStatus}), Variables: map[string]string{"pr_id": id, "pr_title": pr.Summary, "pr_url": url, "author": author, "login": cfg.Login}})
+			out.Events = append(out.Events, model.PollingEvent{Key: key, SourceKey: key, Title: pr.Summary, SourceURL: url, Cursor: seedChildRules(p.Action.ChildDefinition, cfg.Login, snapshot, baseline), Payload: jsonBytes(map[string]string{"pr_id": id, "pr_title": pr.Summary, "author": author, "head_commit": snapshot.HeadCommit, "common_status": snapshot.CommonStatus}), Variables: map[string]string{"pr_id": id, "pr_title": pr.Summary, "pr_url": url, "author": author, "login": cfg.Login}})
 			if cfg.CheckMergeFailures {
 				event := &out.Events[len(out.Events)-1]
 				reasons := []string{}

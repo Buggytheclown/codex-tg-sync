@@ -53,6 +53,9 @@ func TestSourceEmitsBaselineAndStableCycleKey(t *testing.T) {
 	if err := json.Unmarshal(out.Events[0].Payload, &facts); err != nil {
 		t.Fatal(err)
 	}
+	if facts["pr_title"] != "Change" {
+		t.Fatalf("PR title lost: %#v", facts)
+	}
 	if facts["author"] != "actual-author" || out.Events[0].Variables["author"] != "actual-author" {
 		t.Fatalf("author lost: %#v", out.Events[0])
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+
 	"github.com/mideco-tech/codex-tg/internal/appserver"
 	"github.com/mideco-tech/codex-tg/internal/model"
 	"github.com/mideco-tech/codex-tg/internal/tasks"
@@ -21,13 +23,12 @@ func (s *Service) FixChatName(ctx context.Context, id string, apply bool) (model
 	if pending != id {
 		return model.BoardChatResult{}, nil
 	}
-	candidate, err := s.store.FixNameCandidate(ctx, t.ID)
-	if err != nil || candidate.Ticket == "" {
-		return model.BoardChatResult{}, err
-	}
-	name, err := chatName(s.cfg.BoardFixName, "Фикс {ticket} {title}", candidate.Ticket, candidate.Title)
+	name, err := s.prChatName(ctx, t)
 	if err != nil {
 		return model.BoardChatResult{}, err
+	}
+	if name == "" {
+		return model.BoardChatResult{}, nil
 	}
 	r := model.BoardChatResult{ThreadID: t.ThreadID, Name: name, State: "pending"}
 	if !apply {
@@ -43,6 +44,17 @@ func (s *Service) FixChatName(ctx context.Context, id string, apply bool) (model
 	err = s.setFixName(ctx, t, lease.Process, name)
 	return r, err
 }
+func (s *Service) prChatName(ctx context.Context, t *model.Task) (string, error) {
+	if strings.HasPrefix(t.SourceKey, "arcanum_review:") {
+		return s.store.ReviewChatName(ctx, t)
+	}
+	candidate, err := s.store.FixNameCandidate(ctx, t.ID)
+	if err != nil || candidate.Ticket == "" {
+		return "", err
+	}
+	return chatName(s.cfg.BoardFixName, "Фикс {ticket} {title}", candidate.Ticket, candidate.Title)
+}
+
 func (s *Service) setFixName(ctx context.Context, t *model.Task, process Session, name string) error {
 	// The name proposal and thread must still match after acquiring the writer.
 	latest, err := s.FixChatName(ctx, t.ID, false)

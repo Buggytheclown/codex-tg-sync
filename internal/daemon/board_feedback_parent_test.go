@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mideco-tech/codex-tg/internal/appserver"
 	"github.com/mideco-tech/codex-tg/internal/model"
@@ -33,12 +34,17 @@ func (s *feedbackNamingSession) TurnStart(ctx context.Context, id, prompt, cwd s
 	return s.stubSession.TurnStart(ctx, id, prompt, cwd, options)
 }
 
-func TestFeedbackNamesNewChatBeforeFirstTurn(t *testing.T) {
+func TestPRNamesNewChatBeforeFirstTurn(t *testing.T) {
 	for _, tc := range []struct {
-		name, existingName string
-		failName           bool
+		name, title, wantName, existingName string
+		review, autoStart, failName, legacy bool
 	}{
-		{name: "unnamed"}, {name: "existing name", existingName: "My chosen name"}, {name: "retry naming without relaunch", failName: true},
+		{name: "feedback", wantName: "Фикс TEAM-42 Manually edited Project title"},
+		{name: "existing name", existingName: "My chosen name"},
+		{name: "retry naming without relaunch", failName: true, wantName: "Фикс TEAM-42 Manually edited Project title"},
+		{name: "automatic review with ticket", autoStart: true, review: true, title: "team-42: Raw PR title", wantName: "Ревью TEAM-42 Raw PR title"},
+		{name: "review without leading ticket", review: true, title: "Follow up on TEAM-42", wantName: "Ревью #42 Follow up on TEAM-42"},
+		{name: "pending review from previous build", review: true, title: "TEAM-42: Cached title", wantName: "Ревью TEAM-42 Cached title", legacy: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := activeSyncService(t)
@@ -47,9 +53,19 @@ func TestFeedbackNamesNewChatBeforeFirstTurn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			sourceType, sourceKey := "pr_changes_source", "arcanum_changes:42"
+			if tc.review {
+				sourceType, sourceKey = "pr_review_source", "arcanum_review:42"
+			} else {
+				tc.title = "TEAM-42: Raw PR title"
+			}
+			mode := "manual"
+			if tc.autoStart {
+				mode = "auto"
+			}
 			source, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "Feedback", Column: model.TaskPollingColumn, Polling: &model.TaskPolling{
-				Type: "pr_changes_source", Mode: model.PollingRepeat, Config: json.RawMessage(`{"login":"alice"}`),
-				Action: model.TaskPollingAction{Type: model.PollingCreateTask, InitialLaunch: &model.TaskLaunchPolicy{Mode: "manual"}, ChildDefinition: &model.TaskDefinition{
+				Type: sourceType, Mode: model.PollingRepeat, Config: json.RawMessage(`{"login":"alice"}`),
+				Action: model.TaskPollingAction{Type: model.PollingCreateTask, InitialLaunch: &model.TaskLaunchPolicy{Mode: mode}, ChildDefinition: &model.TaskDefinition{
 					Title: "Custom child title", Config: model.TaskConfig{InitialPrompt: "Fix exact PR", Execution: model.TaskExecutionSettings{CWD: "/project"}},
 				}},
 			}})
@@ -57,9 +73,17 @@ func TestFeedbackNamesNewChatBeforeFirstTurn(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := model.TaskPollingOutcome{TaskID: source.ID, Generation: source.Polling.Generation, Events: []model.PollingEvent{{
-				Key: "arcanum_changes:42", SourceKey: "arcanum_changes:42", SourceURL: "https://a.yandex-team.ru/review/42", Title: "TEAM-42: Raw PR title",
+				Key: sourceKey, SourceKey: sourceKey, SourceURL: "https://a.yandex-team.ru/review/42", Title: tc.title,
 				Variables: map[string]string{"author": "alice", "pr_id": "42"}, Payload: json.RawMessage(`{"pr_id":"42"}`),
 			}}}
+			if !tc.legacy {
+				out.Events[0].Payload, err = json.Marshal(map[string]string{"pr_id": "42", "pr_title": tc.title})
+			} else {
+				err = s.store.PublishBoardPR(ctx, model.BoardPRInfo{ID: "42", Lifecycle: "open", Summary: tc.title, ObservedAt: time.Now()})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 			if _, err = s.store.AcceptTaskPollingOutcome(ctx, out, 77); err != nil {
 				t.Fatal(err)
 			}
@@ -68,6 +92,9 @@ func TestFeedbackNamesNewChatBeforeFirstTurn(t *testing.T) {
 				t.Fatalf("requests=%+v %v", requests, err)
 			}
 			r := requests[0]
+			if r.AutoStart != tc.autoStart {
+				t.Fatalf("auto-start=%v", r.AutoStart)
+			}
 			pr, err := s.GetTask(ctx, r.TaskID)
 			if err != nil || pr.ArcanumPRID != "42" {
 				t.Fatalf("creation did not preserve PR: %+v %v", pr, err)
@@ -99,7 +126,7 @@ func TestFeedbackNamesNewChatBeforeFirstTurn(t *testing.T) {
 				s.syncMu.Unlock()
 			}
 			if tc.existingName == "" {
-				if len(writer.threadSetNameCalls) != 1 || writer.threadSetNameCalls[0].name != "Фикс TEAM-42 Manually edited Project title" {
+				if len(writer.threadSetNameCalls) != 1 || writer.threadSetNameCalls[0].name != tc.wantName {
 					t.Fatalf("names=%+v", writer.threadSetNameCalls)
 				}
 			} else if len(writer.threadSetNameCalls) != 0 {

@@ -705,7 +705,7 @@ Browser acceptance additionally checks the new Task title, preserved manual edit
 Desktop prefill and model choice. These last checks require an interactive host.
 
 
-### Feedback chat name at creation
+### PR chat names at creation
 
 - `store_task_fix_name_test.go` covers original-title and Tracker-key matching,
   ambiguous matches, exclusion of Sources and Schedule, atomic rollback,
@@ -714,5 +714,6 @@ Desktop prefill and model choice. These last checks require an interactive host.
   with one search and zero optional Arcanum reads to produce a name candidate.
 - `board_feedback_parent_test.go` checks normal dispatch, naming before the
   first turn, preserved existing names and naming recovery without relaunch.
+  Review cases cover a leading ticket, the PR number fallback and an older queued request.
   Browser and Telegram verification of new live feedback uses controlled
   fixtures distinct from the existing working board.

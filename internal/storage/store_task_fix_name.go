@@ -4,25 +4,44 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-
-	"github.com/mideco-tech/codex-tg/internal/model"
 	"strings"
 	"unicode"
 
+	"github.com/mideco-tech/codex-tg/internal/model"
 	"github.com/mideco-tech/codex-tg/internal/tracker"
 )
 
 // Only the first complete element of the original PR title is eligible.
-func leadingPRTicket(title string) string {
-	first := strings.TrimLeftFunc(title, unicode.IsSpace)
-	if i := strings.IndexFunc(first, func(r rune) bool { return r == ':' || unicode.IsSpace(r) }); i >= 0 {
-		first = first[:i]
+func splitPRTitle(title string) (ticket, summary string) {
+	title = strings.TrimSpace(title)
+	separator := func(r rune) bool { return r == ':' || unicode.IsSpace(r) }
+	first := title
+	if i := strings.IndexFunc(title, separator); i >= 0 {
+		first = title[:i]
+		summary = strings.TrimLeftFunc(title[i:], separator)
 	}
 	key, err := tracker.Key(first)
 	if err != nil {
-		return ""
+		return "", title
 	}
-	return key
+	return key, summary
+}
+
+func (s *Store) ReviewChatName(ctx context.Context, t *model.Task) (string, error) {
+	// Older requests can recover the summary from the original import or board cache.
+	var title string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(
+ (SELECT nullif(json_extract(payload_json,'$.pr_title'),'') FROM task_events WHERE task_id=? AND event_key=?),
+ (SELECT nullif(title,'') FROM external_launch_requests WHERE task_id=? AND id=? AND source='arcanum_review'),
+ (SELECT summary FROM arcanum_board_pr WHERE pr_id=?),'')`, t.SourceTaskID, t.SourceKey, t.ID, "arcanum_review:"+t.ArcanumPRID, t.ArcanumPRID).Scan(&title)
+	if err != nil || strings.TrimSpace(title) == "" {
+		return "", err
+	}
+	key, summary := splitPRTitle(title)
+	if key == "" {
+		key = "#" + t.ArcanumPRID
+	}
+	return strings.TrimSpace("Ревью " + key + " " + summary), nil
 }
 
 const fixCandidatePrefix = "board.fix.candidate."
@@ -51,14 +70,9 @@ func saveFixNameCandidateTx(ctx context.Context, tx *sql.Tx, id string, candidat
 // A unique local Task supplies the title for the fix chat. This read creates
 // no relationship between the cards and includes Tasks already in Done.
 func feedbackNameTx(ctx context.Context, tx *sql.Tx, title string) (model.FixNameCandidate, error) {
-	key := leadingPRTicket(title)
+	key, fallback := splitPRTitle(title)
 	if key == "" {
 		return model.FixNameCandidate{}, nil
-	}
-	first := strings.TrimLeftFunc(title, unicode.IsSpace)
-	fallback := ""
-	if i := strings.IndexFunc(first, func(r rune) bool { return r == ':' || unicode.IsSpace(r) }); i >= 0 {
-		fallback = strings.TrimLeftFunc(first[i:], func(r rune) bool { return r == ':' || unicode.IsSpace(r) })
 	}
 	candidate := model.FixNameCandidate{Ticket: key, Title: fallback}
 	rows, err := tx.QueryContext(ctx, `SELECT t.title,t.ticket_url FROM tasks t

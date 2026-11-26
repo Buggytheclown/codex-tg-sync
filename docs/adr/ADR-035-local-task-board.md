@@ -537,6 +537,11 @@ requested initial launch can name the chat before its first turn. An existing
 name keeps the explicit Apply template action. Pending legacy candidates are
 migrated from stored data and retries never create another chat or turn.
 
+A new assigned-review chat uses `Ревью {ticket} {summary}` before its first turn.
+The original PR title supplies the summary with its leading ticket removed.
+A title without a leading ticket uses `#{PR ID}` and the full summary. Older queued reviews
+use the original imported request title or the cached PR summary when available. Continuations preserve the existing chat name.
+
 ## Personal PR lists on the board
 
 Show Done and task search appear in that order in the app header. The

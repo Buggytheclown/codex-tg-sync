@@ -836,11 +836,12 @@ func insertExternalLaunchRequestTx(ctx context.Context, tx *sql.Tx, request mode
 }
 
 func bindExternalTaskThreadTx(ctx context.Context, tx *sql.Tx, requestID, threadID string) error {
-	// Only newly created feedback chats become candidates for automatic naming.
+	// Initial PR review and feedback launches can propose a name for their new chat.
 	_, errNaming := tx.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at)
  SELECT 'board.fix.name.'||?,t.id,? FROM external_launch_requests r JOIN tasks t ON t.id=r.task_id
- WHERE r.id=? AND coalesce(r.target_thread_id,'')='' AND t.source_key LIKE 'arcanum_changes:%'
- AND EXISTS(SELECT 1 FROM daemon_state WHERE key='board.fix.candidate.'||t.id)
+ WHERE r.id=? AND coalesce(r.target_thread_id,'')='' AND t.card_type='pr'
+ AND (t.source_key GLOB 'arcanum_review:*' OR (t.source_key GLOB 'arcanum_changes:*'
+      AND EXISTS(SELECT 1 FROM daemon_state WHERE key='board.fix.candidate.'||t.id)))
  AND NOT EXISTS(SELECT 1 FROM daemon_state WHERE key='board.fix.seen.'||?) ON CONFLICT(key) DO NOTHING`, threadID, model.NowString(), requestID, threadID)
 	if errNaming != nil {
 		return errNaming
