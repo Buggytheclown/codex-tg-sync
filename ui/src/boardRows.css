@@ -93,7 +93,7 @@
   display: grid; grid-template-columns: 1fr; place-items: center; padding: 0; color: inherit;
 }
 .board-row-fields .row-status { min-width: 0; }
-.board-row-fields .row-status button, .board-row-fields .row-poll .g-label__text,
+.board-row-fields .row-status button,
 .board-row-fields .ticket-actions > a { font-size: var(--row-meta,var(--type-body)); }
 .board-row-fields .row-ticket { min-width: 0; padding-left: var(--space-8); border-left: var(--stroke) solid transparent; }
 .board-row-fields .ticket-actions { flex-wrap: nowrap; min-height: var(--control-compact); }
@@ -163,6 +163,6 @@
 
 
 .pr-lane-heading .arc-status .g-label__text,
-.row-poll [data-poller-type="pr_wait"] .g-label_theme_info .g-label__text {
+.board-row-fields .row-poll .g-label__text {
   font-size: var(--type-caption); font-weight: var(--weight-medium);
 }
