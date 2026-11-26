@@ -87,6 +87,7 @@ type SharedReader struct {
 	slow             map[int64]slowObservation
 	searches         map[string]searchObservation
 	releaseHistory   bool
+	historyNotices   map[string]string // Owned by the search worker.
 	personalOutgoing string
 	personalAssigned string
 	personalFailures map[string]bool

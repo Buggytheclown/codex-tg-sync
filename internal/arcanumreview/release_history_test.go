@@ -16,10 +16,11 @@ type historyStore struct {
 	memoryReadStore
 	matches []model.PRTicketMatch
 	writes  int
+	tickets []string
 }
 
-func (*historyStore) UnlinkedPRTickets(context.Context) ([]string, error) {
-	return []string{"DEMO-42"}, nil
+func (s *historyStore) UnlinkedPRTickets(context.Context) ([]string, error) {
+	return s.tickets, nil
 }
 func (s *historyStore) LinkTicketHistory(_ context.Context, _ string, matches []model.PRTicketMatch) (bool, error) {
 	s.writes++
@@ -72,5 +73,35 @@ func TestTicketHistoryRequiresCompleteOpenAndMergedUnion(t *testing.T) {
 		if !strings.Contains(strings.Join(command.calls[len(command.calls)-1], " "), "published(true);assignee(reviewer)") {
 			t.Fatal("missing reviewer query")
 		}
+	}
+}
+
+func TestTicketHistoryNoticeClearsForRecoveredTicket(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 11, 26, 15, 0, 0, 0, time.UTC)
+	store := &historyStore{
+		memoryReadStore: memoryReadStore{state: map[string]string{}},
+		tickets:         []string{"DEMO-42", "DEMO-43"},
+	}
+	emptyPage := `{"review_requests":[],"total_count":0}`
+	command := &pageRunner{}
+	r := NewSharedReader(NewCLIClient("ya", command), store)
+	r.now = func() time.Time { return now }
+	r.ConfigurePersonalBoard("reviewer")
+	r.EnableReleaseHistory()
+	if err := r.reconcileTicketHistory(ctx); err == nil || r.prTicketNotice != incompleteTicketHistory {
+		t.Fatal("failed ticket did not produce notice", err, r.prTicketNotice)
+	}
+	command.pages = []string{emptyPage, emptyPage}
+	if err := r.reconcileTicketHistory(ctx); err != nil || r.prTicketNotice != incompleteTicketHistory {
+		t.Fatal("another ticket's success cleared the error", err, r.prTicketNotice)
+	}
+	now = now.Add(5 * time.Minute)
+	command.pages = []string{emptyPage, emptyPage}
+	if err := r.reconcileTicketHistory(ctx); err != nil || r.prTicketNotice != "" {
+		t.Fatal("success did not clear the recovered error", err, r.prTicketNotice)
+	}
+	if store.writes != 2 {
+		t.Fatal("unexpected reconciliation count", store.writes)
 	}
 }

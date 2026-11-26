@@ -16,7 +16,15 @@ type ticketHistoryStore interface {
 	LinkTicketHistory(context.Context, string, []model.PRTicketMatch) (bool, error)
 }
 
-func (r *SharedReader) EnableReleaseHistory() { r.releaseHistory = true }
+const (
+	incompleteTicketHistory = "PR auto-linking waits for complete ticket history."
+	ambiguousTicketHistory  = "Several PRs match a ticket. Link the intended PR on its task."
+)
+
+func (r *SharedReader) EnableReleaseHistory() {
+	r.releaseHistory = true
+	r.historyNotices = make(map[string]string)
+}
 
 // Each ticket is reconciled from a complete union of both personal queries.
 func (r *SharedReader) reconcileTicketHistory(ctx context.Context) error {
@@ -28,6 +36,21 @@ func (r *SharedReader) reconcileTicketHistory(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	for key := range r.historyNotices {
+		if !slices.Contains(tickets, key) {
+			delete(r.historyNotices, key)
+		}
+	}
+	defer func() {
+		notice := ""
+		for _, current := range r.historyNotices {
+			notice = current
+			if notice == incompleteTicketHistory {
+				break
+			}
+		}
+		r.setTicketMatchNotice(notice)
+	}()
 	for _, key := range tickets {
 		budget := "history." + r.personalLogin + "." + key
 		ok, err := r.reserve(ctx, budget, 5*time.Minute)
@@ -39,19 +62,16 @@ func (r *SharedReader) reconcileTicketHistory(ctx context.Context) error {
 		}
 		ambiguous, err := r.findTicketHistory(ctx, store, key)
 		if err != nil {
-			r.setTicketMatchNotice("PR auto-linking waits for complete ticket history.")
+			r.historyNotices[key] = incompleteTicketHistory
 			return errors.Join(err, r.backoff(ctx, budget, err))
 		}
 		if ambiguous {
-			r.setTicketMatchNotice("Several PRs match a ticket. Link the intended PR on its task.")
-		} else if len(tickets) == 1 {
-			r.setTicketMatchNotice("")
+			r.historyNotices[key] = ambiguousTicketHistory
+		} else {
+			delete(r.historyNotices, key)
 		}
 		// Share the existing Arcanum collector with the open list and PR lookups.
 		return nil
-	}
-	if len(tickets) == 0 {
-		r.setTicketMatchNotice("")
 	}
 	return nil
 }

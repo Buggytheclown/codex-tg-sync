@@ -214,7 +214,7 @@ func (r *SharedReader) PersonalBoard(ctx context.Context, tracked ...string) (Pe
 	r.mu.Lock()
 	snapshot.TicketMatchNotice = r.prTicketNotice
 	r.mu.Unlock()
-	if _, supported := r.store.(prTicketStore); supported && r.personalOutgoing != "" && snapshot.TicketMatchNotice == "" {
+	if _, supported := r.store.(prTicketStore); supported && !r.releaseHistory && r.personalOutgoing != "" && snapshot.TicketMatchNotice == "" {
 		if outgoing.Status == "stale" || assigned.Status == "stale" || outgoing.Status == "error" || assigned.Status == "error" {
 			snapshot.TicketMatchNotice = incompletePRListsNotice
 		}
