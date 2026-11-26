@@ -156,7 +156,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
   }
   const related = (pr: string) => [...tasks.values()].filter(task => task.column !== "done" && effectivePRID(task) === pr).sort(compareTasks);
   const closedPRs = [
-    { id: demoPR.merged, summary: "Rollout checklist", lifecycle: "merged", common_status: "merged", label: "Merged", outgoing: true },
+    { id: demoPR.merged, summary: "Rollout checklist", reviewers: [{ name: "demo-owner", action: "sticky_ship" }], lifecycle: "merged", common_status: "merged", label: "Merged", outgoing: true },
     { id: demoPR.discarded, summary: "Retry experiment", lifecycle: "discarded", common_status: "discarded", label: "Discarded", outgoing: true },
   ];
   function extraPRs(section: keyof typeof densePRs): PersonalPR[] {

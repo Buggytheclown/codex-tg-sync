@@ -110,7 +110,7 @@ Use [tokens.css](src/tokens.css) for board appearance. The Gravity mappings, Sto
 | Shape and size | Small corners for chips, standard corners for controls and panels, card corners for larger groups. Buttons and search inputs use the Gravity radius for their size. Reserve pills for badges and use 50% for circles. Use the shared dot, icon, control and focus sizes when the role matches. |
 | Motion | Fast for control feedback, standard for movement and expanded duration for disclosure. CSS transitions and Web Animations read the same timings. |
 
-Keep component geometry local when it describes a specific constraint. Examples include the space for the priority selector, the shell's track minima and the rule label column. Lane widths 850/650/390 px change the metadata and column layout; card widths 230/210 px change poller and priority layout. CSS query conditions require literal thresholds. Logo artwork, skeleton text lengths and drag landing keyframes describe individual shapes or gestures. For a new shared value, identify the role or layout threshold an existing step cannot cover.
+Keep component geometry local when it describes a specific constraint. Examples include the space for the priority selector, the shell's track minima and the rule label column. PR headings align participants in a shared column from 670 px and place them below the title on narrower lanes. Card widths 230/210 px change poller and priority layout. CSS query conditions require literal thresholds. Logo artwork, skeleton text lengths and drag landing keyframes describe individual shapes or gestures. For a new shared value, identify the role or layout threshold an existing step cannot cover.
 
 ## Operator behavior
 
