@@ -52,7 +52,7 @@ import { PRStatusBadge } from "./PRStatusBadge";
 import { PRDoneDialog } from "./PRDoneDialog";
 import {
   acceptPersonalBoard, cardMatchesQuery, isClosedPR, loadingPersonalBoard, personalBoardLayout,
-  personalListNotice, releaseLabel, PausedWatchMarker, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
+  personalListNotice, ReleaseGroupHeader, PausedWatchMarker, PRLaneHeader, type BoardSectionID, type InlineEditLocation,
 } from "./PersonalPRBoard";
 import type { PersonalBoard } from "./PersonalPRBoard";
 import { browserViewStorage, personalPRSnapshotPath, usePRBoardPreferences } from "./usePRBoardPreferences";
@@ -1072,7 +1072,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         {[...groupsByRelease].map(([key, lanes]) => {
           const release = lanes[0].pr.release!;
           return <section key={key} className="release-group">
-            <h3>{release.url ? <Link href={release.url} target="_blank" rel="noreferrer">{releaseLabel(release)}</Link> : releaseLabel(release)}</h3>
+            <ReleaseGroupHeader release={release} />
             <BoardLanes lanes={lanes.map(lane => renderPRLane(id, lane))} moved={prID => layout.sectionsByPR.has(prID)} />
           </section>;
         })}

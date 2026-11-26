@@ -87,7 +87,14 @@ export const AddTicket: Story = {
 export const AssemblingRelease: Story = {
   parameters: { board: { release: "assembling", details: "empty" } },
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole("heading", { name: "Payments release · Assembling release" });
+    const header = await canvas.findByRole("heading", { name: "Payments release" });
+    const group = within(header.closest<HTMLElement>(".release-group")!);
+    await expect(group.getByRole("link", { name: "Payments release" })).toHaveAttribute("href", "https://a.yandex-team.ru/services/example/ci/releases/timeline?id=release");
+    await expect(header).toHaveAccessibleDescription("Assembling release");
+    const card = (await group.findByRole("button", { name: /TASK Verify merged changes/i })).querySelector(".card-title strong")!;
+    const pr = header.closest(".release-group")!.querySelector(".pr-lane-title strong")!;
+    await expect(getComputedStyle(card).fontWeight).toBe("400");
+    await expect(Number(getComputedStyle(pr).fontWeight)).toBeGreaterThan(400);
     await userEvent.click(await canvas.findByRole("button", { name: /TASK Verify merged changes/i }));
     await userEvent.click(await canvas.findByRole("tab", { name: "Polling" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Production + 15 min" }));
@@ -104,8 +111,10 @@ export const AssemblingRelease: Story = {
 export const ReleasedPR: Story = {
   parameters: { board: { release: "released", details: "empty" } },
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole("link", { name: "Payments release #28 · in production" });
-    await canvas.findByRole("link", { name: "Payments release #27 · canceled" });
+    const release = await canvas.findByRole("link", { name: "Payments release #28" });
+    await expect(release).toHaveAttribute("href", "https://a.yandex-team.ru/services/example/ci/releases/flow?id=release&version=28");
+    await within(release.closest<HTMLElement>(".release-group")!).findByText("In production");
+    await canvas.findByRole("link", { name: "Payments release #27 · Canceled" });
     const lane = (await canvas.findByRole("button", { name: "Add task to PR #9103" })).closest<HTMLElement>(".pr-lane")!;
     await userEvent.click(within(lane).getByRole("button", { name: "Move all to Done" }));
     const dialog = await screen.findByRole("dialog", { name: "Move PR #9103 cards to Done" });
@@ -121,7 +130,7 @@ export const ReleasedPR: Story = {
 export const AddTaskToPR: Story = {
   parameters: { board: { release: "released", details: "empty" } },
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole("link", { name: "Payments release #28 · in production" });
+    await canvas.findByRole("link", { name: "Payments release #28" });
     await userEvent.click(await canvas.findByRole("button", { name: "Add task to PR #9101" }));
     const inspector = within(await canvas.findByRole("complementary", { name: "Task details and settings" }));
     await inspector.findByRole("link", { name: "#9101" });
@@ -148,7 +157,7 @@ export const ReleasePromptRetry: Story = {
 export const ReleaseDoneInsidePR: Story = {
   parameters: { board: { release: "archive", details: "empty" } },
   play: async ({ canvas, userEvent }) => {
-    const group = (await canvas.findByRole("link", { name: "Payments release #28 · in production" })).closest<HTMLElement>(".release-group")!;
+    const group = (await canvas.findByRole("link", { name: "Payments release #28" })).closest<HTMLElement>(".release-group")!;
     await within(group).findByText("Release PR without cards");
     await expect(within(group).queryByText("PR outside monitored releases")).toBeNull();
     await canvas.findByRole("button", { name: /TASK Wait for a PR outside monitored releases/i });
@@ -157,7 +166,7 @@ export const ReleaseDoneInsidePR: Story = {
     const details = within(await canvas.findByRole("complementary", { name: "Task details and settings" }));
     await userEvent.click(await details.findByRole("combobox", { name: "Move task" }));
     await userEvent.click(await screen.findByRole("option", { name: "Done" }));
-    await waitFor(() => expect(canvas.queryByRole("link", { name: "Payments release #28 · in production" })).toBeNull());
+    await waitFor(() => expect(canvas.queryByRole("link", { name: "Payments release #28" })).toBeNull());
     const linked = within(canvas.getByRole("region", { name: "Linked PRs" }));
     const row = await linked.findByRole("button", { name: /TASK Verify merged changes/i });
     await within(row.closest<HTMLElement>(".pr-lane")!).findByRole("button", { name: /TASK Close the rollout checklist/i });

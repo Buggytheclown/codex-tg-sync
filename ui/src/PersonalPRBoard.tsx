@@ -1,7 +1,9 @@
+import ArrowUpRight from "@gravity-ui/icons/ArrowUpRight";
 import CirclePauseFill from "@gravity-ui/icons/CirclePauseFill";
 import FilePlus from "@gravity-ui/icons/FilePlus";
 import Plus from "@gravity-ui/icons/Plus";
 import { Button, Label, Link } from "@gravity-ui/uikit";
+import { useId } from "react";
 
 import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
 import { PRParticipant } from "./PRParticipant";
@@ -270,7 +272,7 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
     <div className="pr-lane-title">
       <strong>{title}</strong>
       {!!pr.other_releases?.length && <div className="pr-release-links">{pr.other_releases.map(release => {
-        const text = releaseLabel(release);
+        const text = `${releaseTitle(release)} · ${releaseStatus(release)}`;
         return release.url ? <Link key={release.key} href={release.url} target="_blank" rel="noreferrer">{text}</Link>
           : <span key={release.key}>{text}</span>;
       })}</div>}
@@ -291,7 +293,25 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
   </div>;
 }
 
-export function releaseLabel(release: BoardRelease) {
-  const status = release.status === "assembling" ? "Assembling release" : release.status.replaceAll("_", " ");
-  return `${release.process}${release.version ? ` #${release.version}` : ""} · ${status}`;
+function releaseTitle(release: BoardRelease) {
+  return release.version ? `${release.process} #${release.version}` : release.process;
+}
+
+function releaseStatus(release: BoardRelease) {
+  if (release.status === "assembling") return "Assembling release";
+  const status = release.status.replaceAll("_", " ");
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function ReleaseGroupHeader({ release }: { release: BoardRelease }) {
+  const title = releaseTitle(release);
+  const statusID = useId();
+  return <header className="release-group-heading">
+    <h3 aria-describedby={statusID}>{release.url
+      ? <Link href={release.url} target="_blank" rel="noreferrer">
+          <span>{title}</span><ArrowUpRight width={14} height={14} aria-hidden="true" />
+        </Link>
+      : title}</h3>
+    <span id={statusID}><Label size="2xs" theme={release.status === "in production" ? "success" : "utility"}>{releaseStatus(release)}</Label></span>
+  </header>;
 }

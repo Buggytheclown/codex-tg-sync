@@ -8,7 +8,7 @@
 .board-row .card-title strong, .pr-lane-title strong {
   font-family: var(--register-font-family); font-size: var(--type-section); color: var(--register-title);
 }
-.board-row .card-title strong { font-weight: 450; }
+.board-row .card-title strong { font-weight: var(--weight-regular); }
 .pr-lane-title strong, .board-section-heading button { font-weight: 600; }
 .row-status .g-select-control__button { color: var(--register-meta); }
 .pr-lane-id, .row-ticket a, .board-section-count { font-family: var(--register-font-family); font-variant-numeric: tabular-nums; }

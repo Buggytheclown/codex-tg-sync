@@ -167,6 +167,9 @@ Arcanum polling uses the authenticated `ya tool gena-arcanum-cli`. Assigned PRs 
 
 Set the watched Arcadia CD processes in the daemon config. Each entry selects
 one trunk release and the CI stage and jobs that prove its production rollout.
+Set the display label in `name`. The optional `timeline_url` links the
+assembling release to its Arcanum timeline and supplies a fallback link for
+a numbered release when CD does not return a link.
 Omit the setting to disable release reads.
 
 ```dotenv

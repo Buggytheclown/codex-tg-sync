@@ -156,7 +156,7 @@ and missing static/API assets.
 
 The board uses an Arcanum-inspired dark theme with gray-purple surfaces, blue
 links and purple primary actions. Shared color tokens in [tokens.css](src/tokens.css) cover
-the board, inspector, forms, diagnostics and workflow states. The register uses locally bundled Source Sans 3 with 16 px task titles at weight 450. Other controls use YS Text from
+the board, inspector, forms, diagnostics and workflow states. The register uses locally bundled Source Sans 3 with 16 px task titles at regular weight (400). Other controls use YS Text from
 `yastatic.net`; if the font CDN is unavailable, the system sans-serif fallback
 keeps the board usable. Gravity UI controls use the same color tokens in the
 board and Storybook.

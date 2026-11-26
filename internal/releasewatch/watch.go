@@ -422,12 +422,12 @@ func (s *processState) view(rev string) processView {
 		active = active || !terminal(a.Status) || !a.Final && a.Status == "FINISHED"
 		prod = prod || !a.Prod.IsZero()
 		view.refs = append(view.refs, candidate{
-			ref:    model.BoardRelease{Key: p.key() + ":" + strconv.Itoa(a.Number), Process: p.Name, Version: a.Version, Status: strings.ToLower(a.Status), URL: releaseURL(a.URL)},
+			ref:    model.BoardRelease{Key: p.key() + ":" + strconv.Itoa(a.Number), Process: p.Name, Version: a.Version, Status: strings.ToLower(a.Status), URL: p.boardURL(a.URL, a.Version)},
 			number: a.Number, prod: a.Prod, pendingProd: a.Historical && a.Status == "FINISHED" && !a.Final && a.Prod.IsZero(),
 		})
 	}
 	if !active && !prod && s.Free[rev] {
-		view.refs = append(view.refs, candidate{ref: model.BoardRelease{Key: p.key(), Process: p.Name, Status: "assembling"}})
+		view.refs = append(view.refs, candidate{ref: model.BoardRelease{Key: p.key(), Process: p.Name, Status: "assembling", URL: p.TimelineURL}})
 	}
 	return view
 }

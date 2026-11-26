@@ -169,7 +169,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
   const related = (pr: string) => [...tasks.values()].filter(task => task.column !== "done" && effectivePRID(task) === pr).sort(compareTasks);
   const closedPRs: PersonalPR[] = [
     { id: demoPR.merged, summary: "Rollout checklist", reviewers: [{ name: "demo-owner", action: "sticky_ship" }], lifecycle: "merged", common_status: "merged", label: "Merged", outgoing: true, ...(release && {
-      release: release === "assembling" ? { key: "payments", process: "Payments release", status: "assembling" }
+      release: release === "assembling" ? { key: "payments", process: "Payments release", status: "assembling", url: "https://a.yandex-team.ru/services/example/ci/releases/timeline?id=release" }
         : { key: "payments:28", process: "Payments release", status: "in production", version: "28", url: "https://a.yandex-team.ru/services/example/ci/releases/flow?id=release&version=28" },
       other_releases: release === "assembling" ? [] : [{ key: "payments:27", process: "Payments release", status: "canceled", version: "27", url: "https://a.yandex-team.ru/services/example/ci/releases/flow?id=release&version=27" }],
     }) },

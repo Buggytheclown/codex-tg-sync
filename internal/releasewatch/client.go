@@ -16,11 +16,12 @@ import (
 )
 
 type Process struct {
-	Name       string   `json:"name"`
-	ConfigPath string   `json:"config_path"`
-	ID         string   `json:"release_id"`
-	Stage      string   `json:"prod_stage"`
-	Jobs       []string `json:"prod_jobs"`
+	Name        string   `json:"name"`
+	TimelineURL string   `json:"timeline_url,omitempty"`
+	ConfigPath  string   `json:"config_path"`
+	ID          string   `json:"release_id"`
+	Stage       string   `json:"prod_stage"`
+	Jobs        []string `json:"prod_jobs"`
 }
 
 func (p Process) key() string { return p.ConfigPath + ":" + p.ID }
@@ -42,6 +43,9 @@ func ParseConfig(raw string) ([]Process, error) {
 			return nil, errors.New("each release process needs a unique config path and ID, name, prod stage and prod jobs")
 		}
 		seen[p.key()] = true
+		if p.TimelineURL != "" && !p.validTimeline() {
+			return nil, fmt.Errorf("release process %q needs an Arcanum timeline URL for its config path and release ID", p.Name)
+		}
 		for _, job := range p.Jobs {
 			if strings.TrimSpace(job) == "" {
 				return nil, errors.New("prod job ID cannot be empty")
@@ -241,4 +245,37 @@ func releaseURL(raw string) string {
 		return ""
 	}
 	return raw
+}
+
+func (p Process) validTimeline() bool {
+	if releaseURL(p.TimelineURL) == "" {
+		return false
+	}
+	u, _ := url.Parse(p.TimelineURL)
+	parts := strings.Split(u.Path, "/")
+	query := u.Query()
+	dir := path.Dir(p.ConfigPath)
+	if dir == "." {
+		dir = ""
+	}
+	return len(parts) == 6 && parts[1] == "services" && parts[2] != "" &&
+		parts[3] == "ci" && parts[4] == "releases" && parts[5] == "timeline" &&
+		query.Get("dir") == dir && query.Get("id") == p.ID &&
+		!query.Has("version") && !query.Has("number") && u.Fragment == ""
+}
+
+func (p Process) boardURL(launchURL, version string) string {
+	if safe := releaseURL(launchURL); safe != "" {
+		return safe
+	}
+	if p.TimelineURL == "" || version == "" {
+		return p.TimelineURL
+	}
+	u, _ := url.Parse(p.TimelineURL)
+	u.Path = strings.TrimSuffix(u.Path, "/timeline") + "/flow"
+	u.RawPath = ""
+	query := u.Query()
+	query.Set("version", version)
+	u.RawQuery = query.Encode()
+	return u.String()
 }

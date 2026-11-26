@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -309,5 +310,38 @@ func TestReleaseCallsSharedByLaunchEveryFiveMinutes(t *testing.T) {
 		if !slices.Equal(p.calls, want) {
 			t.Fatal(p.calls, want)
 		}
+	}
+}
+
+func TestBoardReleaseLinks(t *testing.T) {
+	const timeline = "https://a.yandex-team.ru/services/example/ci/releases/timeline?dir=services%2Fexample&id=release&tenant=arcadia"
+	config := `[{"name":"Example Release","config_path":"services/example/a.yaml","release_id":"release","prod_stage":"prod","prod_jobs":["deploy"],"timeline_url":"` + timeline + `"}]`
+	for _, modified := range []string{
+		strings.Replace(config, "a.yandex-team.ru", "example.org", 1),
+		strings.Replace(config, "id=release", "id=other", 1),
+		strings.Replace(config, "releases/timeline", "releases/flow", 1),
+	} {
+		if _, err := ParseConfig(modified); err == nil {
+			t.Fatal(modified)
+		}
+	}
+	processes, err := ParseConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := newWatch(processes, nil).processes[0]
+	state.Free["r1"] = true
+	state.Launches[27] = &attempt{launch: launch{Number: 27, Version: "26", Status: "RUNNING"}, Commits: []change{{Commit: commit{Revision: 2}}}}
+	assembling := state.view("r1").refs[0].ref
+	if assembling.Process != "Example Release" || assembling.URL != timeline {
+		t.Fatal(assembling)
+	}
+	numbered := state.view("r2").refs[0].ref
+	if want := "https://a.yandex-team.ru/services/example/ci/releases/flow?dir=services%2Fexample&id=release&tenant=arcadia&version=26"; numbered.URL != want {
+		t.Fatalf("got %q, want %q", numbered.URL, want)
+	}
+	state.Launches[27].URL = "https://arcanum.yandex-team.ru/services/example/ci/releases/flow?version=26"
+	if got := state.view("r2").refs[0].ref.URL; got != state.Launches[27].URL {
+		t.Fatal(got)
 	}
 }
