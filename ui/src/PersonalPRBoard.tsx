@@ -264,7 +264,10 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
       {author && <PRParticipant name={author} />}
       {reviewers?.map(reviewer => <PRParticipant key={reviewer.name} name={reviewer.name} action={reviewer.action} reviewer />)}
     </div>}
-    <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />
-    {onMoveDone && <Button view="flat" className="pr-done-button" type="button" onClick={onMoveDone} disabled={busy}>Move all to Done</Button>}
+    <div className="pr-lane-status">
+      {onMoveDone && <Button view="flat" size="xs" className="pr-done-button" type="button" onClick={onMoveDone}
+        title="Move all to Done" aria-label="Move all to Done" disabled={busy}>→ Done</Button>}
+      <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />
+    </div>
   </div>;
 }

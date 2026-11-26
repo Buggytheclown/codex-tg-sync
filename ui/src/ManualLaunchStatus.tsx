@@ -18,7 +18,7 @@ export function ManualLaunchStatus({ task, compact }: { task: LaunchCard; compac
   const label = request.status === "starting" ? "Starting Codex…" : waiting ? "Launch needs attention" :
     request.status === "outcome_unknown" ? "Launch outcome unknown" : "";
   if (!label) return null;
-  if (compact) return <span className="manual-run-state">{label}</span>;
+  if (compact) return <span className="manual-run-state" title={label}>{label}</span>;
   return <Feedback role={waiting || request.status === "outcome_unknown" ? "alert" : "status"}
     actions={waiting && task.column !== "done" && <Button size="s" disabled={sending} onClick={async () => {
       setSending(true);

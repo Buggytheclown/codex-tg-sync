@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
+import { PRLaneHeader } from "./PersonalPRBoard";
 import { ArcStatusBadge } from "./PRStatusBadge";
 import { TaskExecutionBadge } from "./App";
 import statusCatalog from "../../internal/model/pr_statuses.json";
@@ -46,4 +48,28 @@ export const StatusOverview: Story = {
       </div>
     </section>
   </div>,
+};
+
+/** A status update keeps the same space available for the PR title. */
+export const NarrowPRHeaders: Story = {
+  render: () => <div style={{ maxWidth: 518 }}>
+    {(["draft", "waiting_for_changes", "merged", "discarded"] as const).map(code =>
+      <div key={code} className="pr-lane">
+        <PRLaneHeader section="outgoing" roles={new Set(["outgoing"])}
+          onMoveDone={code === "merged" || code === "discarded" ? () => {} : undefined} pr={{
+          id: "9101", summary: "Keep request IDs available across regional failover",
+          common_status: code, label: statusCatalog[code].label,
+        }} />
+      </div>)}
+  </div>,
+  play: async ({ canvasElement }) => {
+    await document.fonts.ready;
+    const headers = Array.from(canvasElement.querySelectorAll(".pr-lane-heading"));
+    await expect(headers).toHaveLength(4);
+    const [first, ...others] = headers.map(header => ({
+      height: header.getBoundingClientRect().height,
+      titleWidth: header.querySelector(".pr-lane-title")!.getBoundingClientRect().width,
+    }));
+    for (const layout of others) await expect(layout).toEqual(first);
+  },
 };

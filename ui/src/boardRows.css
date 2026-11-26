@@ -84,7 +84,7 @@
   min-height: var(--control-compact); cursor: grab; touch-action: none;
 }
 .board-row-fields .card-grip svg { margin: 0; width: var(--row-glyph,18px); height: var(--row-glyph,18px); }
-.board-row-fields .request-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.board-row-fields :is(.manual-run-state, .request-hint) { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .board-row-fields .card-priority { position: relative; inset: auto; width: 100%; }
 .board-row-fields .card-priority .g-select-control { padding-inline: 0; }
 .board-row-fields .card-priority .g-select-control__option-text { display: grid; place-items: center; padding: 0; }
