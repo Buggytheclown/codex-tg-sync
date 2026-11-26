@@ -75,7 +75,7 @@ export function CompactPoller({ polling, column }: { polling?: PollingSummary; c
   const label = first.type === "cron" ? "Cron" : first.type === "pr_wait" ? "PR watch" : ruleTypes[first.type] || "Polling";
   const due = next && Number.isFinite(Date.parse(next)) ? countdown(next, Date.now()).replace(" min", "m") : "";
   const details = [active ? "Active" : "Paused", ...rules.map(ruleLabel), error].filter(Boolean).join(" · ");
-  return <span title={details}><Label size="s" theme={error ? "danger" : active ? "warning" : "unknown"}>
+  return <span data-poller-type={first.type} title={details}><Label size="s" theme={error ? "danger" : active ? "warning" : "unknown"}>
     {warning || [label, due, rules.length > 1 ? `+${rules.length - 1}` : ""].filter(Boolean).join(" ")}
   </Label></span>;
 }

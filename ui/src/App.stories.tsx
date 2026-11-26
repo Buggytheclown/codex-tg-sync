@@ -1,9 +1,7 @@
-import { useState, type ReactNode } from "react";
-import { Button } from "@gravity-ui/uikit";
 import { screen, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { App } from "./App";
-import "./storybook/compactRows.css";
+import { TypographyPreview, type FontSample } from "./storybook/TypographyPreview";
 import { createBoardSession, loadMockNetwork, setBoardStorySelection } from "./storybook/mockNetwork";
 import type { BoardOptions } from "./storybook/mockNetwork";
 
@@ -43,29 +41,18 @@ export const AlignedRows: Story = {
   name: "Доска с выровненными строками",
 };
 
-const densityOptions = [
-  { height: 36, label: "Компактно" },
-  { height: 40, label: "Для чтения" },
-  { height: 48, label: "Просторно" },
-] as const;
-
-function DensityPreview({ children }: { children: ReactNode }) {
-  const [density, setDensity] = useState<36 | 40 | 48>(40);
-  return <div className="cr-density-preview" data-density={density}>
-    <div className="cr-density-controls" role="group" aria-label="Высота строки">
-      {densityOptions.map(({ height, label }) =>
-        <Button key={height} size="m" selected={density === height} aria-pressed={density === height}
-          onClick={() => setDensity(height)}>{label} · {height} px</Button>)}
-    </div>
-    {children}
-  </div>;
+function typographyStory(initial: FontSample): Story {
+  return {
+    parameters: { board: { longList: true } },
+    decorators: [Story => <TypographyPreview initial={initial}><Story /></TypographyPreview>],
+  };
 }
 
-export const RowDensity: Story = {
-  ...AlignedRows,
-  name: "Высота и читаемость строк",
-  decorators: [Story => <DensityPreview><Story /></DensityPreview>],
-};
+export const FontYS: Story = { ...typographyStory("ys"), name: "Шрифт · YS Text" };
+export const FontInter: Story = { ...typographyStory("inter"), name: "Шрифт · Inter" };
+export const FontPlex: Story = { ...typographyStory("plex"), name: "Шрифт · IBM Plex Sans" };
+export const FontSource: Story = { ...typographyStory("source"), name: "Шрифт · Source Sans 3" };
+export const FontSystem: Story = { ...typographyStory("system"), name: "Шрифт · Системный" };
 
 /** Use the same long titles and section hierarchy at desktop widths. Expand Assigned to compare its rows. */
 export const DenseBoard: Story = { parameters: { board: { dense: true } } };

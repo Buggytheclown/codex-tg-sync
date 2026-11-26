@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createBoardFixture, demoPR } from "./boardFixture";
+import { isSource } from "../model";
 import { personalBoardLayout } from "../PersonalPRBoard";
 
 describe("Storybook board state", () => {
@@ -13,8 +14,17 @@ describe("Storybook board state", () => {
     expect(board.cards(true).map(card => card.id)).not.toContain(task.id);
   });
 
+  it("shows ten ordered loose cards and active PR watches in the long-list examples", () => {
+    const board = createBoardFixture("long", { longList: true });
+    const cards = board.cards(false).filter(card => !isSource(card));
+    const { loose } = personalBoardLayout(board.personalPRs(), new Set(), cards, "", new Map());
+    expect(loose).toHaveLength(10);
+    expect(new Set(loose.map(card => card.position)).size).toBe(10);
+    expect(loose.filter(card => card.column === "polling" && card.polling?.rules?.some(rule => rule.type === "pr_wait"))).toHaveLength(2);
+  });
+
   it("includes a role-free linked lane in the dense fixture while its card is active", () => {
-    const board = createBoardFixture("dense", true);
+    const board = createBoardFixture("dense", { dense: true });
     const linked = board.personalPRs().linked!.find(pr => !pr.outgoing && !pr.assigned)!;
     const card = board.cards(false).find(task => task.linked_pr_id === linked.id)!;
     const layout = personalBoardLayout(board.personalPRs(), new Set(["assigned"]), board.cards(false), "", new Map());

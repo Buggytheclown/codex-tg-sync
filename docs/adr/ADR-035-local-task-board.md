@@ -620,11 +620,11 @@ inside the creation form.
 
 ## Compact task rows
 
-Each expanded PR lane and the unlinked section display one manually ordered list of active cards. Rows within a PR start 16 px inside its heading edge. The chat control occupies a 32 px square. During a running turn a short blue arc
-travels around its stationary icon and stays still with reduced motion. Desktop rows are 40 px tall. Narrow rows place the ticket and title
+Each expanded PR lane and the unlinked section display one manually ordered list of active cards. An inset horizontal rule separates adjacent rows. PR headings have a bottom rule, with their rows inset by 8 px. The chat control occupies a 32 px square. During a running turn a short blue arc
+travels around its stationary icon and stays still with reduced motion. Desktop rows are 40 px tall. Rows narrower than 530 px place the ticket and title
 on a second line. Chat, priority, status, polling, ticket and title use shared
 column widths. Missing chat and editable ticket links keep their add controls.
-An empty polling cell reserves its width. The title icon identifies the card type.
+Active PR watches use an amber outlined label. An empty polling cell reserves its width. The title icon identifies the card type.
 
 A pause icon at the leading edge of an Outgoing or Assigned section, PR and card
 marks a linked watch in Inbox or TODO for that open PR. Collapsed sections

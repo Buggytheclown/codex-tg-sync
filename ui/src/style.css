@@ -82,7 +82,7 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .sources-collapsed .source-add { margin-top: var(--space-16); padding: var(--space-8); }
 .board { padding: 0 var(--space-20) var(--space-20); display: flex; flex-direction: column; overflow: auto; background: var(--background); }
 .eyebrow { font-size: var(--type-meta); font-weight: var(--weight-medium); letter-spacing: var(--tracking-label); color: var(--muted); }
-.board-section { --board-section-inset: var(--space-24); flex: none; min-width: 0; margin-bottom: var(--space-16); }
+.board-section { --board-section-inset: var(--space-8); flex: none; min-width: 0; margin-bottom: var(--space-16); }
 .board-section-heading { z-index: 4; padding: var(--space-2) 0; background: var(--background); }
 .board-section[data-sticky="true"] > .board-section-heading { position: sticky; top: 0; }
 .board-section-heading button {
@@ -105,7 +105,6 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .board-section-body-inner :is(a, button, summary, input, select, textarea) { scroll-margin-block-start: 60px; }
 .board-section-body-inner > .pr-lane-slot:first-child { margin-top: var(--space-4); }
 .pr-lane-unlinked { container-type: inline-size; }
-@media (max-width: 520px) { .board-section { --board-section-inset: var(--space-20); } }
 @media (pointer: coarse) { .board-section-heading button { min-height: var(--target-coarse); } }
 .search { --compact-search-width: 160px; width: 185px; min-width: 0; }
 .board-columns { display: grid; grid-template-columns: repeat(var(--board-column-count, 4), minmax(180px, 1fr)); gap: var(--space-12); flex: 1 0 auto; min-height: 380px; }
@@ -114,13 +113,12 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .pr-lane-slot-inner { display: flow-root; min-height: 0; min-width: 0; }
 .pr-lane-slot-moving { overflow: clip; }
 .pr-lane-slot[data-moved] { visibility: hidden; }
-.pr-lane { flex: none; min-width: 0; margin-bottom: var(--space-8); border: var(--stroke) solid var(--border-soft); border-radius: var(--radius); container-type: inline-size; }
+.pr-lane { flex: none; min-width: 0; margin-bottom: var(--space-8); container-type: inline-size; }
 .pr-lane-body { min-height: 0; }
 .pr-lane-disclosure { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--motion-expand) var(--ease-expand); }
 .pr-lane-disclosure[inert] { grid-template-rows: 0fr; }
 .pr-lane-disclosure > .pr-lane-body { overflow: clip; }
-.pr-lane-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); min-height: 42px; background: var(--layer-quiet); border-radius: var(--radius); }
-.pr-lane[data-expanded="true"] > .pr-lane-heading { border-radius: var(--radius) var(--radius) 0 0; border-bottom: var(--stroke) solid var(--soft); }
+.pr-lane-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); min-height: 42px; border-block-end: var(--stroke) solid var(--border-soft); }
 .pr-lane-heading:has(.pr-lane-toggle) { cursor: pointer; }
 .pr-lane-heading:has(.pr-lane-toggle):hover:not(:has(.pr-lane-id:hover, .pr-done-button:hover)) { background: var(--layer-raised); }
 .pr-lane-leading { display: grid; grid-template-columns: var(--control-compact) auto; align-items: center; gap: var(--space-4); }
@@ -156,6 +154,11 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
   .pr-lane-heading { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-4) var(--space-8); }
   .pr-lane-people { grid-column: 2 / -1; grid-row: 2; }
   .pr-lane-heading .arc-status { grid-row: 1; }
+}
+@container (min-width: 670px) {
+  .pr-lane-heading:has(.pr-done-button) { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+  .pr-lane-heading .pr-done-button { grid-column: 4; grid-row: 1; }
+  .pr-lane-heading:has(.pr-done-button) .arc-status { grid-column: 5; grid-row: 1; }
 }
 @container (max-width: 650px) {
   .pr-lane-body > .board-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }

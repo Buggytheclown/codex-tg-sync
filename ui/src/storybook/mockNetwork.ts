@@ -69,6 +69,7 @@ export type BoardOptions = {
   slowOverview?: boolean;
   refresh?: boolean;
   dense?: boolean;
+  longList?: boolean;
   pausedWatch?: boolean;
 };
 
@@ -92,16 +93,23 @@ type SaveBody = Partial<Pick<Task, "title" | "description" | "priority" | "confi
 const failure = (status: number, error: string) => HttpResponse.json({ error }, { status });
 
 export function createBoardSession(options: BoardOptions) {
-  const board = createBoardFixture(undefined, options.dense);
+  const board = createBoardFixture(undefined, options);
   const preferences = new Map<string, string>();
-  if (options.pausedWatch) {
-    const card = board.details(board.selectedID)!;
-    board.move(card.id, card.version, "inbox");
+  if (options.pausedWatch || options.longList) {
+    if (options.pausedWatch) {
+      const card = board.details(board.selectedID)!;
+      board.move(card.id, card.version, "inbox");
+    }
     const watch = defaultPolling();
     board.create({ card_type: "pr", source_url: demoPR.conflicts, title: "Review the conflict resolution",
       thread_id: "storybook-conflict-chat", column: "inbox", polling: { ...watch, config: { ...watch.config, pr_id: demoPR.conflicts } } });
-    preferences.set("codex-tg.pr-sections.v1", JSON.stringify(["assigned", "outgoing"]));
-    for (const id of [demoPR.conflicts, demoPR.review]) preferences.set(`codex-tg.pr-collapsed.${id}`, "true");
+    if (options.pausedWatch) {
+      preferences.set("codex-tg.pr-sections.v1", JSON.stringify(["assigned", "outgoing"]));
+      for (const id of [demoPR.conflicts, demoPR.review]) preferences.set(`codex-tg.pr-collapsed.${id}`, "true");
+    }
+  }
+  if (options.longList) {
+    for (const id of [demoPR.merged, demoPR.discarded]) preferences.set(`codex-tg.pr-collapsed.${id}`, "true");
   }
   const lifetime = new AbortController();
   const { signal } = lifetime;

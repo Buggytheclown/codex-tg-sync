@@ -16,12 +16,12 @@ export function exampleTask(changes: Partial<Task> = {}): Task {
   };
 }
 
-export function exampleWaiting(): Polling {
+export function exampleWaiting(prID: string = demoPR.review): Polling {
   return {
     type: "rules", mode: "once", action: { type: "return_task" },
     config: { rules: [{
       id: "demo-rule", title: "Review feedback",
-      type: "pr_wait", config: { pr_id: demoPR.review, interval_seconds: 60, condition_groups: [["request_changes"], ["pr_merged"]] },
+      type: "pr_wait", config: { pr_id: prID, interval_seconds: 60, condition_groups: [["request_changes"], ["pr_merged"]] },
       action: { type: "return_task", column: "inbox" },
     }] },
   };
@@ -103,7 +103,22 @@ const densePRs = {
   ],
 } satisfies Record<"outgoing" | "assigned" | "linked", PersonalPR[]>;
 
-export function createBoardFixture(visitID: string = crypto.randomUUID(), dense = false) {
+// The regular fixture already includes the weekly schedule in w/o PRs.
+function backlogExamples(): Partial<Task>[] {
+  return [
+    { title: "Найти пропущенный файл расчётов", column: "inbox", priority: "high", ticket_url: "https://st.yandex-team.ru/DEMO-51" },
+    { title: "Watch the rounding fix through review", column: "polling", thread_id: "storybook-rounding-watch", polling: exampleWaiting(demoPR.conflicts) },
+    { title: "Описать ручную сверку платежей", ticket_url: "https://st.yandex-team.ru/DEMO-67" },
+    { title: "Сравнить итоговые суммы у провайдеров", column: "inbox", thread_id: "storybook-totals", execution: { last_seen_turn_status: "running" } },
+    { title: "Удалить флаг старого экспорта", priority: "low" },
+    { title: "Follow the retry rollout", column: "polling", priority: "high", thread_id: "storybook-retry-watch", polling: exampleWaiting(), ticket_url: "https://st.yandex-team.ru/DEMO-84" },
+    { title: "Воспроизвести повторное выставление счёта", column: "inbox", thread_id: "storybook-invoice" },
+    { title: "Update the support response", ticket_url: "https://st.yandex-team.ru/DEMO-92" },
+    { title: "Сверить ежемесячный отчёт с журналом проводок", priority: "low", thread_id: "storybook-ledger" },
+  ];
+}
+
+export function createBoardFixture(visitID: string = crypto.randomUUID(), { dense, longList }: { dense?: boolean; longList?: boolean } = {}) {
   const id = (key: string) => `storybook-${visitID}-${key}`;
   const sample: Task[] = [
     { ...examplePR(), id: id("review") },
@@ -119,6 +134,11 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
     exampleTask({ id: id("discarded-task"), linked_pr_id: demoPR.discarded, title: "Archive the abandoned experiment" }),
     exampleTask({ id: id("done"), title: "Record the previous rollout", column: "done", done_at: stamp }),
   ];
+  if (longList) {
+    backlogExamples().forEach((task, index) => sample.push(exampleTask({
+      ...task, id: id(`backlog-${index}`), position: (index + 2) * 1024,
+    })));
+  }
   const tasks = new Map(sample.map(task => [task.id, task]));
   let refreshed = false;
   let createdCount = 0;
@@ -195,7 +215,10 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), dense 
       assigned: { status: "current", items: [{
         id: demoPR.conflicts, summary: refreshed ? "Currency rounding · refreshed snapshot" : "Currency rounding",
         lifecycle: "open", author: "demo-reviewer", common_status: "conflicts", label: "Conflicts",
-      }, ...extraPRs("assigned")] },
+      }, ...(longList ? [{
+        id: "9117", summary: "Align invoice posting dates", lifecycle: "open", author: "demo-author",
+        common_status: "waiting_for_review", label: "Waiting for review",
+      }] : []), ...extraPRs("assigned")] },
       linked: [...closedPRs.filter(pr => related(pr.id).length), ...extraPRs("linked")],
     }),
     refreshPRs() { refreshed = true; },

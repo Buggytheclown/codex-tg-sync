@@ -2,7 +2,7 @@
 .board .row-list, .pr-lane-body > .row-list {
   display: block; min-height: 0; padding: 0;
 }
-.pr-lane-body > .pr-lane-columns.row-list { margin-inline-start: var(--space-16); }
+.pr-lane-body > .pr-lane-columns.row-list { margin-inline-start: var(--space-8); }
 .board .row-list .column {
   display: block; min-height: 0; margin: 0; padding: 0; border: 0; background: none;
 }
@@ -12,6 +12,10 @@
 }
 .board .row-list .column-heading h2 { margin: 0; min-height: 0; }
 .row-list .card-slot { position: relative; }
+.row-list .card-slot + .card-slot::before {
+  content: ""; position: absolute; inset: 0 var(--space-8) auto var(--space-24);
+  border-block-start: var(--stroke) solid var(--border-soft); pointer-events: none;
+}
 .row-list .drop-placeholder {
   position: absolute; inset: auto 0 0; height: var(--focus-width);
   background: var(--blue); pointer-events: none; z-index: 1;
@@ -36,14 +40,13 @@
 
 .card-with-link.board-row {
   min-width: 0; container: taskrow / inline-size;
-  --g-card-border-radius: 0; border: 0; border-bottom: var(--stroke) solid var(--border-soft);
-  border-radius: 0; background: var(--surface); box-shadow: none;
+  --g-card-border-radius: 0; border: 0; border-bottom: var(--stroke) solid transparent;
+  border-radius: 0; background: transparent; box-shadow: none;
 }
 @media (hover: hover) {
-  .board-row:not(.selected, .grabbed, .drag-preview):hover { background: linear-gradient(var(--layer-quiet), var(--layer-quiet)), var(--surface); }
+  .board-row:not(.selected, .grabbed, .drag-preview):hover { background: var(--layer-raised); }
 }
-.card-with-link.board-row.drag-preview { transform: none; box-shadow: var(--shadow-drag); }
-.pr-lane-disclosure > .pr-lane-body { border-radius: 0 0 var(--radius) var(--radius); }
+.card-with-link.board-row.drag-preview { background: var(--surface); transform: none; box-shadow: var(--shadow-drag); }
 .board-row.selected { background: linear-gradient(var(--action-tint),var(--action-tint)), var(--surface); box-shadow: inset 2px 0 var(--action); }
 .board-row-fields {
   --row-chat: var(--space-32);
@@ -78,7 +81,7 @@
 .board-row-fields .row-status { min-width: 0; }
 .board-row-fields .row-status button, .board-row-fields .row-poll .g-label__text,
 .board-row-fields .ticket-actions > a { font-size: var(--row-meta,var(--type-body)); }
-.board-row-fields .row-ticket { min-width: 0; padding-left: var(--space-8); border-left: var(--stroke) solid var(--border-soft); }
+.board-row-fields .row-ticket { min-width: 0; padding-left: var(--space-8); border-left: var(--stroke) solid transparent; }
 .board-row-fields .ticket-actions { flex-wrap: nowrap; min-height: var(--control-compact); }
 .board-row-fields .ticket-actions > a { padding: 0; min-height: var(--control-compact); }
 .board-row-fields .service-icon, .board-row-fields .ticket-edit { width: var(--row-brand,22px); height: var(--row-brand,22px); }
@@ -99,7 +102,13 @@
 .board-row-fields .codex-add { width: 10px; height: 10px; right: 0; bottom: 1px; }
 .board-row-fields .save-badge { inset: 0 var(--space-8) auto auto; }
 .board-row > .error-note { grid-column: 1 / -1; }
-@container taskrow (max-width: 600px) {
+@container taskrow (530px <= width <= 600px) {
+  .board-row-fields {
+    grid-template-columns: var(--row-chat) 24px 86px 80px 100px minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+@container taskrow (width < 530px) {
   .board-row-fields {
     grid-template-columns: var(--row-chat) 24px 46px 44px minmax(0,1fr);
     row-gap: var(--space-2); padding-block: var(--space-6);
@@ -123,7 +132,7 @@
 .board-row:has(.task-card:focus-visible:not([data-pointer-focus])) {
   outline: var(--focus-width) solid var(--selected-text); outline-offset: calc(-1 * var(--focus-width));
 }
-.pr-lane-unlinked .pr-lane-body > .row-list { margin-inline: var(--stroke); }
+.pr-lane-unlinked .pr-lane-body > .row-list { margin-inline: 0; }
 .board-row-fields .row-poll, .board-row-fields .row-poll .g-label { min-width: 0; max-width: 100%; }
 
 /* The same leading pause mark identifies the section, PR and individual card. */
@@ -137,3 +146,12 @@
 .pr-lane-leading > .paused-watch-marker { inset-inline-start: calc(-1 * var(--space-16)); }
 .board-row-fields { position: relative; padding-inline-start: var(--space-24); }
 .board-row-fields > .paused-watch-marker { inset-inline-start: var(--space-4); }
+
+
+.pr-lane-heading .arc-status .g-label__text,
+.row-poll [data-poller-type="pr_wait"] .g-label_theme_warning .g-label__text {
+  font-size: var(--type-caption); font-weight: var(--weight-medium);
+}
+.row-poll [data-poller-type="pr_wait"] .g-label_theme_warning {
+  color: var(--amber); background: var(--amber-soft); box-shadow: inset 0 0 0 var(--stroke) var(--amber-border);
+}
