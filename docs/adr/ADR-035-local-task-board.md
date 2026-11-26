@@ -657,7 +657,12 @@ rollout times also survive in the rule cursor scoped to the current configuratio
 and waiting generation.
 
 Outgoing and Assigned share thirty-second open PR reads with other consumers.
-Five-minute Arcanum history passes cover PRs closed between open reads. New and
+Five-minute Arcanum history passes cover PRs closed between open reads.
+When history spans several pages, SQLite stages each verified page and the
+next eligible read. Recovery reads one page per thirty seconds and resumes
+the interrupted page after a restart. HTTP 429 pauses that read by Retry-After
+or sixty seconds by default. Coverage and ticket matching still require two
+consistent passes over multi-page history. New and
 changed ticket links use one complete batch per role, with retries for incomplete
 data. An unchanged, fully checked ticket adds zero history queries.
 

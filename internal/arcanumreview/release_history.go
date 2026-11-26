@@ -40,6 +40,10 @@ type releaseHistory struct {
 	Checked    map[string]checkedTicket
 	Candidates [2]map[int64]ticketCandidate
 	Open       map[string][]string
+	Next       time.Time
+	Done       [2]bool // Covered roles in the current round.
+	Scan       *historyScan
+	Notice     string
 }
 
 func (r *SharedReader) EnableReleaseHistory(login ...string) {
@@ -57,23 +61,13 @@ func (r *SharedReader) readReleaseHistory(ctx context.Context) error {
 	if !r.releaseHistory || r.personalLogin == "" {
 		return nil
 	}
-	key := "release-history." + r.personalLogin
-	ok, err := r.reserve(ctx, key, SlowInterval)
-	if err != nil || !ok {
-		return err
-	}
-	err = r.reconcileReleaseHistory(ctx)
-	return errors.Join(err, r.backoff(ctx, key, err))
-}
-
-func (r *SharedReader) reconcileReleaseHistory(ctx context.Context) error {
-	store, ok := r.store.(ticketHistoryStore)
-	if !ok || r.personalLogin == "" {
+	started := r.now().UTC()
+	if started.Before(r.releaseHistoryNext) {
 		return nil
 	}
-	tickets, err := store.UnlinkedPRTickets(ctx)
-	if err != nil {
-		return err
+	store, ok := r.store.(ticketHistoryStore)
+	if !ok {
+		return nil
 	}
 	state := releaseHistory{Checked: map[string]checkedTicket{}}
 	raw, err := r.store.GetState(ctx, r.releaseHistoryKey())
@@ -85,20 +79,66 @@ func (r *SharedReader) reconcileReleaseHistory(ctx context.Context) error {
 			return err
 		}
 	}
+	if state.Next.IsZero() {
+		legacyNext, err := r.deadline(ctx, "release-history."+r.personalLogin)
+		if err != nil {
+			return err
+		}
+		state.Next = legacyNext
+	}
+	tickets, err := store.UnlinkedPRTickets(ctx)
+	if err != nil {
+		return err
+	}
+	if started.Before(state.Next) {
+		if len(tickets) > 0 {
+			notice := state.Notice
+			if state.Scan != nil || state.Done[0] != state.Done[1] {
+				notice = incompleteTicketHistory
+			}
+			r.setTicketMatchNotice(notice)
+		}
+		r.releaseHistoryNext = state.Next
+		return nil
+	}
+	// Reserve the next request before IO so a restart cannot reset the pace.
+	state.Next = started.Add(SearchInterval)
+	if err := r.saveReleaseHistory(ctx, state); err != nil {
+		return err
+	}
+	return r.reconcileReleaseHistory(ctx, store, &state, tickets, started)
+}
+
+func (r *SharedReader) reconcileReleaseHistory(ctx context.Context, store ticketHistoryStore, state *releaseHistory, tickets map[string]string, started time.Time) error {
 	for key := range state.Checked {
 		if _, ok := tickets[key]; !ok {
 			delete(state.Checked, key)
 		}
 	}
-	readErr := r.collectReleaseChanges(ctx, &state, len(tickets) > 0)
-	// Store the covered ranges and invalidated tickets together.
-	if err := r.saveReleaseHistory(ctx, state); err != nil {
+	readErr := r.collectReleaseChanges(ctx, state, len(tickets) > 0)
+	waiting := !state.Done[0] || !state.Done[1]
+	if readErr != nil || !waiting {
+		state.Next = started.Add(SlowInterval)
+	}
+	var retry interface{ RetryAfter() time.Duration }
+	if errors.As(readErr, &retry) {
+		until := r.now().UTC().Add(max(SearchInterval, retry.RetryAfter()))
+		if errors.Is(readErr, errArcanumRateLimited) || until.After(state.Next) {
+			state.Next = until
+		}
+	}
+	if readErr != nil || waiting {
+		state.Notice = ""
+		if len(tickets) > 0 {
+			state.Notice = incompleteTicketHistory
+		}
+		r.setTicketMatchNotice(state.Notice)
+	}
+	// Commit the scanned pages, due time and covered ranges together.
+	if err := r.saveReleaseHistory(ctx, *state); err != nil {
 		return errors.Join(readErr, err)
 	}
-	if readErr != nil {
-		if len(tickets) > 0 {
-			r.setTicketMatchNotice(incompleteTicketHistory)
-		}
+	if readErr != nil || waiting {
 		return readErr
 	}
 	for key := range tickets {
@@ -110,25 +150,34 @@ func (r *SharedReader) reconcileReleaseHistory(ctx context.Context) error {
 	for batch := range slices.Chunk(keys, 50) {
 		ambiguous, err := r.findTicketHistory(ctx, store, batch, tickets)
 		if err != nil {
-			r.setTicketMatchNotice(incompleteTicketHistory)
-			return err
+			state.Notice = incompleteTicketHistory
+			r.setTicketMatchNotice(state.Notice)
+			// A later batch attempt starts with fresh general history.
+			state.Done = [2]bool{}
+			if errors.As(err, &retry) {
+				until := r.now().UTC().Add(max(SearchInterval, retry.RetryAfter()))
+				if errors.Is(err, errArcanumRateLimited) || until.After(state.Next) {
+					state.Next = until
+				}
+			}
+			return errors.Join(fmt.Errorf("ticket history: %w", err), r.saveReleaseHistory(ctx, *state))
 		}
 		for _, key := range batch {
 			state.Checked[key] = checkedTicket{Scope: tickets[key], Ambiguous: ambiguous[key]}
 		}
 	}
-	if len(keys) > 0 {
-		if err := r.saveReleaseHistory(ctx, state); err != nil {
-			return err
-		}
-	}
+	state.Done = [2]bool{}
+	state.Notice = ""
 	for _, entry := range state.Checked {
 		if entry.Ambiguous {
-			r.setTicketMatchNotice(ambiguousTicketHistory)
-			return nil
+			state.Notice = ambiguousTicketHistory
+			break
 		}
 	}
-	r.setTicketMatchNotice("")
+	if err := r.saveReleaseHistory(ctx, *state); err != nil {
+		return err
+	}
+	r.setTicketMatchNotice(state.Notice)
 	return nil
 }
 
@@ -137,7 +186,11 @@ func (r *SharedReader) saveReleaseHistory(ctx context.Context, state releaseHist
 	if err != nil {
 		return err
 	}
-	return r.store.SetState(ctx, r.releaseHistoryKey(), string(data))
+	if err := r.store.SetState(ctx, r.releaseHistoryKey(), string(data)); err != nil {
+		return err
+	}
+	r.releaseHistoryNext = state.Next
+	return nil
 }
 
 func (r *SharedReader) historyQueries() [2]string {
@@ -145,32 +198,58 @@ func (r *SharedReader) historyQueries() [2]string {
 }
 
 func (r *SharedReader) collectReleaseChanges(ctx context.Context, state *releaseHistory, hasTickets bool) error {
-	started := r.now().UTC()
+	now := r.now().UTC()
 	cursors := [2]*time.Time{&state.Outgoing, &state.Assigned}
 	store, _ := r.store.(linkedBoardStore)
 	var failures []error
+	if !hasTickets {
+		state.Assigned = time.Time{}
+		state.Candidates[1] = nil
+		state.Done[1] = true
+		if state.Scan != nil && state.Scan.Role == 1 {
+			state.Scan = nil
+		}
+	} else if state.Assigned.IsZero() {
+		state.Assigned = now
+		state.Done[1] = true
+	}
 	for i, query := range r.historyQueries() {
+		if state.Done[i] || state.Scan != nil && state.Scan.Role != i {
+			continue
+		}
 		since := *cursors[i]
-		if i == 1 && (!hasTickets || since.IsZero()) {
-			if hasTickets {
-				*cursors[i] = started
-			} else {
-				*cursors[i] = time.Time{}
-				state.Candidates[i] = nil
+		scan := state.Scan
+		recovering := scan != nil
+		if scan == nil {
+			scan = &historyScan{Role: i, Started: now, Total: -1}
+		}
+		rows, err := scan.readPage(ctx, r.cli, query, since)
+		if err != nil {
+			role := [2]string{"Outgoing", "Assigned"}[i]
+			if errors.Is(err, errHistoryPageMoved) {
+				state.Scan = nil
+			} else if recovering || errors.Is(err, errArcanumRateLimited) {
+				state.Scan = scan
+			}
+			failures = append(failures, fmt.Errorf("%s history: %w", role, err))
+			var retry interface{ RetryAfter() time.Duration }
+			if recovering || errors.As(err, &retry) {
+				break
 			}
 			continue
 		}
-		result, err := r.readCompleteHistory(ctx, query, since)
-		if err != nil {
-			failures = append(failures, err)
-			continue
+		if rows == nil {
+			state.Scan = scan
+			break
 		}
+		state.Scan = nil
+		started := scan.Started
 		covered := true
 		if state.Candidates[i] == nil {
 			state.Candidates[i] = map[int64]ticketCandidate{}
 		}
 		var own []string
-		for _, row := range result.Items {
+		for _, row := range rows {
 			if !since.IsZero() && row.UpdatedAt.Before(since) {
 				continue
 			}
@@ -212,6 +291,10 @@ func (r *SharedReader) collectReleaseChanges(ctx context.Context, state *release
 			}
 		}
 		*cursors[i] = started
+		state.Done[i] = true
+		if recovering {
+			break
+		}
 	}
 	if !hasTickets {
 		state.Open = nil

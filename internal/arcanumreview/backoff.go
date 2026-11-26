@@ -1,15 +1,21 @@
 package arcanumreview
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"time"
 )
 
-var retryAfterPattern = regexp.MustCompile(`(?i)retry[-_ ]after["\s:=]+([0-9]+)`)
+var errArcanumRateLimited = errors.New("HTTP 429: Arcanum rate limit exceeded")
+
+var retryAfterPattern = regexp.MustCompile(`(?i)retry[-_ ]?after["\s:=]+([0-9]+)`)
 
 type readBackoffError struct {
 	err   error
@@ -24,15 +30,36 @@ func commandBackoff(err error) error {
 	if !errors.As(err, &exit) {
 		return err
 	}
+	cause := err
+	limited := false
+	for _, line := range bytes.Split(exit.Stderr, []byte{'\n'}) {
+		if !bytes.HasPrefix(bytes.TrimSpace(line), []byte{'{'}) {
+			continue
+		}
+		var reply struct {
+			Error struct {
+				StatusCode int `json:"statusCode"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(line, &reply) == nil && reply.Error.StatusCode == http.StatusTooManyRequests {
+			cause = fmt.Errorf("%w: %w", errArcanumRateLimited, err)
+			limited = true
+			break
+		}
+	}
 	match := retryAfterPattern.FindSubmatch(exit.Stderr)
 	if len(match) == 2 {
 		seconds, parseErr := strconv.ParseInt(string(match[1]), 10, 32)
 		if parseErr == nil && seconds > 0 {
-			return &readBackoffError{err: err, delay: time.Duration(seconds) * time.Second}
+			return &readBackoffError{err: cause, delay: time.Duration(seconds) * time.Second}
 		}
+	}
+	if limited {
+		return &readBackoffError{err: cause, delay: time.Minute}
 	}
 	return err
 }
+
 func (r *SharedReader) backoff(ctx context.Context, key string, err error) error {
 	var retry interface{ RetryAfter() time.Duration }
 	if !errors.As(err, &retry) || retry.RetryAfter() <= 0 {

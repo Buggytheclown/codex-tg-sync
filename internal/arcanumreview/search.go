@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 )
@@ -117,6 +118,45 @@ func (c *CLIClient) searchWithFields(ctx context.Context, query string, limit in
 	return c.searchSince(ctx, query, limit, wanted, fields, time.Time{})
 }
 
+type searchPage struct {
+	Items []SearchItem `json:"review_requests"`
+	Total *int         `json:"total_count"`
+	Next  *bool        `json:"has_next"`
+}
+
+func (c *CLIClient) readSearchPage(ctx context.Context, query string, limit, offset int, fields string) (searchPage, error) {
+	var page searchPage
+	err := c.readJSON(ctx, &page, "pr", "search", "--query", query, "--limit", strconv.Itoa(limit), "--offset", strconv.Itoa(offset), "--order=-updated_at", "--fields", fields)
+	if err != nil {
+		return page, fmt.Errorf("PR search offset=%d: %w", offset, err)
+	}
+	if page.Items == nil {
+		return page, errors.New("PR search page unavailable")
+	}
+	if len(page.Items) > limit {
+		return page, errors.New("PR search page exceeds limit")
+	}
+	return page, nil
+}
+
+func (p searchPage) complete(limit, offset, total int) (bool, error) {
+	switch {
+	case total >= 0:
+		if offset+len(p.Items) > total {
+			return false, errors.New("PR search count exceeded")
+		}
+		if offset+len(p.Items) == total {
+			return true, nil
+		}
+	case p.Next == nil || !*p.Next:
+		return len(p.Items) < limit, nil
+	}
+	if len(p.Items) != limit {
+		return false, errors.New("PR search short intermediate page")
+	}
+	return false, nil
+}
+
 func (c *CLIClient) searchSince(ctx context.Context, query string, limit int, wanted map[int64]bool, fields string, since time.Time) (SearchResult, error) {
 	result := SearchResult{}
 	if limit <= 0 {
@@ -132,24 +172,11 @@ func (c *CLIClient) searchSince(ctx context.Context, query string, limit int, wa
 	found := map[int64]bool{}
 	total := -1
 	for offset := 0; ; offset += limit {
-		var page struct {
-			Items []SearchItem `json:"review_requests"`
-			Total *int         `json:"total_count"`
-			Next  *bool        `json:"has_next"`
-		}
-		pageCtx, cancel := context.WithTimeout(ctx, cliTimeout)
-		err := c.readJSON(pageCtx, &page, "pr", "search", "--query", query, "--limit", strconv.Itoa(limit), "--offset", strconv.Itoa(offset), "--order=-updated_at", "--fields", fields)
-		cancel()
+		page, err := c.readSearchPage(ctx, query, limit, offset, fields)
 		if err != nil {
 			return result, err
 		}
 		result.Pages++
-		if page.Items == nil {
-			return result, errors.New("PR search page unavailable")
-		}
-		if len(page.Items) > limit {
-			return result, errors.New("PR search page exceeds limit")
-		}
 		if page.Total != nil {
 			if *page.Total < 0 || (total >= 0 && total != *page.Total) {
 				return result, errors.New("PR search count changed")
@@ -181,25 +208,10 @@ func (c *CLIClient) searchSince(ctx context.Context, query string, limit int, wa
 				return result, nil
 			}
 		}
-		if total >= 0 {
-			if offset+len(page.Items) == total {
-				result.Complete = true
-				return result, nil
-			}
-			if len(page.Items) != limit {
-				return result, errors.New("PR search short intermediate page")
-			}
-		} else if page.Next != nil {
-			if !*page.Next && len(page.Items) < limit {
-				result.Complete = true
-				return result, nil
-			}
-			if len(page.Items) != limit {
-				return result, errors.New("PR search short intermediate page")
-			}
-		} else if len(page.Items) < limit {
-			result.Complete = true
-			return result, nil
+		complete, err := page.complete(limit, offset, total)
+		if err != nil || complete {
+			result.Complete = complete
+			return result, err
 		}
 		if !since.IsZero() && len(page.Items) > 0 && page.Items[len(page.Items)-1].UpdatedAt.Before(since) {
 			result.Complete = true

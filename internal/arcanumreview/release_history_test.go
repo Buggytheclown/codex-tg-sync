@@ -3,9 +3,12 @@ package arcanumreview
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os/exec"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -102,11 +105,11 @@ func TestTicketHistoryNoticeClearsForRecoveredTicket(t *testing.T) {
 		t.Fatal("retry ran before its deadline", err, r.prTicketNotice)
 	}
 	now = now.Add(5 * time.Minute)
-	command.pages = []string{emptyPage, emptyPage, emptyPage, emptyPage}
+	command.pages = []string{emptyPage, emptyPage, emptyPage}
 	if err := r.readReleaseHistory(ctx); err != nil || r.prTicketNotice != "" {
 		t.Fatal("success did not clear the recovered error", err, r.prTicketNotice)
 	}
-	if err := r.readReleaseHistory(ctx); err != nil || len(command.calls) != 5 {
+	if err := r.readReleaseHistory(ctx); err != nil || len(command.calls) != 4 {
 		t.Fatal("unchanged tickets caused another search", err, len(command.calls))
 	}
 	if store.writes != 4 {
@@ -220,5 +223,146 @@ func TestReleaseHistoryRejectsShortPageBeforeCoverageBoundary(t *testing.T) {
 	boundary := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	if result, err := r.readCompleteHistory(context.Background(), "author(reviewer)", boundary); err == nil || result.Complete {
 		t.Fatal(result, err)
+	}
+}
+
+type recoveryRunner struct {
+	offsets []int
+	limited bool
+	changed bool
+}
+
+func (c *recoveryRunner) Run(_ context.Context, _ string, args ...string) ([]byte, error) {
+	query := args[slices.Index(args, "--query")+1]
+	var rows []SearchItem
+	total := 0
+	if query == "author_or_coauthor(reviewer)" {
+		offset, err := strconv.Atoi(args[slices.Index(args, "--offset")+1])
+		if err != nil {
+			return nil, err
+		}
+		c.offsets = append(c.offsets, offset)
+		if offset == 300 && !c.limited {
+			c.limited = true
+			return nil, &exec.ExitError{Stderr: []byte(`{"error":{"name":"ArcanumApiError","statusCode":429,"message":"Rate limit exceeded"}}`)}
+		}
+		total = 419
+		for i := offset; i < min(offset+100, total); i++ {
+			id := int64(i + 1)
+			if c.changed && i == offset {
+				id += 1000
+			}
+			rows = append(rows, SearchItem{ID: id, Lifecycle: "merged", Issues: []string{"DEMO-42"}, UpdatedAt: time.Unix(10000-int64(i), 0).UTC()})
+		}
+	}
+	if rows == nil {
+		rows = []SearchItem{}
+	}
+	return json.Marshal(map[string]any{"review_requests": rows, "total_count": total})
+}
+
+func TestReleaseRecoveryResumesLimitedPageAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	store := &historyStore{memoryReadStore: memoryReadStore{state: map[string]string{}}, tickets: []string{"DEMO-42"}}
+	command := &recoveryRunner{}
+	open := func() *SharedReader {
+		r := NewSharedReader(NewCLIClient("ya", command), store)
+		r.ConfigurePersonalBoard("reviewer")
+		r.EnableReleaseHistory()
+		r.now = func() time.Time { return now }
+		if err := r.SetDemand(ctx, Demand{}); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := open()
+	run := func() {
+		t.Helper()
+		if err := r.readReleaseHistory(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []int{0, 100, 200} {
+		run()
+		if command.offsets[len(command.offsets)-1] != want {
+			t.Fatal(command.offsets)
+		}
+		now = now.Add(30 * time.Second)
+	}
+	err := r.readReleaseHistory(ctx)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 429") || !strings.Contains(err.Error(), "offset=300") {
+		t.Fatal(err)
+	}
+	r = open()
+	now = now.Add(30 * time.Second)
+	run()
+	if len(command.offsets) != 4 || store.writes != 0 || r.prTicketNotice != incompleteTicketHistory {
+		t.Fatal(command.offsets, store.writes, r.prTicketNotice)
+	}
+	if err := r.SearchOnce(ctx); err != nil {
+		t.Fatal("fast search", err)
+	}
+	if at := r.SearchObservationAt(r.personalOutgoing); !at.Equal(now) {
+		t.Fatal(at, now)
+	}
+	now = now.Add(30 * time.Second)
+	run()
+	var saved releaseHistory
+	if err := json.Unmarshal([]byte(store.state[r.releaseHistoryKey()]), &saved); err != nil || !saved.Outgoing.IsZero() {
+		t.Fatal(saved.Outgoing, err)
+	}
+	for i := 0; i < 6; i++ {
+		now = now.Add(30 * time.Second)
+		run()
+		if i < 5 && store.writes != 0 {
+			t.Fatal("linked before verification", command.offsets)
+		}
+	}
+	want := []int{0, 100, 200, 300, 300, 400, 0, 100, 200, 300, 400}
+	if !slices.Equal(command.offsets, want) {
+		t.Fatal(command.offsets, want)
+	}
+	now = now.Add(30 * time.Second)
+	run()
+	if store.writes != 1 || r.prTicketNotice != "" {
+		t.Fatal(store.writes, r.prTicketNotice)
+	}
+}
+
+func TestReleaseRecoveryRejectsChangedVerification(t *testing.T) {
+	ctx := context.Background()
+	command := &recoveryRunner{limited: true}
+	client := NewCLIClient("ya", command)
+	scan := historyScan{Total: -1}
+	for range 5 {
+		if rows, err := scan.readPage(ctx, client, "author_or_coauthor(reviewer)", time.Time{}); err != nil || rows != nil {
+			t.Fatal(rows, err)
+		}
+	}
+	command.changed = true
+	for range 4 {
+		if rows, err := scan.readPage(ctx, client, "author_or_coauthor(reviewer)", time.Time{}); err != nil || rows != nil {
+			t.Fatal(rows, err)
+		}
+	}
+	if rows, err := scan.readPage(ctx, client, "author_or_coauthor(reviewer)", time.Time{}); !errors.Is(err, errHistoryPageMoved) || rows != nil {
+		t.Fatal(rows, err)
+	}
+}
+
+func TestStructuredRateLimitHonorsRetryAfterWithoutExposingRawError(t *testing.T) {
+	for _, tc := range []struct {
+		stderr string
+		want   time.Duration
+	}{
+		{`{"error":{"statusCode":429,"message":"unlogged raw body"}}`, time.Minute},
+		{`{"error":{"statusCode":429,"retryAfter": 93}}`, 93 * time.Second},
+	} {
+		err := commandBackoff(&exec.ExitError{Stderr: []byte(tc.stderr)})
+		var retry interface{ RetryAfter() time.Duration }
+		if !errors.Is(err, errArcanumRateLimited) || !errors.As(err, &retry) || retry.RetryAfter() != tc.want || strings.Contains(err.Error(), "unlogged raw body") {
+			t.Fatal(err, retry)
+		}
 	}
 }

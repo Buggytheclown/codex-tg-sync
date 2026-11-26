@@ -88,6 +88,7 @@ type SharedReader struct {
 	slow             map[int64]slowObservation
 	searches         map[string]searchObservation
 	releaseHistory   bool
+
 	personalOutgoing string
 	personalAssigned string
 	personalFailures map[string]bool
@@ -107,6 +108,8 @@ type SharedReader struct {
 	revisions      map[int64]uint64
 	statusAttempts map[int64]PRObservation
 	RefreshDemand  func(context.Context) error
+
+	releaseHistoryNext time.Time // Owned by the slow worker.
 }
 
 func NewSharedReader(cli *CLIClient, store SharedStore) *SharedReader {

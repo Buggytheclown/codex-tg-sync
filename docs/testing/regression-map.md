@@ -630,7 +630,9 @@ For live Telegram QA, verify:
 
 - `arcanumreview/release_history_test.go` verifies two shared fast searches per
   interval, batch size and reuse across restart, and discovery of a merge missed
-  by the open lists.
+  by the open lists. The recovery test injects a structured 429 on offset 300
+  and verifies the persisted pause, resumed offset, open-list freshness and
+  completion before ticket matching.
 - `releasewatch/watch_test.go` verifies process-level call counts, SQLite recovery
   with delayed Arcanum and zero added CD reads for an unmatched PR.
 - `store_release_polling_test.go` and `board_launch_test.go` cover durable release
