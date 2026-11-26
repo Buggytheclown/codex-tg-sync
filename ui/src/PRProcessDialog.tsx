@@ -8,7 +8,7 @@ import { Field } from "./forms";
 export type PRProcess = {
   id: string; version: number; kind: "custom" | "review"; name: string; chat_name: string; prompt: string;
 };
-type Catalog = { processes: PRProcess[]; review_prompt: string };
+type Catalog = { processes: PRProcess[] };
 type Result = { existing: boolean; task_id: string; retryable?: boolean; request_id?: string; problem?: string };
 
 export function PRProcessDialog({ pr, onClose, onOpenTask }: {
@@ -46,10 +46,10 @@ export function PRProcessDialog({ pr, onClose, onOpenTask }: {
       else await onOpenTask(result.task_id);
     });
   }
-  function newProcess(review: boolean) {
+  function newProcess() {
     setError("");
-    setDraft({ id: crypto.randomUUID(), version: 0, kind: review ? "review" : "custom", name: review ? "PR review" : "",
-      chat_name: review ? "Ревью {{review_title}}" : "{{pr_title}}", prompt: review ? catalog!.review_prompt : "" });
+    setDraft({ id: crypto.randomUUID(), version: 0, kind: "custom", name: "",
+      chat_name: "{{pr_title}}", prompt: "" });
   }
   return <Dialog open fullWidth maxWidth="s" modalClassName="board-modal" aria-labelledby={heading}
     hasCloseButton={!busy} disableOutsideClick={busy} disableEscapeKeyDown={busy}
@@ -92,8 +92,7 @@ export function PRProcessDialog({ pr, onClose, onOpenTask }: {
           onClick={() => managing ? setDraft({ ...p }) : run(p)}>{p.name}</Button>)}
         <div className="connection-actions">{managing ? <>
           <Button disabled={busy} onClick={() => setManaging(false)}>Back</Button>
-          <Button disabled={busy} onClick={() => newProcess(true)}>Use PR review template</Button>
-          <Button disabled={busy} view="action" onClick={() => newProcess(false)}>Add process</Button>
+          <Button disabled={busy} view="action" onClick={newProcess}>Add process</Button>
         </> : <Button disabled={busy} onClick={() => setManaging(true)}>Configure processes</Button>}</div>
       </>)}
       {busy && <span role="status">Working…</span>}

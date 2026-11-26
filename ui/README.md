@@ -174,7 +174,7 @@ cached PR metadata for an archived card without creating Arcanum polling demand.
 
 ### Manual PR processes
 
-Use **+** beside the PR number to choose a process. **Configure processes** opens your personal menu. Add a custom process or use the editable PR review preset. The first prompt and chat name can include `{{pr_url}}`, `{{pr_id}}` and `{{pr_title}}`. The review preset uses `{{review_title}}` for the leading ticket or PR number plus the summary. Choosing an existing run offers its card and an explicit new run. The inspector shows launch errors and safe retry actions. See the [PR process story](http://127.0.0.1:6006/?path=/story/board-task-board--run-pr-process).
+Use **+** beside the PR number to choose a process. **Configure processes** opens your personal menu. Choose **Add process** and enter its name, chat name and first prompt. The first prompt and chat name can include `{{pr_url}}`, `{{pr_id}}` and `{{pr_title}}`. Use `{{review_title}}` for the leading ticket or PR number plus the summary. Choosing an existing run offers its card and an explicit new run. The inspector shows launch errors and safe retry actions. See the [PR process story](http://127.0.0.1:6006/?path=/story/board-task-board--run-pr-process).
 
 ## Failed PR merge checks
 

@@ -20,7 +20,7 @@ Daemon must call MoveTask under its launch mutex, the same mutex spanning claim 
 
 ## Manual PR processes
 
-`GET /v1/pr-processes` returns the personal process list and the suggested review prompt. `POST /v1/pr-processes` saves one process. Edits and `DELETE /v1/pr-processes/{id}` require its current version. The user opens the editor from the PR header. The optional review preset copies the current review prompt. A custom process needs a menu name, chat name template and first prompt.
+`GET /v1/pr-processes` returns the personal process list and the suggested review prompt. `POST /v1/pr-processes` saves one process. Edits and `DELETE /v1/pr-processes/{id}` require its current version. The user opens the editor from the PR header. A custom process needs a menu name, chat name template and first prompt.
 
 `POST /v1/personal-prs/{id}/run-process` takes a saved process ID and version, a client intent UUID, and optionally the previous card ID for an explicit rerun. The response identifies the created or existing card. Acceptance journals a linked TODO task with a frozen prompt, permissions, chat name and launch request. A definite failure can be retried with `POST /v1/pr-process-runs/{task_id}/retry` and its original request ID. Sync admission and uncertain-outcome rules also apply to these launches.
 

@@ -25,7 +25,7 @@ it("only reruns explicitly and reuses an intent after a lost response", async ()
   await waitFor(()=>expect(opened).toHaveBeenCalledWith("new"));
   expect(commands[2].previous).toBe("prior");expect(commands[2].intent).not.toBe(commands[0].intent);
 });
-it("creates an editable review preset from the configured prompt in an empty menu", async () => {
+it("creates a custom process from the empty menu", async () => {
   const saved: PRProcess[] = [];
   vi.stubGlobal("fetch",vi.fn(async (_url:string, options: RequestInit)=>{
     if(options.method==="POST"){saved.push(JSON.parse(options.body as string));return Response.json(saved[0]);}
@@ -33,11 +33,13 @@ it("creates an editable review preset from the configured prompt in an empty men
   }));
   render(<PRProcessDialog pr="42" onClose={vi.fn()} onOpenTask={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button",{name:"Configure processes"}));
-  fireEvent.click(screen.getByRole("button",{name:"Use PR review template"}));
+  expect(screen.queryByRole("button",{name:"Use PR review template"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Add process"}));
+  fireEvent.change(screen.getByLabelText("Menu name"),{target:{value:"My review"}});
   const prompt=screen.getByLabelText("First prompt") as HTMLTextAreaElement;
-  expect(prompt.value).toBe("Review {{pr_url}} thoroughly");
+  expect(prompt.value).toBe("");
   fireEvent.change(prompt,{target:{value:"Only summarize {{pr_url}}"}});
   fireEvent.click(screen.getByRole("button",{name:"Save"}));
-  await screen.findByRole("button",{name:"PR review"});
-  expect(saved[0]).toMatchObject({kind:"review",chat_name:"Ревью {{review_title}}",prompt:"Only summarize {{pr_url}}"});
+  await screen.findByRole("button",{name:"My review"});
+  expect(saved[0]).toMatchObject({kind:"custom",chat_name:"{{pr_title}}",prompt:"Only summarize {{pr_url}}"});
 });
