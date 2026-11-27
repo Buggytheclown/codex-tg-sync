@@ -62,7 +62,20 @@ type client interface {
 	detail(context.Context, Process, int) (detail, error)
 }
 
-type cli struct{ ya string }
+// ReadEvent records one phase of a physical CD CLI invocation.
+type ReadEvent struct {
+	Phase     string
+	Method    string
+	Process   string
+	StartedAt time.Time
+	Duration  time.Duration
+	Success   bool
+}
+
+type cli struct {
+	ya      string
+	observe func(ReadEvent)
+}
 
 type commit struct {
 	Revision int64  `json:"revision"`
@@ -174,12 +187,23 @@ func (d detail) prodAt(p Process) time.Time {
 	return time.Time{}
 }
 
-func (c cli) call(ctx context.Context, out any, tool string, pairs ...string) error {
+func (c cli) call(ctx context.Context, out any, process Process, tool string, pairs ...string) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	args := []string{"tool", "mcp", "connect", "cd", "--no-browser", "--raw", "--tool", tool}
 	for _, pair := range pairs {
 		args = append(args, "--arg", pair)
+	}
+	if c.observe != nil {
+		started := time.Now()
+		event := ReadEvent{Phase: "start", Method: tool, Process: process.Name, StartedAt: started.UTC()}
+		c.observe(event)
+		defer func() {
+			event.Phase = "finish"
+			event.Duration = time.Since(started)
+			event.Success = err == nil
+			c.observe(event)
+		}()
 	}
 	data, err := exec.CommandContext(ctx, c.ya, args...).Output()
 	if err != nil {
@@ -213,7 +237,7 @@ func (c cli) list(ctx context.Context, p Process, cursor int) (releasePage, erro
 		args = append(args, "cursor:"+strconv.Itoa(cursor))
 	}
 	var page releasePage
-	err := c.call(ctx, &page, "list_releases", args...)
+	err := c.call(ctx, &page, p, "list_releases", args...)
 	return page, err
 }
 func (c cli) free(ctx context.Context, p Process, cursor freeCursor) (freePage, error) {
@@ -222,17 +246,17 @@ func (c cli) free(ctx context.Context, p Process, cursor freeCursor) (freePage, 
 		args = append(args, "offset_branch:"+cursor.Branch, "offset_number:"+strconv.FormatInt(cursor.Number, 10))
 	}
 	var page freePage
-	err := c.call(ctx, &page, "get_free_commits", args...)
+	err := c.call(ctx, &page, p, "get_free_commits", args...)
 	return page, err
 }
 func (c cli) changelog(ctx context.Context, p Process, number int) ([]change, error) {
 	var changes []change
-	err := c.call(ctx, &changes, "get_release_changelog", "configPath:"+p.ConfigPath, "releaseId:"+p.ID, "launchNumber:"+strconv.Itoa(number))
+	err := c.call(ctx, &changes, p, "get_release_changelog", "configPath:"+p.ConfigPath, "releaseId:"+p.ID, "launchNumber:"+strconv.Itoa(number))
 	return changes, err
 }
 func (c cli) detail(ctx context.Context, p Process, number int) (detail, error) {
 	var d detail
-	err := c.call(ctx, &d, "get_release_launch", "config_path:"+p.ConfigPath, "release_id:"+p.ID, "launch_number:"+strconv.Itoa(number))
+	err := c.call(ctx, &d, p, "get_release_launch", "config_path:"+p.ConfigPath, "release_id:"+p.ID, "launch_number:"+strconv.Itoa(number))
 	if err == nil && (number != d.Number || p.ConfigPath != d.ConfigPath || p.ID != d.Process.ID || d.Status == "") {
 		err = errors.New("CD returned an unexpected release launch")
 	}

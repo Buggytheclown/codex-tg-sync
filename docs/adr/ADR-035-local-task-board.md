@@ -666,10 +666,19 @@ consistent passes over multi-page history. New and
 changed ticket links use one complete batch per role, with retries for incomplete
 data. An unchanged, fully checked ticket adds zero history queries.
 
+Active cards can request missing PR details. For an outgoing PR without active
+cards, only a sparse merge found since the last covered history cursor can add a
+detail lookup. Eligibility is saved before advancing the cursor so a restart
+can finish lookup without replaying archived PRs. Upgrading a legacy cursor
+rechecks one detail interval of prior history.
+
 A confirmed release collects outgoing PRs even without cards. Production proof
 and closure of all configured production checks retire the group from active
-Releases. Show Done loads the archive during ordinary board refresh and places
-completed cards in their PR group.
+Releases, which appears above the PR lists. Show Done loads the archive during
+ordinary board refresh and places completed cards in their PR group.
+
+Diagnostic logging records CD invocation start and finish, including method,
+process, duration and status, alongside the Arcanum reads in the daemon log.
 
 An active rule follows the card's current PR. It accepts one event per armed
 wait after the first proven production stage finish plus the chosen delay.

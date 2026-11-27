@@ -87,6 +87,11 @@ export const AddTicket: Story = {
 export const AssemblingRelease: Story = {
   parameters: { board: { release: "assembling", details: "empty" } },
   play: async ({ canvas, userEvent }) => {
+    const releases = await canvas.findByRole("region", { name: "Releases" });
+    for (const name of ["Outgoing", "Assigned"]) {
+      const prSection = canvas.getByRole("region", { name });
+      await expect(releases.compareDocumentPosition(prSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
     const header = await canvas.findByRole("heading", { name: "Payments release" });
     const group = within(header.closest<HTMLElement>(".release-group")!);
     await expect(group.getByRole("link", { name: "Payments release" })).toHaveAttribute("href", "https://a.yandex-team.ru/services/example/ci/releases/timeline?id=release");

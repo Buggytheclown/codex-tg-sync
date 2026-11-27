@@ -131,8 +131,9 @@ func (r *SharedReader) readLinkedBoardPR(ctx context.Context) error {
 		return nil
 	}
 	var cards map[string]model.BoardPRInfo
-	if r.releaseHistory {
-		cards, err = r.ReleaseBoardPRs(ctx, false)
+	if r.releaseHistory && r.personalLogin != "" {
+		// Active cards and sparse merges from the covered gap can need details.
+		cards, err = r.releaseBoardPRs(ctx, r.releaseDetailKey(), false)
 	}
 	if cards == nil && err == nil {
 		cards, err = board.BoardPRs(ctx, nil, "", "")

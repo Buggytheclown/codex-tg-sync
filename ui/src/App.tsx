@@ -1202,12 +1202,12 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           </>}>{error}</Feedback>
         )}
         {personalPRs.ticket_match_notice && <Feedback role="status" theme="warning" className="board-notice">{personalPRs.ticket_match_notice}</Feedback>}
+        {(personalPRs.releases_enabled || layout.counts.releases > 0) && renderSection("releases")}
         {renderSection("outgoing")}
         {renderSection("assigned")}
         {renderSection("unlinked")}
         <BoardLanes lanes={layout.counts.linked ? [{ id: "linked", content: renderSection("linked") }] : []}
           moved={() => linkedMoved} />
-        {(personalPRs.releases_enabled || layout.counts.releases > 0) && renderSection("releases")}
         {showDone && renderColumns(layout.loose.filter(card => card.column === "done"), undefined, true)}
       </main>
       {processPR && <PRProcessDialog key={processPR} pr={processPR} onClose={() => setProcessPR("")} onOpenTask={async id => {

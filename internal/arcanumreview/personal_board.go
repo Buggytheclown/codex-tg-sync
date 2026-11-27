@@ -328,15 +328,19 @@ func (r *SharedReader) addLinkedRows(ctx context.Context, store linkedBoardStore
 }
 
 func (r *SharedReader) ReleaseBoardPRs(ctx context.Context, includeDone bool) (map[string]model.BoardPRInfo, error) {
+	outgoing := ""
+	if r.releaseHistory && r.personalLogin != "" {
+		outgoing = personalSearchKey(outgoingQuery(r.personalLogin))
+	}
+	return r.releaseBoardPRs(ctx, outgoing, includeDone)
+}
+
+func (r *SharedReader) releaseBoardPRs(ctx context.Context, outgoing string, includeDone bool) (map[string]model.BoardPRInfo, error) {
 	store, ok := r.store.(interface {
 		ReleaseBoardPRs(context.Context, string, string, bool) (map[string]model.BoardPRInfo, error)
 	})
 	if !ok {
 		return nil, nil
-	}
-	outgoing := ""
-	if r.releaseHistory && r.personalLogin != "" {
-		outgoing = personalSearchKey(outgoingQuery(r.personalLogin))
 	}
 	return store.ReleaseBoardPRs(ctx, outgoing, personalSearchKey(r.personalAssigned), includeDone)
 }

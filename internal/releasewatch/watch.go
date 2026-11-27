@@ -76,8 +76,8 @@ type Watch struct {
 	results   map[string]Result
 }
 
-func New(processes []Process, ya string, store stateStore) *Watch {
-	w := newWatch(processes, cli{ya})
+func New(processes []Process, ya string, store stateStore, observe func(ReadEvent)) *Watch {
+	w := newWatch(processes, cli{ya: ya, observe: observe})
 	w.store = store
 	return w
 }

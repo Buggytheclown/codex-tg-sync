@@ -35,15 +35,16 @@ type ticketCandidate struct {
 }
 
 type releaseHistory struct {
-	Outgoing   time.Time
-	Assigned   time.Time
-	Checked    map[string]checkedTicket
-	Candidates [2]map[int64]ticketCandidate
-	Open       map[string][]string
-	Next       time.Time
-	Done       [2]bool // Covered roles in the current round.
-	Scan       *historyScan
-	Notice     string
+	Outgoing             time.Time
+	Assigned             time.Time
+	Checked              map[string]checkedTicket
+	Candidates           [2]map[int64]ticketCandidate
+	Open                 map[string][]string
+	Next                 time.Time
+	Done                 [2]bool // Covered roles in the current round.
+	Scan                 *historyScan
+	Notice               string
+	DetailOverlapApplied bool
 }
 
 func (r *SharedReader) EnableReleaseHistory(login ...string) {
@@ -55,6 +56,10 @@ func (r *SharedReader) EnableReleaseHistory(login ...string) {
 
 func (r *SharedReader) releaseHistoryKey() string {
 	return "arc.release-history.v1." + r.personalLogin
+}
+
+func (r *SharedReader) releaseDetailKey() string {
+	return r.releaseHistoryKey() + ".pr-details"
 }
 
 func (r *SharedReader) readReleaseHistory(ctx context.Context) error {
@@ -100,6 +105,14 @@ func (r *SharedReader) readReleaseHistory(ctx context.Context) error {
 		}
 		r.releaseHistoryNext = state.Next
 		return nil
+	}
+	// Revisit one detail interval on upgrade. The persisted cursor carries the
+	// overlap through a restart. Keep the boundary of any staged scan intact.
+	if !state.DetailOverlapApplied && !state.Done[0] && (state.Scan == nil || state.Scan.Role != 0) {
+		if !state.Outgoing.IsZero() {
+			state.Outgoing = state.Outgoing.Add(-InfoInterval)
+		}
+		state.DetailOverlapApplied = true
 	}
 	// Reserve the next request before IO so a restart cannot reset the pace.
 	state.Next = started.Add(SearchInterval)
@@ -261,15 +274,7 @@ func (r *SharedReader) collectReleaseChanges(ctx context.Context, state *release
 			keys := slices.Clone(row.Issues)
 			slices.Sort(keys)
 			status := row.Snapshot.Status
-			if old := state.Candidates[i][row.ID]; old.Status != status || !slices.Equal(old.Keys, keys) {
-				for _, key := range old.Keys {
-					delete(state.Checked, key)
-				}
-				for _, key := range keys {
-					delete(state.Checked, key)
-				}
-				state.Candidates[i][row.ID] = ticketCandidate{Status: status, Keys: keys}
-			}
+			old := state.Candidates[i][row.ID]
 			if status == "merged" && store != nil {
 				if err := store.PublishBoardPR(ctx, searchBoardInfo(row, started)); err != nil {
 					failures = append(failures, err)
@@ -277,8 +282,30 @@ func (r *SharedReader) collectReleaseChanges(ctx context.Context, state *release
 					break
 				}
 				if i == 0 {
-					own = append(own, strconv.FormatInt(row.ID, 10))
+					id := strconv.FormatInt(row.ID, 10)
+					own = append(own, id)
+					mergedAt := row.ClosedAt
+					if mergedAt.IsZero() && old.Status != "merged" {
+						mergedAt = row.UpdatedAt
+					}
+					if !since.IsZero() && !mergedAt.Before(since) && (row.MergeCommit == "" || row.Summary == "") {
+						// Save the fallback before recording the candidate as merged.
+						if err := store.SaveBoardPRMembership(ctx, r.releaseDetailKey(), []string{id}); err != nil {
+							failures = append(failures, err)
+							covered = false
+							break
+						}
+					}
 				}
+			}
+			if old.Status != status || !slices.Equal(old.Keys, keys) {
+				for _, key := range old.Keys {
+					delete(state.Checked, key)
+				}
+				for _, key := range keys {
+					delete(state.Checked, key)
+				}
+				state.Candidates[i][row.ID] = ticketCandidate{Status: status, Keys: keys}
 			}
 		}
 		if !covered {

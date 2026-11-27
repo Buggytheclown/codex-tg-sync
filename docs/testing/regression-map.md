@@ -635,6 +635,10 @@ For live Telegram QA, verify:
   completion before ticket matching.
 - `releasewatch/watch_test.go` verifies process-level call counts, SQLite recovery
   with delayed Arcanum and zero added CD reads for an unmatched PR.
+- `store_shared_integration_test.go` verifies a restart can fill the revision of
+  a merge missed offline, with zero detail reads for archived inactive PRs.
+- `releasewatch/client_test.go` verifies CD invocation diagnostics on success
+  and failure. Storybook Assembling Release checks Releases precedes the PR lists.
 - `store_release_polling_test.go` and `board_launch_test.go` cover durable release
   evidence, stale binding fences, uncertain dispatch and one turn after Retry.
   Storybook Release Done Inside PR covers the active group and archive on the

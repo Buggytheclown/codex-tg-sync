@@ -150,7 +150,8 @@ func runDaemon(cfg config.Config) error {
 		return err
 	}
 	prClient := arcanumreview.NewCLIClient(cfg.ArcanumYABin, nil)
-	if diagnostics := diagnosticLogger(cfg, logger); diagnostics != nil {
+	diagnostics := diagnosticLogger(cfg, logger)
+	if diagnostics != nil {
 		prClient.SetReadObserver(func(event arcanumreview.ReadEvent) {
 			diagnostics.Printf("arcanum_read phase=%s method=%s key=%s started_at=%s duration_ms=%d success=%t", event.Phase, event.Method, event.Key, event.StartedAt.Format(time.RFC3339Nano), event.Duration.Milliseconds(), event.Success)
 		})
@@ -162,7 +163,13 @@ func runDaemon(cfg config.Config) error {
 	}
 	var releases *releasewatch.Watch
 	if len(processes) != 0 {
-		releases = releasewatch.New(processes, cfg.ArcanumYABin, service)
+		var observeCD func(releasewatch.ReadEvent)
+		if diagnostics != nil {
+			observeCD = func(event releasewatch.ReadEvent) {
+				diagnostics.Printf("cd_read phase=%s method=%s process=%q started_at=%s duration_ms=%d success=%t", event.Phase, event.Method, event.Process, event.StartedAt.Format(time.RFC3339Nano), event.Duration.Milliseconds(), event.Success)
+			}
+		}
+		releases = releasewatch.New(processes, cfg.ArcanumYABin, service, observeCD)
 		shared.EnableReleaseHistory(strings.TrimSpace(cfg.ArcanumReviewLogin))
 		go releases.Run(ctx, func(ctx context.Context) (map[string]model.BoardPRInfo, error) {
 			return shared.ReleaseBoardPRs(ctx, true)

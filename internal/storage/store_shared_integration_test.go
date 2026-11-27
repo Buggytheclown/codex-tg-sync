@@ -97,6 +97,113 @@ func TestSharedSearchUpdatesFooterAndWakesFutureRulesWithoutOptionalReads(t *tes
 	}
 }
 
+type releaseRecoveryRunner struct {
+	rows []arcanumreview.SearchItem
+	gets []string
+}
+
+func (r *releaseRecoveryRunner) Run(_ context.Context, _ string, args ...string) ([]byte, error) {
+	switch args[4] {
+	case "search":
+		return json.Marshal(map[string]any{"review_requests": r.rows, "total_count": len(r.rows)})
+	case "get":
+		id := args[5]
+		r.gets = append(r.gets, id)
+		return []byte(fmt.Sprintf(`{"id":%s,"status":"merged","summary":"Recovered PR","updated_at":"2026-01-02T10:00:00Z","merge_commit":"r%s"}`, id, id)), nil
+	default:
+		return nil, fmt.Errorf("unexpected command: %v", args)
+	}
+}
+
+func TestReleaseRevisionFallbackSkipsArchiveAndResumesAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	store := openTestStore(t)
+	since := time.Now().UTC().Add(-7 * 24 * time.Hour)
+	old := arcanumreview.SearchItem{ID: 10, Lifecycle: "merged", Summary: "Old merge",
+		ClosedAt: since.Add(-time.Hour), UpdatedAt: since.Add(time.Hour), Issues: []string{}}
+	noCloseTime := arcanumreview.SearchItem{ID: 11, Lifecycle: "merged", Summary: "Old merge without a close time",
+		UpdatedAt: since.Add(-time.Hour), Issues: []string{}}
+	beforeUpgrade := arcanumreview.SearchItem{ID: 20, Lifecycle: "merged", Summary: "Merged just before the legacy checkpoint",
+		ClosedAt: since.Add(-5 * time.Minute), UpdatedAt: since.Add(-5 * time.Minute), Issues: []string{}}
+	newMerge := arcanumreview.SearchItem{ID: 42, Lifecycle: "merged", Summary: "Merged offline",
+		ClosedAt: since.Add(2 * time.Hour), UpdatedAt: since.Add(2 * time.Hour), Issues: []string{}}
+	runner := &releaseRecoveryRunner{rows: []arcanumreview.SearchItem{old, beforeUpgrade, noCloseTime}}
+	open := func() *arcanumreview.SharedReader {
+		reader := arcanumreview.NewSharedReader(arcanumreview.NewCLIClient("ya", runner), store)
+		reader.EnableReleaseHistory("reviewer")
+		return reader
+	}
+	step := func(reader *arcanumreview.SharedReader) {
+		t.Helper()
+		if err := reader.SlowOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := reader.PublishOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step(open()) // Import the archive before going offline.
+	const key = "arc.release-history.v1.reviewer"
+	raw, err := store.GetState(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var history map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &history); err != nil {
+		t.Fatal(err)
+	}
+	history["Outgoing"], _ = json.Marshal(since)
+	delete(history, "Next")
+	delete(history, "DetailOverlapApplied")
+	legacy, err := json.Marshal(history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetState(ctx, key, string(legacy)); err != nil {
+		t.Fatal(err)
+	}
+	noCloseTime.UpdatedAt = since.Add(90 * time.Minute)
+	runner.rows = []arcanumreview.SearchItem{newMerge, noCloseTime, old, beforeUpgrade}
+	step(open())
+	if len(runner.gets) != 0 {
+		t.Fatalf("archive generated pr.get: %v", runner.gets)
+	}
+	clearBoardCooldown := func() {
+		t.Helper()
+		if err := store.SetState(ctx, "arc.cooldown.get.board", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step(open())
+	clearBoardCooldown()
+	reader := open()
+	step(reader)
+	if !slices.Equal(runner.gets, []string{"20", "42"}) {
+		t.Fatalf("expected only unresolved recent and offline merges: %v", runner.gets)
+	}
+	facts, err := reader.ReleaseBoardPRs(ctx, false)
+	if err != nil || facts["20"].MergeCommit != "r20" || facts["42"].MergeCommit != "r42" ||
+		facts["10"].MergeCommit != "" || facts["11"].MergeCommit != "" {
+		t.Fatalf("unexpected merge revisions after recovery: %+v, %v", facts, err)
+	}
+	clearBoardCooldown()
+	step(open())
+	if len(runner.gets) != 2 {
+		t.Fatalf("restart caused another pr.get: %v", runner.gets)
+	}
+	task, err := store.CreateTask(ctx, model.CreateTaskInput{Title: "Active task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetTaskPRLink(ctx, task.ID, model.SetTaskPRLinkInput{ExpectedVersion: task.Version, PR: "10"}); err != nil {
+		t.Fatal(err)
+	}
+	step(open())
+	if !slices.Equal(runner.gets, []string{"20", "42", "10"}) {
+		t.Fatalf("active card did not restore fallback eligibility: %v", runner.gets)
+	}
+}
+
 type ticketSearchRunner struct {
 	calls int
 }
