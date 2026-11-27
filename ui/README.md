@@ -174,7 +174,9 @@ cached PR metadata for an archived card without creating Arcanum polling demand.
 
 ### Manual PR processes
 
-Use **+** beside the PR number to choose a process. **Configure processes** opens your personal menu. Choose **Add process** and enter its name, chat name and first prompt. The first prompt and chat name can include `{{pr_url}}`, `{{pr_id}}` and `{{pr_title}}`. Use `{{review_title}}` for the leading ticket or PR number plus the summary. Choosing an existing run offers its card and an explicit new run. The inspector shows launch errors and safe retry actions. See the [PR process story](http://127.0.0.1:6006/?path=/story/board-task-board--run-pr-process).
+Use **+** beside the PR number to run a configured process, add a task linked to the PR, or configure the process list. Under **Configure processes**, choose **Add process** and enter its name, chat name and first prompt. The first prompt and chat name can include `{{pr_url}}`, `{{pr_id}}` and `{{pr_title}}`. Use `{{review_title}}` for the leading ticket or PR number plus the summary. Choosing an existing run offers its card and an explicit new run. The inspector shows launch errors and safe retry actions. See the [PR actions example](http://127.0.0.1:6006/?path=/story/elements-pr-actions-and-polling--actions) and the [process launch example](http://127.0.0.1:6006/?path=/story/board-task-board--run-pr-process).
+
+A blue dot beside a PR or release status shows that an active task watches that target. An active **Release** chip uses the same treatment as **PR watch**. See the [active release example](http://127.0.0.1:6006/?path=/story/elements-pr-actions-and-polling--active-release).
 
 ## Failed PR merge checks
 

@@ -1,41 +1,53 @@
 import { Button, Dialog } from "@gravity-ui/uikit";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { api } from "./api";
+import { api, APIError } from "./api";
 import { BoardInput, BoardTextArea, Feedback } from "./controls";
 import { Field } from "./forms";
 
 export type PRProcess = {
   id: string; version: number; kind: "custom" | "review"; name: string; chat_name: string; prompt: string;
 };
-type Catalog = { processes: PRProcess[] };
 type Result = { existing: boolean; task_id: string; retryable?: boolean; request_id?: string; problem?: string };
+export type PRProcessAction = { kind: "run"; process: PRProcess } | { kind: "configure"; processes?: Promise<PRProcess[]> };
+export async function listPRProcesses() {
+  return (await api<{ processes: PRProcess[] }>("/v1/pr-processes")).processes;
+}
 
-export function PRProcessDialog({ pr, onClose, onOpenTask }: {
-  pr: string; onClose: () => void; onOpenTask: (id: string) => Promise<void>;
+export function PRProcessDialog({ pr, action, onClose, onOpenTask }: {
+  pr: string; action: PRProcessAction; onClose: () => void; onOpenTask: (id: string) => Promise<void>;
 }) {
   const heading = useId();
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [managing, setManaging] = useState(false);
+  const [processes, setProcesses] = useState<PRProcess[]>();
   const [draft, setDraft] = useState<PRProcess>();
   const [existing, setExisting] = useState<{ process: PRProcess; result: Result }>();
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
+  const started = useRef(false);
+  const initialCatalog = useRef(action.kind === "configure" ? action.processes : undefined);
   const intent = useRef({ key: "", id: "" });
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error>();
+  const stale = action.kind === "run" && error instanceof APIError && (error.status === 404 || error.status === 409);
   useEffect(() => {
+    if (action.kind === "run") {
+      if (!started.current) {
+        started.current = true;
+        run(action.process);
+      }
+      return;
+    }
     let active = true;
-    api<Catalog>("/v1/pr-processes").then(value => { if (active) setCatalog(value); })
-      .catch(e => { if (active) setError(e.message); });
+    initialCatalog.current ??= listPRProcesses();
+    initialCatalog.current.then(value => { if (active) setProcesses(value); })
+      .catch(e => { if (active) setError(e as Error); });
     return () => { active = false; };
-  }, []);
+  }, [action]);
   async function act(operation: () => Promise<void>) {
     if (locked.current) return;
-    locked.current = true; setBusy(true); setError("");
-    try { await operation(); } catch (e) { setError((e as Error).message); }
+    locked.current = true; setBusy(true); setError(undefined);
+    try { await operation(); } catch (e) { setError(e as Error); }
     finally { locked.current = false; setBusy(false); }
   }
-  const reload = async () => { setCatalog(await api<Catalog>("/v1/pr-processes")); };
   function run(p: PRProcess, previous = "") {
     void act(async () => {
       const key = [pr, p.id, p.version, previous].join("/");
@@ -47,19 +59,19 @@ export function PRProcessDialog({ pr, onClose, onOpenTask }: {
     });
   }
   function newProcess() {
-    setError("");
+    setError(undefined);
     setDraft({ id: crypto.randomUUID(), version: 0, kind: "custom", name: "",
       chat_name: "{{pr_title}}", prompt: "" });
   }
   return <Dialog open fullWidth maxWidth="s" modalClassName="board-modal" aria-labelledby={heading}
     hasCloseButton={!busy} disableOutsideClick={busy} disableEscapeKeyDown={busy}
     onOpenChange={open => { if (!open && !locked.current) onClose(); }}>
-    <Dialog.Header as="h2" id={heading} caption={draft ? "Edit process" : managing ? "Configure PR processes" : `Run process for PR #${pr}`} />
+    <Dialog.Header as="h2" id={heading} caption={draft ? "Edit process" : action.kind === "configure" ? "Configure PR processes" : `Run ${action.process.name} for PR #${pr}`} />
     <Dialog.Body><div className="pr-process-content">
-      {!catalog && !error && <span role="status">Loading processes…</span>}
-      {catalog && (draft ? <form onSubmit={e => { e.preventDefault(); void act(async () => {
+      {action.kind === "configure" && !processes && !error && <span role="status">Loading processes…</span>}
+      {processes && (draft ? <form onSubmit={e => { e.preventDefault(); void act(async () => {
         const saved = await api<PRProcess>("/v1/pr-processes", "POST", draft);
-        setCatalog({ ...catalog, processes: [...catalog.processes.filter(p => p.id !== saved.id), saved].sort((a,b) => a.name.localeCompare(b.name)) });
+        setProcesses([...processes.filter(p => p.id !== saved.id), saved].sort((a,b) => a.name.localeCompare(b.name)));
         setDraft(undefined);
       }); }}>
         <Field label="Menu name"><BoardInput required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></Field>
@@ -70,35 +82,37 @@ export function PRProcessDialog({ pr, onClose, onOpenTask }: {
         <div className="connection-actions">
           {draft.version > 0 && <Button disabled={busy} view="flat-danger" onClick={() => void act(async () => {
             await api(`/v1/pr-processes/${draft.id}`, "DELETE", { version: draft.version });
-            setCatalog({ ...catalog, processes: catalog.processes.filter(p => p.id !== draft.id) }); setDraft(undefined);
+            setProcesses(processes.filter(p => p.id !== draft.id)); setDraft(undefined);
           })}>Remove from menu</Button>}
-          <Button disabled={busy} onClick={() => { setDraft(undefined); setError(""); }}>Back</Button>
+          <Button disabled={busy} onClick={() => { setDraft(undefined); setError(undefined); }}>Back</Button>
           <Button view="action" type="submit" disabled={busy}>Save</Button>
         </div>
-      </form> : existing ? <>
+      </form> : <>
+        {!processes.length && <p className="note">Add a process to run it on a PR.</p>}
+        {processes.map(p => <Button key={p.id} disabled={busy} width="max" align="left" view="flat"
+          onClick={() => setDraft({ ...p })}>{p.name}</Button>)}
+        <div className="connection-actions"><Button disabled={busy} view="action" onClick={newProcess}>Add process</Button></div>
+      </>)}
+      {existing && <>
         <p>A card for <strong>{existing.process.name}</strong> already exists in PR #{pr}.</p>
         {existing.result.problem && <Feedback>{existing.result.problem}</Feedback>}
         <div className="connection-actions">
-          <Button disabled={busy} onClick={() => run(existing.process, existing.result.task_id)}>Start another run</Button>
-          {existing.result.retryable && <Button disabled={busy} onClick={() => void act(async () => {
+          <Button disabled={busy || stale} onClick={() => run(existing.process, existing.result.task_id)}>Start another run</Button>
+          {existing.result.retryable && <Button disabled={busy || stale} onClick={() => void act(async () => {
             await api(`/v1/pr-process-runs/${existing.result.task_id}/retry`, "POST", { request_id: existing.result.request_id });
             await onOpenTask(existing.result.task_id);
           })}>Retry this launch</Button>}
           <Button view="action" disabled={busy} onClick={() => void act(() => onOpenTask(existing.result.task_id))}>Open existing card</Button>
         </div>
-      </> : <>
-        {!catalog.processes.length && <p className="note">Add a process to run it on a PR.</p>}
-        {catalog.processes.map(p => <Button key={p.id} disabled={busy} width="max" align="left" view="flat"
-          onClick={() => managing ? setDraft({ ...p }) : run(p)}>{p.name}</Button>)}
-        <div className="connection-actions">{managing ? <>
-          <Button disabled={busy} onClick={() => setManaging(false)}>Back</Button>
-          <Button disabled={busy} view="action" onClick={newProcess}>Add process</Button>
-        </> : <Button disabled={busy} onClick={() => setManaging(true)}>Configure processes</Button>}</div>
-      </>)}
+      </>}
       {busy && <span role="status">Working…</span>}
-      {error && <Feedback actions={<Button size="s" disabled={busy} onClick={() => void act(async () => {
-        await reload(); setDraft(undefined); setExisting(undefined);
-      })}>{draft ? "Discard draft and refresh" : "Refresh list"}</Button>}>{error}</Feedback>}
+      {error && <Feedback actions={action.kind === "configure" ? <Button size="s" disabled={busy} onClick={() => void act(async () => {
+        setProcesses(await listPRProcesses()); setDraft(undefined);
+      })}>{draft ? "Discard draft and refresh" : "Refresh list"}</Button> : stale ?
+        <Button size="s" disabled={busy} onClick={onClose}>Back to PR</Button> : !existing &&
+        <Button size="s" disabled={busy} onClick={() => run(action.process)}>Retry launch</Button>}>
+        {error.message}{stale && <p>Open the PR actions menu for the current process list.</p>}
+      </Feedback>}
     </div></Dialog.Body>
   </Dialog>;
 }

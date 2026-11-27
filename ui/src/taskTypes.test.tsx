@@ -5,8 +5,8 @@ import { render } from "./testRender";
 import { App, TaskCard } from "./App";
 import { PRStatusBadge } from "./PRStatusBadge";
 import { PRControl } from "./PRControl";
-import { personalBoardLayout, PRLaneHeader, type PersonalBoard } from "./PersonalPRBoard";
-import { compactTask, defaultPolling, emptyConfig, type Column, type Task } from "./model";
+import { personalBoardLayout, PRLaneHeader, ReleaseGroupHeader, type PersonalBoard } from "./PersonalPRBoard";
+import { compactTask, defaultPolling, emptyConfig, type CardPollingRule, type Column, type Task } from "./model";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
@@ -119,24 +119,62 @@ it("starts a process from a folded PR with no cards and opens its linked task", 
   vi.stubGlobal("EventSource",class {addEventListener(){} close(){}});
   const row = task("manual-result",{title:"Explain: Own changes", linked_pr_id:"42", source_key:"manual_pr:req", requests:[{id:"req",status:"starting",prompt:"Explain",created_at:""}]});
   let launched = false;
+  let catalogReads = 0;
   vi.stubGlobal("fetch",vi.fn(async (url: string) => {
     const path=url.split("?")[0];
     if(path==="/v1/personal-prs")return Response.json({outgoing:{status:"current",items:[{id:"42",summary:"Own changes"}]},assigned:{status:"current",items:[]}});
     if(path==="/v1/task-cards")return Response.json(launched?[compactTask(row)]:[]);
-    if(path==="/v1/pr-processes")return Response.json({processes:[{id:"p",version:1,name:"Explain"}]});
+    if(path==="/v1/pr-processes"){catalogReads++;return Response.json({processes:[{id:"p",version:1,name:"Explain"}]});}
     if(path==="/v1/personal-prs/42/run-process"){launched=true;return Response.json({task_id:row.id,existing:false});}
     if(path==="/v1/tasks/manual-result")return Response.json(row);
     return new Response(null,{status:204});
   }));
   render(<App/>);
-  fireEvent.click(await screen.findByRole("button",{name:"Run process for PR #42"}));
+  const actions = await screen.findByRole("button",{name:"Actions for PR #42"});
+  expect(catalogReads).toBe(0);
+  fireEvent.click(actions);
   expect(launched).toBe(false);
-  fireEvent.click(await screen.findByRole("button",{name:"Explain"}));
+  const menu = within(await screen.findByRole("menu",{name:"Actions for PR #42"}));
+  expect(menu.getByRole("menuitem",{name:"Add task"})).toBeTruthy();
+  expect(menu.getByRole("menuitem",{name:"Configure processes"})).toBeTruthy();
+  fireEvent.click(await menu.findByRole("menuitem",{name:"Explain"}));
   const card = await screen.findByRole("button",{name:"TASK Explain: Own changes"});
   expect(card.closest(".pr-lane")?.getAttribute("data-expanded")).toBe("true");
   expect(new URL(location.href).searchParams.get("task")).toBe(row.id);
+  expect(catalogReads).toBe(1);
   await screen.findByRole("textbox",{name:"Title"});
   cleanup();window.history.replaceState(null,"","/");window.localStorage.clear();
+});
+
+it("marks the rule targets independently of the card lane, filters, and paused rules", () => {
+  const pr = (id: string) => ({ id, summary: `Visible PR ${id}`, label: "Waiting for review", common_status: "waiting_for_review" });
+  const release = { key: "payments:28", process: "Payments release", status: "in production" };
+  const board: PersonalBoard = {
+    outgoing: { status: "current", items: [pr("42"), pr("43"), pr("44")] }, assigned: { status: "current", items: [] },
+    linked: [{ ...pr("45"), release }, { ...pr("46"), release: { ...release, key: "reports:99" } }],
+  };
+  const watch = (id: string, linked: string, column: Column, rules: CardPollingRule[], problem = "") => {
+    const card = compactTask(task(id, { column, linked_pr_id: linked, polling: defaultPolling("rules") }), rules);
+    return { ...card, polling: { ...card.polling!, problem } };
+  };
+  const cards = [
+    watch("Hidden active PR watch", "42", "polling", [{ type: "pr_wait", pr_id: "+043" }]),
+    watch("Hidden active release watch", "45", "polling", [{ type: "release_prod" }]),
+    watch("Paused PR watch", "44", "todo", [{ type: "pr_wait", pr_id: "44" }]),
+    watch("Archived release watch", "46", "done", [{ type: "release_prod" }]),
+    watch("Incomplete PR watch", "44", "polling", [{ type: "pr_wait", pr_id: "44" }], "Needs configuration"),
+    watch("Merge-to-Done suppressed during release watch", "45", "polling", [{ type: "pr_wait", pr_id: "44", suppressed: true }]),
+  ];
+  const layout = personalBoardLayout(board, new Set(["outgoing"]), cards, "visible", new Map());
+  expect([...layout.polledPRs]).toEqual(["43"]);
+  expect([...layout.polledReleases]).toEqual([release.key]);
+  expect(layout.lanes.find(lane => lane.pr.id === "43")?.cards).toEqual([]);
+  render(<>
+    <PRLaneHeader section="outgoing" roles={new Set()} pr={pr("43")} polled />
+    <ReleaseGroupHeader release={release} polled />
+  </>);
+  expect(screen.getByRole("img", { name: "PR watch active" }).closest(".pr-lane-status")).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Release watch active" }).closest(".release-group-heading")).toBeTruthy();
 });
 
 it("groups open PRs across sections and catches up on focus without losing card drafts", async () => {

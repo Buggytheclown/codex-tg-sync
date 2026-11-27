@@ -52,6 +52,23 @@ func TestTaskCardPollingRulesShowScheduleOnlyWhileActive(t *testing.T) {
 	}
 }
 
+func TestTaskCardPollingRulesMarkMergeDoneSuppressedDuringReleaseWait(t *testing.T) {
+	p := releaseWait(t)
+	var cfg model.PollingRulesConfig
+	if err := json.Unmarshal(p.Config, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	mixed := cfg.Rules[0]
+	mixed.ID = "mixed"
+	mixed.Config = json.RawMessage(`{"pr_id":"42","condition_groups":[["pr_merged"],["new_commit"]]}`)
+	cfg.Rules = append(cfg.Rules, mixed)
+	p.Config, _ = json.Marshal(cfg)
+	rules := cardPollingRules(*p, "", "", time.Time{}, true)
+	if len(rules) != 3 || !rules[0].Suppressed || rules[1].Suppressed || rules[2].Suppressed {
+		t.Fatalf("projected rules=%#v", rules)
+	}
+}
+
 func TestTaskCardsExcludeDetailsAndKeepStatus(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "cards.db"))
 	if err != nil {

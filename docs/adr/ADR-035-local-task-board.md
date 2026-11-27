@@ -677,6 +677,12 @@ and closure of all configured production checks retire the group from active
 Releases, which appears above the PR lists. Show Done loads the archive during
 ordinary board refresh and places completed cards in their PR group.
 
+Release and PR headers use the Polling blue dot when an active card watches
+their target. The board derives indicators from existing card and release
+snapshots. Merge-to-Done rules suppressed while awaiting production contribute
+no PR watch indicator. The PR plus menu groups run actions with Add task and
+Configure processes and reads the local catalog when opened.
+
 Diagnostic logging records CD invocation start and finish, including method,
 process, duration and status, alongside the Arcanum reads in the daemon log.
 

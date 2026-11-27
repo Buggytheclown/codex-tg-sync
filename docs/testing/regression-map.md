@@ -687,6 +687,10 @@ and reduced motion on fixtures.
 
 ### Task board Storybook
 
+`Elements/PR actions and polling` demonstrates the plus menu and watch dots.
+The composed board stories exercise existing process runs, editing the catalog,
+creating a linked task and activating Release Watch with a suppressed merge rule.
+
 `store_task_history_test.go` covers field grouping, ticket and PR changes,
 manual and automatic transitions, rule and source settings, rollback and
 reopening the database. `Details/Task inspector / History` checks multi-field

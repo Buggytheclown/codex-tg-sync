@@ -16,8 +16,11 @@ func cardPollingRules(p model.TaskPolling, sourceKey, parentKey string, now time
 			return nil
 		}
 		rules := make([]model.TaskCardPollingRule, 0, len(cfg.Rules))
+		releaseWait := model.HasReleasePolling(&p)
 		for _, rule := range cfg.Rules {
-			rules = append(rules, cardPollingRule(rule.Polling(p), rule.Title, now, active))
+			summary := cardPollingRule(rule.Polling(p), rule.Title, now, active)
+			summary.Suppressed = releaseWait && len(summary.ConditionGroups) > 0 && len(rule.PRWatchGroupsDuringReleaseWait(summary.ConditionGroups)) == 0
+			rules = append(rules, summary)
 		}
 		return rules
 	}

@@ -109,6 +109,7 @@ export type CardPollingRule = {
   pr_id?: string;
   condition_groups?: string[][];
   next_scheduled_at?: string;
+  suppressed?: boolean;
 };
 export type PollingSummary = Pick<Polling, "type" | "mode" | "next_check_at" | "last_attempt_at" | "last_success_at" | "last_error"> & { action: { type: string }; problem: string; rules?: CardPollingRule[] };
 export type TaskCard = Omit<Task, "config" | "polling" | "requests"> & { polling?: PollingSummary; requests: Pick<RequestInfo, "id" | "status">[] };
@@ -120,6 +121,18 @@ export function compactTask(task: Task, rules?: CardPollingRule[]): TaskCard {
   const { card_type, arcanum_pr_id, linked_pr_id, pr_status, id, title, description, column, position, thread_id, source_url,
     source_key, source_task_id, source_author, priority, ticket_url, version, created_at, updated_at, done_at,
     execution, polling, requests } = task;
+  if (polling && !rules) {
+    const configured = polling.type === "rules" ? polling.config.rules || [] : [polling];
+    const releaseWait = configured.some(rule => rule.type === "release_prod");
+    rules = configured.map(rule => {
+      const { type, config, action } = rule;
+      const groups = config.condition_groups || config.conditions?.map(condition => [condition]);
+      const suppressed = releaseWait && type === "pr_wait" && action.column === "done"
+        && !!groups?.length && groups.every(group => group.includes("pr_merged"));
+      return { type, title: "title" in rule ? rule.title : undefined, pr_id: config.pr_id,
+        delay_minutes: config.delay_minutes, condition_groups: groups, suppressed };
+    });
+  }
   return {
     card_type, arcanum_pr_id, linked_pr_id, pr_status,
     id, title, description, column, position, thread_id, source_url, source_key,

@@ -56,6 +56,7 @@ type TaskCardPollingRule struct {
 	Type            string     `json:"type"`
 	Title           string     `json:"title,omitempty"`
 	PRID            string     `json:"pr_id,omitempty"`
+	Suppressed      bool       `json:"suppressed,omitempty"`
 	ConditionGroups [][]string `json:"condition_groups,omitempty"`
 	NextScheduledAt TimeString `json:"next_scheduled_at,omitempty"`
 }

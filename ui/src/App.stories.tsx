@@ -37,8 +37,37 @@ export const WithDetails: Story = {};
 
 export const RunPRProcess: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Run process for PR #9101" }));
-    await screen.findByRole("button", { name: "PR review" });
+    const trigger = await canvas.findByRole("button", { name: "Actions for PR #9101" });
+    await expect(within(trigger.closest<HTMLElement>(".pr-lane")!).getByRole("img", { name: "PR watch active" })).toBeVisible();
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "PR review" }));
+    await canvas.findByRole("button", { name: /PR review · PR #9101/ });
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "PR review" }));
+    await screen.findByRole("button", { name: "Open existing card" });
+  },
+};
+
+export const ConfigurePRProcesses: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const trigger = await canvas.findByRole("button", { name: "Actions for PR #9101" });
+    const selected = (await canvas.findByRole("textbox", { name: "Title" }) as HTMLTextAreaElement).value;
+    await userEvent.click(trigger);
+    await screen.findByRole("menuitem", { name: "Configure processes" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Actions for PR #9101" })).toBeNull());
+    await expect(canvas.getByRole("textbox", { name: "Title" })).toHaveValue(selected);
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Configure processes" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add process" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Menu name" }), "Verify rollout");
+    await userEvent.type(screen.getByRole("textbox", { name: "First prompt" }), "Check the latest rollout.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Verify rollout" });
+    await userEvent.keyboard("{Escape}");
+    await expect(await canvas.findByRole("textbox", { name: "Title" })).toHaveValue(selected);
+    await userEvent.click(trigger);
+    await expect(await screen.findByRole("menuitem", { name: "Verify rollout" })).toBeVisible();
   },
 };
 
@@ -96,6 +125,7 @@ export const AssemblingRelease: Story = {
     const group = within(header.closest<HTMLElement>(".release-group")!);
     await expect(group.getByRole("link", { name: "Payments release" })).toHaveAttribute("href", "https://a.yandex-team.ru/services/example/ci/releases/timeline?id=release");
     await expect(header).toHaveAccessibleDescription("Assembling release");
+    await expect(group.queryByRole("img", { name: "Release watch active" })).toBeNull();
     const card = (await group.findByRole("button", { name: /TASK Verify merged changes/i })).querySelector(".card-title strong")!;
     const pr = header.closest(".release-group")!.querySelector(".pr-lane-title strong")!;
     await expect(getComputedStyle(card).fontWeight).toBe("400");
@@ -113,8 +143,12 @@ export const AssemblingRelease: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Автозапуск + промпт" }));
     await expect(canvas.getByRole("textbox", { name: "Launch prompt" })).toHaveValue("Verify the feature in production.");
     await expect(canvas.getByText(/creates one at launch/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Activate waiting" }));
-    await canvas.findByText("Waiting is active.");
+    await userEvent.click(within(canvas.getByRole("region", { name: "Prompt action" })).getByRole("button", { name: "Done" }));
+    const activate = canvas.getByRole("button", { name: "Activate waiting" });
+    await waitFor(() => expect(activate).toBeEnabled());
+    await userEvent.click(activate);
+    await expect(await group.findByRole("img", { name: "Release watch active" })).toBeVisible();
+    await expect(group.queryByRole("img", { name: "PR watch active" })).toBeNull();
   },
 };
 
@@ -143,7 +177,7 @@ export const ReleasedPR: Story = {
     await expect(release).toHaveAttribute("href", "https://a.yandex-team.ru/services/example/ci/releases/flow?id=release&version=28");
     await within(release.closest<HTMLElement>(".release-group")!).findByText("In production");
     await canvas.findByRole("link", { name: "Payments release #27 · Canceled" });
-    const lane = (await canvas.findByRole("button", { name: "Add task to PR #9103" })).closest<HTMLElement>(".pr-lane")!;
+    const lane = (await canvas.findByRole("button", { name: "Actions for PR #9103" })).closest<HTMLElement>(".pr-lane")!;
     await userEvent.click(within(lane).getByRole("button", { name: "Move all to Done" }));
     const dialog = await screen.findByRole("dialog", { name: "Move PR #9103 cards to Done" });
     await within(dialog).findByText("Close the rollout checklist");
@@ -159,12 +193,14 @@ export const AddTaskToPR: Story = {
   parameters: { board: { release: "released", details: "empty" } },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole("link", { name: "Payments release #28" });
-    await userEvent.click(await canvas.findByRole("button", { name: "Add task to PR #9101" }));
+    const trigger = await canvas.findByRole("button", { name: "Actions for PR #9101" });
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add task" }));
     const inspector = within(await canvas.findByRole("complementary", { name: "Task details and settings" }));
     await inspector.findByRole("link", { name: "#9101" });
     await userEvent.type(inspector.getByRole("textbox", { name: "Title" }), "Check the new rollout in production");
     await userEvent.click(inspector.getByRole("button", { name: /create task/i }));
-    const group = (await canvas.findByRole("button", { name: "Add task to PR #9101" })).closest(".pr-lane")!;
+    const group = trigger.closest(".pr-lane")!;
     await within(group as HTMLElement).findByRole("button", { name: /Check the new rollout in production/ });
   },
 };

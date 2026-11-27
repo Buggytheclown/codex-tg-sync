@@ -40,16 +40,17 @@ func (c *Checker) checkRules(ctx context.Context, p model.TaskPolling, now time.
 	out.Waiting = true
 	out.Terminal = true
 	var failures []error
+	releaseWait := model.HasReleasePolling(&p)
 	for _, r := range cfg.Rules {
 		if r.Type == TypeCron {
 			out.Terminal = false
 		}
-		if model.HasReleasePolling(&p) && r.Type == TypePRWait && r.Action.Column == model.TaskDone {
+		if releaseWait && r.Type == TypePRWait && r.Action.Column == model.TaskDone {
 			cfg, err := DecodeConfig(r.Polling(p))
 			if err != nil {
 				return out, err
 			}
-			cfg.ConditionGroups = slices.DeleteFunc(cfg.ConditionGroups, func(group []string) bool { return slices.Contains(group, ConditionMerged) })
+			cfg.ConditionGroups = r.PRWatchGroupsDuringReleaseWait(cfg.ConditionGroups)
 			if len(cfg.ConditionGroups) == 0 {
 				cfg.ConditionGroups = nil
 				if len(cfg.Conditions) == 0 {

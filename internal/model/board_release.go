@@ -1,6 +1,9 @@
 package model
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 const PollingRelease = "release_prod"
 
@@ -29,4 +32,12 @@ func HasReleasePolling(p *TaskPolling) bool {
 		}
 	}
 	return false
+}
+
+// PRWatchGroupsDuringReleaseWait drops merge groups that would move a card to Done before its release check.
+func (r PollingRule) PRWatchGroupsDuringReleaseWait(groups [][]string) [][]string {
+	if r.Type != "pr_wait" || r.Action.Column != TaskDone {
+		return groups
+	}
+	return slices.DeleteFunc(slices.Clone(groups), func(group []string) bool { return slices.Contains(group, "pr_merged") })
 }

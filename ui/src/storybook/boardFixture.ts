@@ -1,5 +1,5 @@
 import { arcanumReviewLink, compactTask, defaultPolling, effectivePRID, emptyConfig } from "../model";
-import type { CardPollingRule, Polling, Task, TaskEvent } from "../model";
+import type { Polling, Task, TaskEvent } from "../model";
 import type { PersonalBoard } from "../PersonalPRBoard";
 import { compareTasks, placeTask } from "../taskOrder";
 import { normalizeTicketInput } from "../ticket";
@@ -73,14 +73,8 @@ export function exampleSchedule(): Task {
   });
 }
 
-function cardRules(task: Task): CardPollingRule[] | undefined {
-  return task.polling?.config.rules?.map(rule => ({
-    type: rule.type, title: rule.title, pr_id: rule.config.pr_id, condition_groups: rule.config.condition_groups,
-  }));
-}
-
 export function exampleCard(task: Task) {
-  return compactTask(task, cardRules(task));
+  return compactTask(task);
 }
 
 type SavedFields = Partial<Pick<Task, "title" | "description" | "priority" | "config" | "source_url" | "polling" | "column" | "position" | "ticket_url" | "thread_id" | "linked_pr_id" | "source_key" | "requests">>;
@@ -146,11 +140,16 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
   if (release) {
     const key = id("merged-inbox");
     const card = tasks.get(key)!;
+    const rules: NonNullable<Polling["config"]["rules"]> = [{
+      id: "demo-release-wait", type: "release_prod", config: { delay_minutes: 15 },
+      action: { type: "resume_task", column: "todo", auto_start: true, prompt: "Verify the feature in production." },
+    }];
+    if (release === "assembling") rules.unshift({
+      id: "demo-merge-done", type: "pr_wait", config: { pr_id: demoPR.merged, interval_seconds: 60, condition_groups: [["pr_merged"]] },
+      action: { type: "return_task", column: "done" },
+    });
     tasks.set(key, { ...card, thread_id: release === "assembling" ? "" : "demo-rollout-chat",
-      polling: { type: "rules", mode: "once", action: { type: "return_task" }, config: { rules: [{
-        id: "demo-release-wait", type: "release_prod", config: { delay_minutes: 15 },
-        action: { type: "resume_task", column: "todo", auto_start: true, prompt: "Verify the feature in production." },
-      }] } },
+      polling: { type: "rules", mode: "once", action: { type: "return_task" }, config: { rules } },
       requests: release === "retry" ? [{ id: "demo-launch-retry", status: "failed", release_retry: true,
         error_summary: "Синк прервался до отправки промпта", created_at: stamp, prompt: "Verify the feature in production." }] : [],
     });

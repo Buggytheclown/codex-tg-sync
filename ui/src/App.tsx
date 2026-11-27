@@ -3,7 +3,8 @@ import ArrowUp from "@gravity-ui/icons/ArrowUp";
 import Minus from "@gravity-ui/icons/Minus";
 import FileText from "@gravity-ui/icons/FileText";
 import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
-import { PRProcessDialog } from "./PRProcessDialog";
+import { PRActionMenu } from "./PRActionMenu";
+import { listPRProcesses, PRProcessDialog, type PRProcessAction } from "./PRProcessDialog";
 import { ManualLaunchStatus, ReleaseRetry, manualLaunch } from "./ManualLaunchStatus";
 import { FixChatName } from "./CreateChat";
 import { TaskHistoryEvent } from "./TaskHistoryEvent";
@@ -421,7 +422,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [movingPR, setMovingPR] = useState("");
-  const [processPR, setProcessPR] = useState("");
+  const [processDialog, setProcessDialog] = useState<{ pr: string; action: PRProcessAction }>();
   const { collapsedSections, collapsed: collapsedPRs, toggleSection, toggleLane } = usePRBoardPreferences(personalPRs, getViewStorage);
   const lastLinkedIDs = useRef<string[]>([]);
   const [showDone, setShowDone] = useState(() => {
@@ -591,7 +592,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const rememberOverlayEscape = (event: KeyboardEvent) => {
       // Gravity can close its popup before the same key reaches the window in bubbling.
       if (event.key === "Escape" && event.target instanceof Element &&
-        event.target.closest('[role="combobox"][aria-expanded="true"], .board-select-popup, .board-modal')) {
+        event.target.closest('[role="combobox"][aria-expanded="true"], .pr-actions-trigger[aria-expanded="true"], [role="menu"], .board-select-popup, .board-modal')) {
         overlayEscape = event;
       }
     };
@@ -608,7 +609,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .board-select-popup, .board-modal, [aria-haspopup='dialog']")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .pr-actions-trigger, [role='menu'], .board-select-popup, .board-modal, [aria-haspopup='dialog']")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
     window.addEventListener("keydown", rememberOverlayEscape, true);
@@ -1045,7 +1046,12 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const bodyID = `pr-lane-${section}-${pr.id}-body`;
     const disclosure = cards.length ? { expanded: !folded, controls: bodyID, toggle: () => toggleLane(pr.id) } : undefined;
     const content = <div className="pr-lane" data-expanded={disclosure?.expanded}>
-      <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure} onProcess={() => setProcessPR(pr.id)} onAddTask={() => open("new-task", pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag} />
+      <PRLaneHeader pr={pr} roles={roles} section={section} pausedWatches={pausedWatches} disclosure={disclosure}
+        polled={layout.polledPRs.has(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag}
+        actions={<PRActionMenu pr={pr.id} disabled={busy || !!drag} loadProcesses={listPRProcesses}
+          onRun={process => setProcessDialog({ pr: pr.id, action: { kind: "run", process } })}
+          onConfigure={processes => setProcessDialog({ pr: pr.id, action: { kind: "configure", processes } })}
+          onAddTask={() => open("new-task", pr.id)} />} />
       {disclosure && <div className="pr-lane-disclosure" id={bodyID} inert={folded} aria-hidden={folded || undefined}>
         <div className="pr-lane-body">
           {renderColumns(cards.filter(card => card.column !== "done"), pr.id, false, section, [...roles].join(","), pausedWatches)}
@@ -1073,7 +1079,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         {[...groupsByRelease].map(([key, lanes]) => {
           const release = lanes[0].pr.release!;
           return <section key={key} className="release-group">
-            <ReleaseGroupHeader release={release} />
+            <ReleaseGroupHeader release={release} polled={layout.polledReleases.has(key)} />
             <BoardLanes lanes={lanes.map(lane => renderPRLane(id, lane))} moved={prID => layout.sectionsByPR.has(prID)} />
           </section>;
         })}
@@ -1211,14 +1217,14 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           moved={() => linkedMoved} />
         {showDone && renderColumns(layout.loose.filter(card => card.column === "done"), undefined, true)}
       </main>
-      {processPR && <PRProcessDialog key={processPR} pr={processPR} onClose={() => setProcessPR("")} onOpenTask={async id => {
+      {processDialog && <PRProcessDialog key={processDialog.pr} {...processDialog} onClose={() => setProcessDialog(undefined)} onOpenTask={async id => {
         const task = await api<Task>(`/v1/tasks/${id}`);
         const card = compactTask(task);
-        if (collapsedPRs.has(processPR)) toggleLane(processPR);
-        const section = layout.sectionsByPR.get(processPR);
+        if (collapsedPRs.has(processDialog.pr)) toggleLane(processDialog.pr);
+        const section = layout.sectionsByPR.get(processDialog.pr);
         if (section && collapsedSections.has(section)) toggleSection(section);
         if (task.column === "done") setShowDone(true);
-        setQuery(""); acceptCard(card); select(card); setProcessPR(""); void refresh();
+        setQuery(""); acceptCard(card); select(card); setProcessDialog(undefined); void refresh();
       }} />}
       {movingPR && <PRDoneDialog key={movingPR} id={movingPR} onClose={() => setMovingPR("")}
         onConflict={() => void refresh()} onMoved={cards => {

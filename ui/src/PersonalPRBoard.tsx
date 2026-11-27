@@ -1,10 +1,10 @@
 import ArrowUpRight from "@gravity-ui/icons/ArrowUpRight";
 import CirclePauseFill from "@gravity-ui/icons/CirclePauseFill";
-import FilePlus from "@gravity-ui/icons/FilePlus";
-import Plus from "@gravity-ui/icons/Plus";
 import { Button, Label, Link } from "@gravity-ui/uikit";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
+import { PollingDot } from "./CardPollers";
 import { arcanumReviewLink, effectivePRID, type TaskCard } from "./model";
 import { PRParticipant } from "./PRParticipant";
 import { ArcStatusBadge } from "./PRStatusBadge";
@@ -170,12 +170,26 @@ export function personalBoardLayout(
 
   const loose: TaskCard[] = [];
   const laneByCard = new Map<string, string>();
+  const polledPRs = new Set<string>();
+  const polledReleases = new Set<string>();
   for (const card of cards) {
     const id = effectivePRID(card);
     const linkedLane = id ? byID.get(id) : undefined;
     if (linkedLane?.roles.size && !isClosedPR(linkedLane.pr.lifecycle)
       && pausedWatchFor(card, linkedLane.pr.id)) {
       linkedLane.pausedWatches.set(card.id, card.title);
+    }
+    const polling = card.polling;
+    if (card.column === "polling" && polling && !polling.problem) {
+      const rules = polling.rules?.length ? polling.rules : [{ type: polling.type, pr_id: id }];
+      for (const rule of rules) {
+        if (rule.suppressed) continue;
+        const target = (rule.pr_id || id)?.replace(/^\+?0*/, "");
+        if (rule.type === "pr_wait" && target) polledPRs.add(target);
+        if (rule.type === "release_prod" && linkedLane?.pr.release && !linkedLane.pr.release_inactive) {
+          polledReleases.add(linkedLane.pr.release.key);
+        }
+      }
     }
     const matches = cardMatchesQuery(card, needle);
     const edit = inlineEdits.get(card.id);
@@ -232,7 +246,7 @@ export function personalBoardLayout(
     releases: groups.releases.length,
     unlinked: loose.filter(card => card.column !== "done").length,
   };
-  return { lanes, groups, counts, pausedSections, sectionsByPR, loose, laneByCard };
+  return { lanes, groups, counts, pausedSections, sectionsByPR, loose, laneByCard, polledPRs, polledReleases };
 }
 
 export function PausedWatchMarker({ hint }: { hint: string }) {
@@ -241,11 +255,11 @@ export function PausedWatchMarker({ hint }: { hint: string }) {
   </span>;
 }
 
-export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, onMoveDone, onProcess, onAddTask, busy }: {
+export function PRLaneHeader({ pr, roles, section, pausedWatches, polled, disclosure, actions, onMoveDone, busy }: {
   pr: PersonalPR; roles: ReadonlySet<PersonalListID>; section: PRSectionID;
   pausedWatches?: ReadonlyMap<string, string>;
   disclosure?: { expanded: boolean; controls: string; toggle: () => void };
-  onProcess?: () => void; onAddTask?: () => void; onMoveDone?: () => void; busy?: boolean;
+  polled?: boolean; actions?: ReactNode; onMoveDone?: () => void; busy?: boolean;
 }) {
   const url = pr.url && arcanumReviewLink(pr.url)?.id === pr.id ? pr.url : `https://a.yandex-team.ru/review/${pr.id}`;
   const extraRoles = personalLists.filter(role => role !== section && roles.has(role));
@@ -255,7 +269,7 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
   const watchHint = pausedWatches?.size
     ? `PR watch paused. Return to Polling after reviewing the chat: ${[...pausedWatches.values()].join(", ")}` : undefined;
   return <div className="pr-lane-heading" onClick={disclosure && (event => {
-    if (event.target instanceof Element && !event.target.closest("a, button")) disclosure.toggle();
+    if (event.target instanceof Element && !event.target.closest("a, button, [role='menu']")) disclosure.toggle();
   })}>
     <div className="pr-lane-leading">
       {watchHint && <PausedWatchMarker hint={watchHint} />}
@@ -264,10 +278,7 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
         <span className="pr-lane-chevron" aria-hidden="true" />
       </button>}
       <Link className="pr-lane-id" href={url} target="_blank" rel="noreferrer" aria-label={`Open Arcanum PR #${pr.id}`}>#{pr.id}</Link>
-      {onProcess && <Button view="flat-secondary" size="xs" aria-haspopup="dialog" aria-label={`Run process for PR #${pr.id}`}
-        title="Run PR process" disabled={busy} onClick={onProcess}><Button.Icon><Plus /></Button.Icon></Button>}
-      {onAddTask && <Button className="pr-add-task" view="flat-secondary" size="xs" disabled={busy} onClick={onAddTask}
-        title="Add task" aria-label={`Add task to PR #${pr.id}`}><Button.Icon><FilePlus /></Button.Icon></Button>}
+      {actions}
     </div>
     <div className="pr-lane-title">
       <strong>{title}</strong>
@@ -288,6 +299,7 @@ export function PRLaneHeader({ pr, roles, section, pausedWatches, disclosure, on
     <div className="pr-lane-status">
       {onMoveDone && <Button view="flat" size="xs" className="pr-done-button" type="button" onClick={onMoveDone}
         title="Move all to Done" aria-label="Move all to Done" disabled={busy}>→ Done</Button>}
+      {polled && <PollingDot label="PR watch active" />}
       <ArcStatusBadge status={{ lifecycle: pr.lifecycle, common_status: pr.common_status, label: pr.label }} />
     </div>
   </div>;
@@ -303,7 +315,7 @@ function releaseStatus(release: BoardRelease) {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-export function ReleaseGroupHeader({ release }: { release: BoardRelease }) {
+export function ReleaseGroupHeader({ release, polled }: { release: BoardRelease; polled?: boolean }) {
   const title = releaseTitle(release);
   const statusID = useId();
   return <header className="release-group-heading">
@@ -312,6 +324,9 @@ export function ReleaseGroupHeader({ release }: { release: BoardRelease }) {
           <span>{title}</span><ArrowUpRight width={14} height={14} aria-hidden="true" />
         </Link>
       : title}</h3>
-    <span id={statusID}><Label size="2xs" theme={release.status === "in production" ? "success" : "utility"}>{releaseStatus(release)}</Label></span>
+    <span className="release-monitor">
+      {polled && <PollingDot label="Release watch active" />}
+      <span id={statusID}><Label size="2xs" theme={release.status === "in production" ? "success" : "utility"}>{releaseStatus(release)}</Label></span>
+    </span>
   </header>;
 }
