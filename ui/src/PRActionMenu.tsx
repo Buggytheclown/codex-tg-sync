@@ -27,7 +27,7 @@ export function PRActionMenu({ pr, disabled, loadProcesses, onRun, onConfigure, 
     void request.then(setProcesses, error => setError((error as Error).message)).finally(() => { pending.current = null; });
   }
 
-  return <Menu size="s" className="pr-action-menu" disabled={disabled} aria-label={`Actions for PR #${pr}`}
+  return <Menu size="l" className="pr-action-menu" disabled={disabled} aria-label={`Actions for PR #${pr}`}
     onOpenChange={open => { if (open) load(); }} trigger={
       <Button view="flat-secondary" size="xs" disabled={disabled} className="pr-actions-trigger"
         aria-label={`Actions for PR #${pr}`} title="PR actions"><Button.Icon><Plus /></Button.Icon></Button>

@@ -26,7 +26,9 @@ export const Actions: Story = {
     const trigger = canvas.getByRole("button", { name: "Actions for PR #9101" });
     await userEvent.click(trigger);
     const menu = within(await screen.findByRole("menu", { name: "Actions for PR #9101" }));
-    await expect(await menu.findByRole("menuitem", { name: "PR review" })).toBeVisible();
+    const review = await menu.findByRole("menuitem", { name: "PR review" });
+    await expect(review).toBeVisible();
+    await expect(review.getBoundingClientRect().height).toBeGreaterThanOrEqual(36);
     await expect(menu.getByRole("menuitem", { name: "Add task" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Configure processes" })).toBeVisible();
   },
