@@ -110,6 +110,29 @@ export const AssemblingRelease: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Save settings" })).toBeDisabled());
     await canvas.findByRole("button", { name: "Production + 20 min" });
+    await userEvent.click(canvas.getByRole("button", { name: "Автозапуск + промпт" }));
+    await expect(canvas.getByRole("textbox", { name: "Launch prompt" })).toHaveValue("Verify the feature in production.");
+    await expect(canvas.getByText(/creates one at launch/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Activate waiting" }));
+    await canvas.findByText("Waiting is active.");
+  },
+};
+
+export const CronWithoutChat: Story = {
+  parameters: { board: { details: "empty" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /Check the weekly report/ }));
+    await userEvent.click(await canvas.findByRole("tab", { name: "Polling" }));
+    await userEvent.click(canvas.getByRole("button", { name: "No launch" }));
+    await userEvent.click(canvas.getByRole("combobox", { name: "Prompt launch" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Автозапуск + промпт" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Launch prompt" }), "Check the weekly report.");
+    await expect(canvas.getByText(/creates one at launch/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
+    const activate = canvas.getByRole("button", { name: "Activate waiting" });
+    await waitFor(() => expect(activate).toBeEnabled());
+    await userEvent.click(activate);
+    await canvas.findByText("Waiting is active.");
   },
 };
 

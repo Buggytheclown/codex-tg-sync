@@ -389,4 +389,8 @@ export function promptRules(p?: Polling): PollingRule[] {
   return p?.type === "rules" ? (p.config.rules || []).filter(r => r.action.type === "resume_task") : [];
 }
 
+export function pollingLaunchRequiresChat(rule: PollingRule) {
+  return rule.type !== "cron" && rule.type !== "release_prod";
+}
+
 export function newRules(): Polling { return { type: 'rules', mode: 'once', config: { rules: [defaultRule()] }, action: { type: 'return_task' } }; }

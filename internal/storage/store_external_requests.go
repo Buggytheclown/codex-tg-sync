@@ -308,7 +308,7 @@ func (s *Store) RetryExternalLaunchRequest(ctx context.Context, id string) (bool
 	SET status=?, error_type=NULL, error_summary=NULL,
 		reply_status=NULL, reply_text=NULL, reply_message_id=0, reply_attempts=0,
 		reply_available_at=NULL, reply_error=NULL, updated_at=?
-	WHERE id=? AND status=? AND dispatch_phase IN ('not_sent','thread_ready') AND (task_id IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE tasks.id=task_id AND tasks.column IN ('inbox','polling','todo'))) AND `+currentReleaseRequestSQL, model.ExternalLaunchStarting, model.NowString(), id, model.ExternalLaunchFailed)
+WHERE id=? AND status=? AND dispatch_phase IN ('not_sent','thread_ready') AND coalesce(error_type,'')<>'task_cancel_pending' AND (task_id IS NULL OR EXISTS (SELECT 1 FROM tasks WHERE tasks.id=task_id AND tasks.column IN ('inbox','polling','todo'))) AND `+currentReleaseRequestSQL, model.ExternalLaunchStarting, model.NowString(), id, model.ExternalLaunchFailed)
 	if err != nil {
 		return false, err
 	}
@@ -393,7 +393,11 @@ func (s *Store) CompleteExternalLaunchRequest(ctx context.Context, id, status, t
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, `
 	UPDATE external_launch_requests
-	SET status=?, thread_id=?, turn_id=?, error_type=?, error_summary=?,
+SET status=CASE WHEN error_type='task_cancel_pending' AND dispatch_phase IN ('not_sent','thread_ready') THEN 'dismissed' ELSE ? END,
+	thread_id=?, turn_id=?,
+	error_type=CASE WHEN error_type='task_cancel_pending' THEN
+	  CASE WHEN dispatch_phase IN ('not_sent','thread_ready') THEN 'task_cancelled' ELSE error_type END ELSE ? END,
+	error_summary=CASE WHEN error_type='task_cancel_pending' THEN error_summary ELSE ? END,
 		reply_status=CASE WHEN ?<>'' AND coalesce(source_chat_id,'')<>'' AND source_message_id<>0 AND coalesce(reply_status,'')='' THEN ? ELSE reply_status END,
 		reply_text=CASE WHEN ?<>'' AND coalesce(source_chat_id,'')<>'' AND source_message_id<>0 AND coalesce(reply_status,'')='' THEN ? ELSE reply_text END,
 		reply_available_at=CASE WHEN ?<>'' AND coalesce(source_chat_id,'')<>'' AND source_message_id<>0 AND coalesce(reply_status,'')='' THEN ? ELSE reply_available_at END,

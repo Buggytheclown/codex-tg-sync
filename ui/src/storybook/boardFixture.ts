@@ -146,7 +146,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
   if (release) {
     const key = id("merged-inbox");
     const card = tasks.get(key)!;
-    tasks.set(key, { ...card, thread_id: "demo-rollout-chat", column: release === "assembling" ? "polling" : card.column,
+    tasks.set(key, { ...card, thread_id: release === "assembling" ? "" : "demo-rollout-chat",
       polling: { type: "rules", mode: "once", action: { type: "return_task" }, config: { rules: [{
         id: "demo-release-wait", type: "release_prod", config: { delay_minutes: 15 },
         action: { type: "resume_task", column: "todo", auto_start: true, prompt: "Verify the feature in production." },

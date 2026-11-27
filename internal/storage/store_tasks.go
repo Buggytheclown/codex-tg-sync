@@ -782,7 +782,7 @@ func cancelUnstartedTaskRequestsTx(ctx context.Context, tx *sql.Tx, id string, n
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE external_launch_requests SET error_type='task_cancel_pending',error_summary='Task moved before first turn dispatch.',updated_at=? WHERE task_id=? AND status='starting' AND dispatch_phase='thread_sending'`, now, id)
+	_, err = tx.ExecContext(ctx, `UPDATE external_launch_requests SET error_type='task_cancel_pending',error_summary='Task moved before first turn dispatch.',updated_at=? WHERE task_id=? AND status IN ('starting','outcome_unknown') AND dispatch_phase='thread_sending'`, now, id)
 	return err
 }
 func (s *Store) SetTaskPolling(ctx context.Context, id string, in model.SetTaskPollingInput) (*model.Task, error) {
@@ -964,11 +964,18 @@ func validateTaskPollingReadiness(t *model.Task, p model.TaskPolling) error {
 		return nil
 	}
 	if p.Action.Type == model.PollingResumeTask {
-		if strings.TrimSpace(t.ThreadID) == "" || strings.TrimSpace(t.Config.ContinuationPrompt) == "" && strings.TrimSpace(p.Action.Prompt) == "" {
-			return fmt.Errorf("%w: continuation waiting requires a linked chat and continuation prompt", ErrTaskInvalid)
+		if pollingLaunchRequiresChat(p) && strings.TrimSpace(t.ThreadID) == "" {
+			return fmt.Errorf("%w: continuation waiting requires a linked chat", ErrTaskInvalid)
+		}
+		if strings.TrimSpace(t.Config.ContinuationPrompt) == "" && strings.TrimSpace(p.Action.Prompt) == "" {
+			return fmt.Errorf("%w: continuation waiting requires a prompt", ErrTaskInvalid)
 		}
 	}
 	return nil
+}
+
+func pollingLaunchRequiresChat(p model.TaskPolling) bool {
+	return p.Type != "cron" && p.Type != model.PollingRelease
 }
 
 func findTaskIdentityTx(ctx context.Context, tx *sql.Tx, sourceKey, threadID string, id *string) error {

@@ -68,7 +68,9 @@ func (s *Store) LinkTaskChat(ctx context.Context, id string, in model.LinkTaskCh
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET thread_id=?,version=version+1,updated_at=? WHERE id=?`, in.ThreadID, model.NowString(), id); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE task_polling SET generation=generation+1 WHERE task_id=?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE task_polling SET generation=generation+1,
+ last_error=CASE WHEN last_error=? THEN '' ELSE last_error END,
+ next_check_at=CASE WHEN last_error=? THEN '' ELSE next_check_at END WHERE task_id=?`, unresolvedChatCreationMessage, unresolvedChatCreationMessage, id); err != nil {
 		return nil, err
 	}
 	if err := addTaskEventTx(ctx, tx, id, "chat_linked", map[string]string{"thread_id": in.ThreadID, "previous_thread_id": task.ThreadID}); err != nil {

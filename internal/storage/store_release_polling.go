@@ -24,6 +24,11 @@ func resetReleaseLinkTx(ctx context.Context, tx *sql.Tx, taskID, previous string
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE external_launch_requests SET status='dismissed',error_type='release_pr_changed',error_summary='PR link changed',telegram_rendered_status='',telegram_rendered_fp='',updated_at=?
  WHERE task_id=? AND `+releaseEventPRSQL+`=? AND status IN ('pending_approval','failed','starting') AND dispatch_phase IN ('not_sent','thread_ready')`, model.NowString(), taskID, previous)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE external_launch_requests SET error_type='task_cancel_pending',error_summary='PR link changed before the first turn.',telegram_rendered_status='',telegram_rendered_fp='',updated_at=?
+ WHERE task_id=? AND `+releaseEventPRSQL+`=? AND status IN ('starting','outcome_unknown') AND dispatch_phase='thread_sending'`, model.NowString(), taskID, previous)
 	return err
 }
 

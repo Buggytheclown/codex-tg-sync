@@ -784,6 +784,107 @@ func TestAutomaticBoardContinuationWaitsForIdleWithoutReplay(t *testing.T) {
 	}
 }
 
+func TestPollingLaunchChoosesChat(t *testing.T) {
+	for _, trigger := range []struct {
+		kind, config, key, payload string
+	}{
+		{"cron", `{"cron":"0 9 * * *","timezone":"UTC"}`, "cron:2026-01-01T09:00:00Z", `{}`},
+		{model.PollingRelease, `{"delay_minutes":15}`, "release:1", `{"release_pr_id":"42"}`},
+	} {
+		for _, mode := range []struct {
+			name, linked  string
+			auto, dismiss bool
+		}{
+			{name: "auto new", auto: true},
+			{name: "manual new"},
+			{name: "manual linked", linked: "chat"},
+			{name: "dismiss", dismiss: true},
+		} {
+			t.Run(trigger.kind+"/"+mode.name, func(t *testing.T) {
+				s := activeSyncService(t)
+				ctx := context.Background()
+				const thread = "chat"
+				const prompt = "Run check for PR 42"
+				action := model.TaskPollingAction{Type: model.PollingResumeTask, Column: model.TaskTODO, Prompt: "Run check for PR {{pr_id}}", AutoStart: mode.auto}
+				config, err := json.Marshal(model.PollingRulesConfig{Rules: []model.PollingRule{
+					{ID: "check", Type: trigger.kind, Config: json.RawMessage(trigger.config), Action: action},
+				}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				p := &model.TaskPolling{Type: model.PollingRules, Mode: model.PollingOnce, Config: config, Action: model.TaskPollingAction{Type: model.PollingReturnTask}}
+				task, err := s.store.CreateTask(ctx, model.CreateTaskInput{Title: "Check rollout", LinkedPRID: "42", ThreadID: mode.linked, Column: model.TaskPollingColumn, Polling: p,
+					Config: model.TaskConfig{InitialPrompt: "Wrong prompt", Execution: model.TaskExecutionSettings{CWD: "/project", Model: "fixture-model", ReasoningEffort: "high"}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				payload := boardThreadPayload(thread, "completed", "", "")
+				writer := &stubSession{threadStartResult: map[string]any{"thread": map[string]any{"id": thread, "cwd": "/project"}}, threadReads: map[string]map[string]any{thread: payload}}
+				s.liveFactory = func() Session { return writer }
+				s.poll = &stubSession{threadReads: writer.threadReads}
+				s.pollConnected = true
+				out := model.TaskPollingOutcome{TaskID: task.ID, Generation: task.Polling.Generation, RuleID: "check",
+					Events: []model.PollingEvent{{Key: trigger.key, Payload: json.RawMessage(trigger.payload), Variables: map[string]string{"pr_id": "42"}}}}
+				if ok, err := s.AcceptTaskPollingOutcome(ctx, out, 123); err != nil || !ok {
+					t.Fatal(ok, err)
+				}
+				task, err = s.store.GetTask(ctx, task.ID)
+				if err != nil || len(task.Requests) != 1 || task.Column != model.TaskTODO || task.ThreadID != mode.linked {
+					t.Fatal(task, err)
+				}
+				id := task.Requests[0].ID
+				s.dispatchExternalLaunchRequest(ctx, id)
+				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10); err != nil || len(due) != 0 {
+					t.Fatal("auto-start before visibility", due, err)
+				}
+				if len(writer.threadStartCalls) != 0 || len(writer.turnStartCalls) != 0 {
+					t.Fatal("premature dispatch")
+				}
+				if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, id, 1, model.ExternalLaunchPendingApproval); err != nil {
+					t.Fatal(err)
+				}
+				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10); err != nil ||
+					mode.auto && (len(due) != 1 || due[0].ID != id) || !mode.auto && len(due) != 0 {
+					t.Fatal(due, err)
+				}
+				if mode.dismiss {
+					if ok, err := s.store.DismissExternalLaunchRequest(ctx, id); err != nil || !ok {
+						t.Fatal(ok, err)
+					}
+					if ok, err := s.store.ClaimExternalLaunchRequest(ctx, id); err != nil || ok {
+						t.Fatal(ok, err)
+					}
+					s.dispatchExternalLaunchRequest(ctx, id)
+					if len(writer.threadStartCalls) != 0 || len(writer.turnStartCalls) != 0 {
+						t.Fatal("dismissed request dispatched")
+					}
+					return
+				}
+				if ok, err := s.store.ClaimExternalLaunchRequest(ctx, id); err != nil || !ok {
+					t.Fatal(ok, err)
+				}
+				s.dispatchExternalLaunchRequest(ctx, id)
+				s.dispatchExternalLaunchRequest(ctx, id)
+				task, err = s.store.GetTask(ctx, task.ID)
+				if err != nil || task.ThreadID != thread {
+					t.Fatal(task, err)
+				}
+				wantCreates := 0
+				if mode.linked == "" {
+					wantCreates = 1
+				}
+				if len(writer.threadStartCalls) != wantCreates || len(writer.turnStartCalls) != 1 {
+					t.Fatalf("creates=%v, turns=%v", writer.threadStartCalls, writer.turnStartCalls)
+				}
+				call := writer.turnStartCalls[0]
+				if call.threadID != thread || call.message != prompt || call.cwd != "/project" || call.model != "fixture-model" || call.reasoningEffort != "high" {
+					t.Fatalf("unexpected turn: %+v", call)
+				}
+			})
+		}
+	}
+}
+
 func TestReleasePromptRetryStartsOneTurnAfterKnownUnsentRestart(t *testing.T) {
 	for _, phase := range []string{"not_sent", "thread_ready"} {
 		t.Run(phase, func(t *testing.T) {

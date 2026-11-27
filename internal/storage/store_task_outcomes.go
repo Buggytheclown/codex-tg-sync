@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/mideco-tech/codex-tg/internal/model"
@@ -108,6 +109,7 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 			return true, tx.Commit()
 		}
 	}
+	destination := pollingDestination(*p)
 	acceptedEvent := false
 	for _, event := range out.Events {
 		var existing string
@@ -128,7 +130,27 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 			}
 		}
 
-		if !acceptedEvent && p.Mode == model.PollingOnce && (p.Action.Column == model.TaskTODO || p.Action.Column == model.TaskDone) {
+		if p.Action.Type == model.PollingResumeTask && strings.TrimSpace(t.ThreadID) == "" {
+			if pollingLaunchRequiresChat(*p) {
+				return false, fmt.Errorf("%w: continuation requires linked thread", ErrTaskInvalid)
+			}
+			blocked, err := unresolvedChatCreationTx(ctx, tx, t.ID)
+			if err != nil {
+				return false, err
+			}
+			if blocked {
+				checkedAt, err := time.Parse(time.RFC3339Nano, string(now))
+				if err != nil {
+					return false, err
+				}
+				next := checkedAt.UTC().Add(time.Minute).Format(time.RFC3339Nano)
+				if _, err := tx.ExecContext(ctx, `UPDATE task_polling SET last_error=?,next_check_at=? WHERE task_id=?`, unresolvedChatCreationMessage, next, t.ID); err != nil {
+					return false, err
+				}
+				return false, tx.Commit()
+			}
+		}
+		if !acceptedEvent && p.Mode == model.PollingOnce && (destination == model.TaskTODO || destination == model.TaskDone) {
 			if err := cancelUnstartedTaskRequestsTx(ctx, tx, t.ID, now); err != nil {
 				return false, err
 			}
@@ -215,9 +237,6 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 				return false, err
 			}
 		case model.PollingResumeTask:
-			if t.ThreadID == "" {
-				return false, fmt.Errorf("%w: continuation requires linked thread", ErrTaskInvalid)
-			}
 			if acceptedEvent {
 				continue
 			}
@@ -297,10 +316,10 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 	}
 	if acceptedEvent && p.Mode == model.PollingOnce {
 		doneAt := model.TimeString("")
-		if pollingDestination(p.Action) == model.TaskDone {
+		if destination == model.TaskDone {
 			doneAt = model.NowString()
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE tasks SET column=?,version=version+1,updated_at=?,done_at=? WHERE id=?`, pollingDestination(p.Action), now, doneAt, t.ID)
+		_, err = tx.ExecContext(ctx, `UPDATE tasks SET column=?,version=version+1,updated_at=?,done_at=? WHERE id=?`, destination, now, doneAt, t.ID)
 		if err != nil {
 			return false, err
 		}
@@ -315,9 +334,12 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 	return true, nil
 }
 
-func pollingDestination(a model.TaskPollingAction) string {
-	if a.Column != "" {
-		return a.Column
+func pollingDestination(p model.TaskPolling) string {
+	if p.Action.Column != "" {
+		return p.Action.Column
+	}
+	if p.Action.Type == model.PollingResumeTask && !pollingLaunchRequiresChat(p) {
+		return model.TaskTODO
 	}
 	return model.TaskInbox
 }

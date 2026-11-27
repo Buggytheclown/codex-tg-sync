@@ -2,7 +2,7 @@ import { Button, Disclosure } from "@gravity-ui/uikit";
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Polling, Task } from './model';
-import { pollingProblem, asRules, promptRules, newRules } from './model';
+import { pollingProblem, asRules, promptRules, newRules, pollingLaunchRequiresChat } from './model';
 import { ExecutionFields, Field, TaskChatDialog } from './forms';
 import { PollingDiagnostics } from './PollingDiagnostics';
 import { PollingRules } from './PollingRules';
@@ -32,7 +32,7 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
   }, [task, baseline]);
   useEffect(() => { if (configure) setWaiting(current => current || newRules()); }, [configure]);
   const stale = task.version !== baseline.version;
-  const missingChat = promptRules(waiting).length > 0 && !task.thread_id;
+  const missingChat = !task.thread_id && promptRules(waiting).some(pollingLaunchRequiresChat);
   const readiness = !waiting ? 'Configure waiting to activate it.' : pollingProblem(waiting) || (missingChat ? 'Codex chat required' : promptRules(waiting).some(r => !r.action.prompt?.trim()) ? 'Enter a continuation prompt.' : '');
   const dirty = editable(owned(baseline, config, sourceURL, waiting)) !== editable(baseline);
   const reload = () => { setBaseline(task); setConfig(task.config); setSourceURL(task.source_url); setWaiting(task.polling ? asRules(task.polling, task.config.continuation_prompt) : undefined); setFeedback(undefined); };
@@ -82,7 +82,7 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
       {waiting ? <PollingRules value={waiting} onChange={setWaiting} promptSettings={executionSettings} /> : <><p className="note">No waiting configured.</p><Button type="button" disabled={disabled} onClick={() => setWaiting(newRules())}>Configure waiting</Button></>}
       {missingChat && <Feedback role="status" theme="warning" title="Codex chat required" className="readiness-notice"
         actions={<Button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => setShowChat(true)}>Link chat</Button>}>
-        Prompt rules continue this task’s linked chat.
+        Arcanum PR prompt rules use this task’s linked chat.
       </Feedback>}
       <Disclosure className="form-section initial-launch" summary="Initial launch · prompt and source">
         <div className="section-content"><p className="note">Existing launch requests keep their frozen prompt and settings.</p><Field label="Initial prompt"><BoardTextArea rows={4} value={config.initial_prompt} onChange={e => setConfig({ ...config, initial_prompt: e.target.value })} /></Field>

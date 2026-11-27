@@ -22,6 +22,14 @@ steps. Restart never repeats an uncertain operation. Retry after a known first
 turn rejection reuses the created chat. Task moves during an outstanding thread
 creation retain its result but cancel the still-unsent first turn.
 
+A confirmed thread and the card binding commit together before the first turn.
+Check status can repair a recorded thread confirmation when binding failed.
+The original request can Retry only while still current. Pending cancellation
+survives a restart and a release PR change, including a return to the old PR.
+An unresolved thread creation fences subsequent manual and automatic creation
+for the same unlinked card, including after Close. Linking the recovered chat
+remains available through the existing link action.
+
 Requests, task links and writer ownership are independent of topic presence.
 The existing producer observes board tasks and external execution targets.
 Terminal snapshots and request completion must be durable before releasing

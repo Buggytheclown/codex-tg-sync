@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+
 	"github.com/mideco-tech/codex-tg/internal/model"
 )
 
@@ -46,6 +48,11 @@ func (s *Store) BeginBoardChat(ctx context.Context, id string, in model.CreateBo
 	if count > 0 {
 		return model.BoardChatResult{}, false, ErrTaskConflict
 	}
+	if blocked, err := unresolvedChatCreationTx(ctx, tx, id); err != nil {
+		return model.BoardChatResult{}, false, err
+	} else if blocked {
+		return model.BoardChatResult{}, false, fmt.Errorf("%w: %s", ErrTaskConflict, unresolvedChatCreationMessage)
+	}
 	r := model.BoardChatResult{State: "prepared"}
 	data, _ := json.Marshal(r)
 	_, err = tx.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at) VALUES(?,?,?)`, "board.chat."+id, string(data), model.NowString())
@@ -53,6 +60,25 @@ func (s *Store) BeginBoardChat(ctx context.Context, id string, in model.CreateBo
 		return r, false, err
 	}
 	return r, true, tx.Commit()
+}
+
+const unresolvedChatCreationMessage = "A previous chat creation is unresolved. Recover or link that chat before creating another."
+
+func unresolvedChatCreationTx(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
+	var blocked bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM daemon_state WHERE key=? AND
+ (json_extract(value,'$.state') IN ('prepared','sending','unknown','validating','created','validation_failed')
+  OR coalesce(json_extract(value,'$.thread_id'),'')<>'')
+) OR EXISTS (
+ SELECT 1 FROM external_launch_requests WHERE task_id=? AND
+ (dispatch_phase='thread_sending' OR coalesce(thread_id,'')<>''
+  OR (dispatch_phase='' AND (status IN ('starting','outcome_unknown')
+   OR (status='dismissed' AND (
+    coalesce(error_type,'') NOT IN ('','task_cancelled','release_pr_changed')
+    OR EXISTS (SELECT 1 FROM daemon_state WHERE key='external.launch.receipt.'||external_launch_requests.id))))))
+)`, "board.chat."+id, id).Scan(&blocked)
+	return blocked, err
 }
 func (s *Store) SaveBoardChat(ctx context.Context, id string, r model.BoardChatResult) error {
 	r.Fresh = false

@@ -602,6 +602,18 @@ func (s *Service) checkExternalLaunchOutcome(ctx context.Context, request model.
 	if strings.TrimSpace(request.ThreadID) == "" {
 		return &DirectResponse{CallbackText: "No durable thread id is available; outcome remains unknown."}, nil
 	}
+	if request.DispatchPhase == model.ExternalDispatchThreadSending && request.TurnID == "" {
+		changed, err := s.store.RecoverExternalThread(ctx, request.ID, request.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			return &DirectResponse{CallbackText: "This launch request button is stale."}, nil
+		}
+		s.wakeExternalLaunchRenderer()
+		s.wakeSyncReconcile()
+		return &DirectResponse{CallbackText: "Chat recovered. See the launch request for its current status."}, nil
+	}
 	if request.TurnID == "" {
 		return &DirectResponse{CallbackText: "No confirmed continuation turn is available; outcome remains unknown and will not be replayed."}, nil
 	}

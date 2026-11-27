@@ -2,7 +2,7 @@ import { Button, Card, Disclosure, Link } from "@gravity-ui/uikit";
 import { useId, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import type { Polling, PollingRule } from './model';
-import { defaultRule } from './model';
+import { defaultRule, pollingLaunchRequiresChat } from './model';
 import { Field } from './forms';
 import { EventGroups, EventSummary } from './EventGroups';
 import { BoardInput, BoardSelect, BoardTextArea } from "./controls";
@@ -34,6 +34,7 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
   const close = () => { setPanel(null); trigger.current?.focus(); };
   const cfg = (key: keyof Polling['config'], value: string | number) => onChange({ ...rule, config: { ...rule.config, [key]: value } });
   const action = rule.action;
+  const needsChat = pollingLaunchRequiresChat(rule);
   const launch = action.type === 'resume_task' ? action.auto_start ? 'auto' : 'manual' : 'none';
   const column = action.type === 'resume_task' ? 'todo' : action.column === 'done' ? 'done' : 'inbox';
   const setColumn = (next: 'inbox' | 'todo' | 'done') => onChange({ ...rule, action: {
@@ -100,9 +101,9 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
       {panel === 'run' && <>
         <BoardSelect label="Prompt launch" value={launch} options={launchOptions} onChange={setLaunch} />
         {launch !== 'none' && <>
-          <Field label="Continuation prompt"><BoardTextArea rows={3} value={action.prompt || ''} onChange={e => onChange({ ...rule, action: { ...action, prompt: e.target.value } })} /></Field>
+          <Field label={needsChat ? "Continuation prompt" : "Launch prompt"}><BoardTextArea rows={3} value={action.prompt || ''} onChange={e => onChange({ ...rule, action: { ...action, prompt: e.target.value } })} /></Field>
           {promptSettings}
-          <p className="note">{launch === 'auto' ? 'Starts automatically in the linked chat when it is idle.' : 'Starts in the linked chat after Telegram approval.'} The task moves to TODO.</p>
+          <p className="note">{launch === 'auto' ? 'Starts automatically when the chat is idle.' : 'Starts after Telegram approval.'} {!needsChat && 'Uses the linked chat or creates one at launch.'} The task moves to TODO.</p>
         </>}
       </>}
     </div>}

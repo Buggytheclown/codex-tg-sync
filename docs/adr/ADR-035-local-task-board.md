@@ -687,3 +687,9 @@ fences stale observations and dismisses the old PR's provably unsent release
 request. Dispatch and Retry also verify the binding. After a restart, the
 existing launch journal exposes manual Retry for a proven unsent request and
 reconciles ambiguous outcomes with Codex.
+
+Cron and production release prompt rules can be activated without a chat.
+An accepted event saves the rule prompt and the card's current chat in the
+ordinary launch request. After admission, the dispatcher continues the
+linked chat or creates and attaches a chat for the same card before its first
+turn. PR prompt rules still require an attached chat.

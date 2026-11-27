@@ -643,6 +643,12 @@ For live Telegram QA, verify:
   evidence, stale binding fences, uncertain dispatch and one turn after Retry.
   Storybook Release Done Inside PR covers the active group and archive on the
   real board components.
+- `TestPollingLaunchChoosesChat` covers both event types, initial Auto visibility,
+  the frozen rule prompt and new or existing chat dispatch.
+  `store_release_polling_test.go` covers atomic binding recovery, cancellation
+  after restart or PR relink, and blocked manual and automatic creation after
+  Close of an unknown request. Storybook Assembling Release and Cron Without
+  Chat exercise activation with a launch prompt and an empty chat link.
 
 ### Personal PR board
 
