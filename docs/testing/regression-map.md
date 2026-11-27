@@ -689,8 +689,8 @@ and reduced motion on fixtures.
 
 `store_task_history_test.go` covers field grouping, ticket and PR changes,
 manual and automatic transitions, rule and source settings, rollback and
-reopening the database. `Details/Task inspector / History` checks expanded
-multi-field changes, cleared text and rule settings in the real inspector.
+reopening the database. `Details/Task inspector / History` checks multi-field
+changes, the full cleared text and rule settings on opening the real inspector.
 
 - Run `npm test`, `npm run build`, and `npm run build-storybook` from
   `ui/`. The fixture tests cover version checks, isolation between visits,

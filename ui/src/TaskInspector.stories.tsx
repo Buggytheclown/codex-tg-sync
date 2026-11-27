@@ -121,16 +121,14 @@ export const RetrySave: Story = {
 /** Review and edit a configured Polling workflow. */
 export const Polling: Story = { render: (_args, { abortSignal }) => <InspectorExample initialTab="polling" signal={abortSignal} /> };
 
-/** Check the timeline, request states, error message and frozen prompts together. */
+/** Compare short values and read the full previous description directly in the timeline. */
 export const History: Story = {
   render: (_args, { abortSignal }) => <InspectorExample initialTab="history" signal={abortSignal} />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Description" }));
-    await expect(canvas.getByText("Verify the retry in production. Compare both ledger entries.")).toBeVisible();
-    await expect(canvas.getByText("Empty")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: /Production check.*Minutes after production/ }));
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Verify the retry in production. Compare both ledger entries.")).toBeVisible();
+    await expect(canvas.getByText("Empty", { exact: true })).toBeVisible();
     await expect(canvas.getByText("15", { exact: true })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Title, Priority" }));
+    await expect(canvas.getByText("Polling › Rule 1 · Production check")).toBeVisible();
     await expect(canvas.getByText("Normal", { exact: true })).toBeVisible();
   },
 };

@@ -1564,6 +1564,7 @@ function OverviewForm({ task, busy, onSave, drafts, onFailure, children }: {
   return children({ title: titleEditor, priority: priorityEditor, form, feedback, titleText: title });
 }
 function History({ task }: { task: Task }) {
+  const titleID = useId();
   const [events, setEvents] = useState<TaskEvent[]>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -1590,11 +1591,11 @@ function History({ task }: { task: Task }) {
           {error}
         </Feedback>
       )}
-      <h3>Task history</h3>
+      <h3 id={titleID}>Task history</h3>
       {!events && !error && <p role="status" className="note">Loading history…</p>}
-      {events?.length ? <div className="timeline">
+      {events?.length ? <ol className="history-timeline" role="list" aria-labelledby={titleID}>
         {events.map(event => <TaskHistoryEvent key={event.id} event={event} />)}
-      </div> : events && <p className="note">No events yet.</p>}
+      </ol> : events && <p className="note">No events yet.</p>}
       <RequestHistory task={task} />
     </>
   );

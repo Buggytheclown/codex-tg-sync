@@ -1159,7 +1159,7 @@ describe("board operator flows", () => {
     rows = [sourceTask()];
     historyEvents = [{ id: "source-edit", task_id: "source", kind: "polling_configured", event_key: "", result_task_id: "",
       created_at: "2026-01-15T10:00:00Z", payload: { changes: [
-        { path: ["polling", "action", "child_definition", "initial_prompt"], before: "Previous child prompt", after: "Current child prompt" },
+        { path: ["polling", "action", "child_definition", "initial_prompt"], before: "Previous child prompt\nSecond line", after: "Current child prompt" },
       ] } }];
     window.history.replaceState(null, "", "/?task=source");
     render(<App />);
@@ -1175,8 +1175,8 @@ describe("board operator flows", () => {
     ).toBe("/workspace/journalist");
     fireEvent.change(initialPrompt(), { target: { value: "Unsaved child prompt" } });
     fireEvent.click(screen.getByRole("tab", { name: "History" }));
-    fireEvent.click(await screen.findByRole("button", { name: /New task.*Initial prompt/ }));
-    expect(screen.getByText("Previous child prompt")).toBeTruthy();
+    expect((await screen.findByText("Previous child prompt Second line")).textContent).toBe("Previous child prompt\nSecond line");
+    expect(screen.getByText("Current child prompt")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
     expect((initialPrompt() as HTMLTextAreaElement).value).toBe("Unsaved child prompt");
     expect(screen.queryByRole("button", { name: /Templates/ })).toBeNull();
@@ -1554,7 +1554,7 @@ it("does not promote stale full settings to the compact reorder version", async 
   await waitFor(() => expect((screen.getByLabelText("Initial prompt") as HTMLTextAreaElement).value).toBe("External settings"));
 });
 
-it("opens field history for a Done card and distinguishes empty from legacy unavailable values", async () => {
+it("shows full field changes immediately in the history of a Done card", async () => {
   rows = [makeTask({ column: "done", description: "" })];
   const event = (id: string, kind: string, payload: unknown): TaskEvent => ({
     id, task_id: "task-1", event_key: "", result_task_id: "", kind, payload, created_at: `2026-01-15T10:0${id}:00Z`,
@@ -1562,20 +1562,27 @@ it("opens field history for a Done card and distinguishes empty from legacy unav
   historyEvents = [event("1", "priority_changed", { priority: "high" }), event("2", "edited", { changes: [
     { path: ["description"], before: "An earlier description\nWith another line", after: "" },
     { path: ["title"], before: "Earlier name", after: "New name" },
+    { path: ["initial_prompt"], before: "Previous prompt\nCheck the log", after: "Updated prompt\nCheck the snapshot" },
+    { path: ["polling", "config", "conditions"], before: ["Earlier condition"], after: ["New condition"] },
   ] })];
   window.history.replaceState(null, "", "/?task=task-1");
   render(<App />);
   const tab = await screen.findByRole("tab", { name: "History" });
   expect(calls.some(call => call.path.endsWith("/events"))).toBe(false);
   fireEvent.click(tab);
-  const [edit, legacy] = await screen.findAllByRole("button", { name: /Description, Title|Priority/ });
-  expect(edit.textContent).toContain("Description, Title");
-  fireEvent.click(edit);
-  expect(screen.getByText("An earlier description With another line").textContent).toBe("An earlier description\nWith another line");
-  expect(screen.getByText("Empty")).toBeTruthy();
-  fireEvent.click(legacy);
-  expect(screen.getByText("Unknown")).toBeTruthy();
-  expect(screen.getByText("High")).toBeTruthy();
+  const timeline = await screen.findByRole("list", { name: "Task history" });
+  const [edit, legacy] = within(timeline).getAllByRole("listitem").filter(item => item.parentElement === timeline);
+  expect(within(edit).getByText("Earlier name").closest("del")).toBeTruthy();
+  expect(within(edit).getByText("New name").closest("ins")).toBeTruthy();
+  expect(within(edit).getByText("Empty")).toBeTruthy();
+  expect(within(legacy).getByText("Unknown")).toBeTruthy();
+  expect(within(legacy).getByText("High")).toBeTruthy();
+  expect(within(edit).getByText("An earlier description With another line").textContent).toBe("An earlier description\nWith another line");
+  expect(within(edit).getByText("Previous prompt Check the log").textContent).toBe("Previous prompt\nCheck the log");
+  expect(within(edit).getByText("Updated prompt Check the snapshot").textContent).toBe("Updated prompt\nCheck the snapshot");
+  expect(within(edit).getByText("Earlier condition")).toBeTruthy();
+  expect(within(edit).getByText("New condition")).toBeTruthy();
+  expect(within(timeline).queryByRole("button")).toBeNull();
 });
 
 it("edits overview text preserving execution/source and exposes History", async () => {
