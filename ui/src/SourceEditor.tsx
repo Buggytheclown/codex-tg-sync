@@ -86,10 +86,22 @@ export function SourceEditor({
     if (task && task.version > version && editable(task.polling!) === editable(baseline)) { setVersion(task.version); setBaseline(task.polling!); }
   }, [task, version, baseline]);
   const config = definition.config;
+  const managed = !!polling.config.on_discovery;
+  const feedbackSection = managed && polling.type === "pr_changes_source";
+  const feedbackRule = feedbackSection ? waiting.config.rules?.find(rule => rule.id === "feedback") : undefined;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busyNow || submitting.current) return;
     if (stale) { fail("Reload latest source before saving. Your draft has been preserved."); return; }
+    const savedWaiting: Polling = feedbackRule ? {
+      ...waiting, config: {
+        ...waiting.config, rules: waiting.config.rules!.map(rule => rule.id === feedbackRule.id ? {
+          ...rule, action: polling.action.initial_launch?.mode === "none" ? {
+            type: "return_task", column: polling.action.column === "done" ? "done" : "inbox",
+          } : { type: "resume_task", column: "todo", prompt: config.initial_prompt },
+        } : rule),
+      },
+    } : waiting;
     const next: Polling = {
       ...polling,
       mode: "repeat",
@@ -109,7 +121,7 @@ export function SourceEditor({
         child_definition: {
           ...definition,
           card_type: polling.type === "cron" ? "schedule" : "pr",
-          ...(repeat ? { polling: waiting } : { polling: undefined }),
+          ...(repeat || feedbackSection ? { polling: savedWaiting } : { polling: undefined }),
         },
       },
     };
@@ -168,7 +180,14 @@ export function SourceEditor({
       mode: next === 'todo' ? launch === 'none' ? 'manual' : launch : 'none',
     },
   } });
-  const eventConfig = { ...polling.config, condition_groups: polling.config.condition_groups || (polling.config.check_merge_failures ? [['request_changes'], ['merge_checks_failed']] : [['request_changes']]) };
+  const eventConfig = feedbackRule?.config ?? { ...polling.config, condition_groups: polling.config.condition_groups || (polling.config.check_merge_failures ? [['request_changes'], ['merge_checks_failed']] : [['request_changes']]) };
+  const setFeedbackEvents = (config: Polling["config"]) => {
+    if (feedbackRule) {
+      setWaiting({ ...waiting, config: { ...waiting.config, rules: waiting.config.rules!.map(rule => rule.id === feedbackRule.id ? { ...rule, config } : rule) } });
+    } else {
+      setPolling({ ...polling, config: { ...config, check_merge_failures: undefined } });
+    }
+  };
   const panelTitles = { source: 'Source and check frequency', events: 'Source events', template: 'Task template', run: 'Initial prompt action' };
   return (
     <form className="source-editor workflow-editor" onSubmit={(e) => void submit(e)}>
@@ -186,6 +205,9 @@ export function SourceEditor({
           } catch (err) { fail((err as Error).message); }
         }}>{task.column === 'polling' ? 'Pause source' : 'Enable source'}</Button>
       </div> : <Checkbox className="check-line" checked={enabled} onUpdate={setEnabled}>Source enabled</Checkbox>}
+      {managed && <BoardSelect label="First launch timing" value={polling.config.on_discovery!}
+        options={[{ value: "immediate", label: "When a PR appears" }, { value: "wait_for_event", label: "On a PR event" }]}
+        onChange={on_discovery => setPolling({ ...polling, config: { ...polling.config, on_discovery } })} />}
       <Card view="outlined" role="region" className="polling-rule source-workflow-card" aria-label="Source workflow" onKeyDown={event => {
         if (!panel || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
         if (event.target instanceof Element && event.target.closest(".board-select-popup")) return;
@@ -201,7 +223,7 @@ export function SourceEditor({
         <div className="rule-card-body">
           <div className="rule-card-row"><span className="rule-row-label">When</span><div className="rule-blocks">
             <Button type="button" view="outlined" size="s" className="rule-block" title="Source settings" selected={panel === 'source'} aria-expanded={panel === 'source'} aria-controls={panel === 'source' ? editorID : undefined} onClick={e => toggle('source', e)}>{polling.type === 'cron' ? 'Cron' : 'Arcanum PR'}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>
-            {polling.type === 'pr_changes_source' ? <EventSummary label="Source events" groups={eventConfig.condition_groups} expanded={panel === 'events'} controls={editorID} onClick={e => toggle('events', e)} />
+            {polling.type === 'pr_changes_source' ? <EventSummary label="Source events" groups={eventConfig.condition_groups || []} expanded={panel === 'events'} controls={editorID} onClick={e => toggle('events', e)} />
               : <Button type="button" view="outlined" size="s" className="rule-block" title="Source events" selected={panel === 'events'} aria-expanded={panel === 'events'} aria-controls={panel === 'events' ? editorID : undefined} onClick={e => toggle('events', e)}>{polling.type === 'cron' ? 'Scheduled time reached' : 'Assigned as reviewer'}</Button>}
           </div></div>
           <div className="rule-card-row"><span className="rule-row-label">Then</span><div className="rule-blocks">
@@ -212,18 +234,20 @@ export function SourceEditor({
         </div>
         {panel && <div id={editorID} className="rule-editor" role="region" aria-label={panelTitles[panel]}>
           <div className="rule-editor-heading"><strong>{panelTitles[panel]}</strong><Button type="button" size="s" view="flat" onClick={close}>Done</Button></div>
-          {panel === 'source' && <SourceFields value={polling} onChange={setPolling} />}
+          {panel === 'source' && (managed
+            ? <p className="note">{feedbackSection ? "Published PRs you authored." : "Published PRs assigned to you for review."} Arcanum refreshes the list every 30 seconds.</p>
+            : <SourceFields value={polling} onChange={setPolling} />)}
           {panel === 'events' && (polling.type === 'pr_changes_source'
-            ? <EventGroups allowed={{ request_changes: 'Request changes', merge_checks_failed: 'Required merge checks failed' }} config={eventConfig} onChange={config => setPolling({ ...polling, config: { ...config, check_merge_failures: undefined } })} />
+            ? <EventGroups allowed={{ request_changes: 'Request changes', merge_checks_failed: 'Required merge checks failed' }} config={eventConfig} onChange={setFeedbackEvents} />
             : <><p className="note">{polling.type === 'cron' ? 'Creates a task when the scheduled time is reached.' : 'Creates a task when you are assigned as reviewer.'}</p><Button type="button" onClick={() => setPanel('source')}>Edit source settings</Button></>)}
           {panel === 'template' && <>
             <Field label="Task title" hint="Prefixed by source name; schedules include the scheduled time."><BoardInput required value={definition.title} onChange={e => setDefinition({ ...definition, title: e.target.value })} placeholder="Review PR {{pr_id}}" /></Field>
             <Field label="Description"><BoardTextArea rows={2} value={definition.description} onChange={e => setDefinition({ ...definition, description: e.target.value })} /></Field>
           </>}
           {panel === 'run' && <>
-            <BoardSelect label="Initial launch" value={launch} options={Object.entries(launchLabels).filter(([key]) => polling.type !== 'cron' || key !== 'trusted_authors').map(([value, label]) => ({ value: value as keyof typeof launchLabels, label }))} onChange={setLaunch} />
+            <BoardSelect label={feedbackSection ? "Feedback launch" : "Initial launch"} value={launch} options={Object.entries(launchLabels).filter(([key]) => (polling.type !== 'cron' || key !== 'trusted_authors') && (!managed || feedbackSection || key !== 'auto' || launch === 'auto')).map(([value, label]) => ({ value: value as keyof typeof launchLabels, label }))} onChange={setLaunch} />
             {launch !== 'none' && <>
-              <Field label="Initial prompt"><BoardTextArea rows={3} value={config.initial_prompt} onChange={e => setDefinition({ ...definition, config: { ...config, initial_prompt: e.target.value } })} placeholder="What should Codex do?" /></Field>
+              <Field label={feedbackSection ? "Feedback prompt" : "Initial prompt"}><BoardTextArea rows={3} value={config.initial_prompt} onChange={e => setDefinition({ ...definition, config: { ...config, initial_prompt: e.target.value } })} placeholder="What should Codex do?" /></Field>
               {launch === 'trusted_authors' && <Field label="Trusted PR authors" hint="Comma-separated Arcanum logins. Other authors require Telegram Start."><BoardInput value={trustedAuthors} onChange={e => setTrustedAuthors(e.target.value)} /></Field>}
               {executionSettings}
               <Disclosure className="form-section" summary="Prompt variables"><p className="note section-content">PR: {"{{pr_title}}, {{pr_id}}, {{pr_url}}, {{author}}, {{login}}"}. Schedule: {"{{date}}, {{scheduled_at}}"}.</p></Disclosure>
@@ -231,7 +255,16 @@ export function SourceEditor({
           </>}
         </div>}
       </Card>
-      <p className="note source-continuous-note">The source keeps creating tasks. Each child’s rules choose how to continue its chat.</p>
+      <p className="note source-continuous-note">{feedbackSection
+        ? "New cards use these events and this prompt for each feedback run."
+        : "The source keeps creating tasks. Each child’s rules choose how to continue its chat."}</p>
+      {feedbackRule && <Checkbox className="check-line" checked={!!waiting.config.rules?.some(rule => rule.action.column === "done" && rule.config.condition_groups?.some(group => group.includes("pr_merged")))}
+        onUpdate={checked => setWaiting({ ...waiting, config: { ...waiting.config, rules: checked
+          ? [...waiting.config.rules!, { id: "pr-feedback-done", type: "pr_wait", title: "PR merged → Done",
+            config: { pr_id: "{{pr_id}}", condition_groups: [["pr_merged"]] }, action: { type: "return_task", column: "done" } }]
+          : waiting.config.rules!.filter(rule => !(rule.action.column === "done" && rule.config.condition_groups?.some(group => group.includes("pr_merged")))) } })}
+      >Move task to Done on merge</Checkbox>}
+      {!feedbackSection && <>
       <div className="source-child-heading"><h3>In new tasks</h3><Checkbox className="check-line" checked={repeat} onUpdate={checked => {
         setRepeat(checked);
         if (checked && !waitingConfigured) { setWaiting(asRules(childWaiting(polling.type), config.continuation_prompt)); setWaitingConfigured(true); }
@@ -239,8 +272,9 @@ export function SourceEditor({
       {repeat && <div className="source-child-rules">
         {polling.type === 'cron' && <p className="note">For scheduled repeat work, choose an explicit numeric PR ID. PR placeholders are unavailable.</p>}
         <PollingRules child variables={polling.type !== 'cron'} value={waiting} onChange={setWaiting} promptSettings={executionSettings} />
-        <p className="note">Copied. Activate manually later.</p>
+        <p className="note">{polling.config.on_discovery === "wait_for_event" ? "Active when the card is created." : "Copied. Activate manually later."}</p>
       </div>}
+      </>}
       {task && <Disclosure className="form-section" summary="Polling status"><PollingDiagnostics task={task} /></Disclosure>}
       {feedback && <Feedback role={feedback.role} className={feedback.role === "alert" ? "error-note" : "info-note"}>{feedback.text}</Feedback>}
       {stale && <Feedback role="status" theme="warning" className="readiness-notice" actions={<Button type="button" disabled={busyNow} onClick={() => {

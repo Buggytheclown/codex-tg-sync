@@ -159,9 +159,16 @@ Poller health sends one shared warning after ten minutes of failed checks and
 confirms recovery after five minutes of successful checks. After startup or a
 sleep gap, the existing four-minute warm-up comes before these timers.
 
-PR and cron sources live in the local task board's SQLite database. Existing cron schedules from `~/.codex-tg/cron.json` are imported once; edit them on the board afterward.
+PR and cron sources live in the local task board's SQLite database. Existing cron schedules from `~/.codex-tg/cron.json` are imported once. Edit those schedules and custom sources in the source list.
 
-Arcanum polling uses the authenticated `ya tool gena-arcanum-cli`. Assigned PRs authored by the configured reviewer are skipped. Sources create one board task per PR cycle, with a copied source-owned task definition and Telegram launch request. Source initial launch defaults to manual `Start`; the Source editor also supports trusted PR authors or automatic launch. Automatic requests appear in Telegram before starting. Continuations require `Start`, and existing requests retain their frozen policy. Imported review sources restore the configured trusted-author allowlist once; feedback and existing cron sources stay manual. Fresh cron imports retain their configured launch policy. Moving a task to Polling enables its prepared wait. A matching event returns it to Inbox and can request continuation of the same chat.
+Open the gear next to **Outgoing** for PR feedback and the gear next to **Assigned** for PR review. Each has an explicit first launch timing:
+
+- **When a PR appears** creates a card and queues the configured action immediately.
+- **Wait for an event** creates a card in Polling. The copied rules queue a launch only when an event matches.
+
+PR feedback uses the same conditions and fix action for the first and later events. After a match the card moves to the configured column, and you can move it back into Polling to wait for new feedback. Assigned review only starts automatically for a confirmed author on the trusted list when Auto is enabled. Manual requests wait for **Start** in Telegram. A permitted launch uses the card's existing chat or creates and links a chat if needed.
+
+Arcanum polling uses the authenticated `ya tool gena-arcanum-cli` and the board's shared Outgoing and Assigned lists. It creates one PR card per PR. Assigned PRs authored by the configured reviewer are skipped. Previously created cards and requests keep their saved rules and launch decisions.
 
 ### Production releases on the board
 
@@ -181,8 +188,8 @@ configured `CTR_GO_ARCANUM_YA_BIN` as Arcanum. **Add task** on a PR creates a
 linked card. In its Polling settings choose **Production release**, set the
 delay in minutes and choose the action. The delay starts with the earliest
 qualifying rollout among the configured processes. The task must be in
-Polling for the rule to run. A prompt continuation also needs a linked Codex
-chat. Merge keeps release tasks out of bulk Done.
+Polling for the rule to run. A permitted prompt uses the linked Codex chat or
+creates one for the card. Merge keeps release tasks out of bulk Done.
 
 Merged PRs with confirmed membership appear under **Releases**. A PR that
 appears in several runs keeps one group, with links to other confirmed runs.
@@ -191,7 +198,7 @@ the prompt was unsent. An unknown dispatch is reconciled with Codex.
 
 ## Local task board
 
-The board has a collapsible source list on the left, Inbox / TODO / Polling / Done in the center, and card details on the right. Running/completed describes the chat pass, independently of the column. Sources configure initial launch policy; Telegram shows requests and approves manual initial starts and continuations. Discussion and result review stay in Codex. New child titles start with the source name; cron adds the scheduled local date/time and timezone. The default review source is `PR review`; custom source names and historical task/request titles are preserved.
+The board has a collapsible source list on the left, Inbox / TODO / Polling / Done in the center, and card details on the right. Running/completed describes the chat pass, independently of the column. Set launch timing and policy in the PR section settings or the appropriate source editor. Telegram shows requests and handles manual Start. Discussion and result review stay in Codex. New child titles start with the source name; cron adds the scheduled local date/time and timezone. The default review source is `PR review`; custom source names and historical task/request titles are preserved.
 
 Cards have stable Task, PR, or Schedule types. In Overview, give any working
 card a PR ID or Arcanum URL to group it in that PR's lane. Tracker tickets remain

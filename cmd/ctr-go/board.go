@@ -47,7 +47,7 @@ func bootstrapTaskBoard(ctx context.Context, cfg config.Config, sink boardBootst
 			if source == arcanumreview.Source && len(cfg.ArcanumAutoStartAuthors) > 0 {
 				policy = &model.TaskLaunchPolicy{Mode: "trusted_authors", Authors: append([]string(nil), cfg.ArcanumAutoStartAuthors...)}
 			}
-			in := model.TaskSourceImport{Key: source, Title: title, Polling: model.TaskPolling{Type: kind, Mode: model.PollingRepeat, Action: model.TaskPollingAction{InitialLaunch: policy}, Config: boardJSON(polling.Config{Login: cfg.ArcanumReviewLogin, IntervalSeconds: max(10, int(cfg.ArcanumReviewPollInterval.Seconds()))})}, Definition: model.TaskDefinition{Title: "{{pr_title}}", Config: model.TaskConfig{InitialPrompt: prompt, ContinuationPrompt: "Продолжи работу с {{pr_url}}: прочитай текущее состояние PR, замечаний и merge checks, выполни следующий проход проверки или исправлений.", Execution: settings}, Polling: &wait}}
+			in := model.TaskSourceImport{PRSection: true, Key: source, Title: title, Polling: model.TaskPolling{Type: kind, Mode: model.PollingRepeat, Action: model.TaskPollingAction{InitialLaunch: policy}, Config: boardJSON(polling.Config{Login: cfg.ArcanumReviewLogin, IntervalSeconds: max(10, int(cfg.ArcanumReviewPollInterval.Seconds()))})}, Definition: model.TaskDefinition{Title: "{{pr_title}}", Config: model.TaskConfig{InitialPrompt: prompt, ContinuationPrompt: "Продолжи работу с {{pr_url}}: прочитай текущее состояние PR, замечаний и merge checks, выполни следующий проход проверки или исправлений.", Execution: settings}, Polling: &wait}}
 			groups := map[string]*model.LegacyTaskImport{}
 			for _, request := range legacy {
 				if request.Source != source || request.TaskID != "" {

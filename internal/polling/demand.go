@@ -39,8 +39,12 @@ func (c *Checker) Prepare(ctx context.Context, tasks []model.Task) error {
 			if json.Unmarshal(p.Config, &cfg) != nil {
 				return
 			}
+			var state model.PollingRulesCursor
+			_ = json.Unmarshal(p.Cursor, &state)
 			for _, r := range cfg.Rules {
-				visit(r.Polling(p))
+				leaf := r.Polling(p)
+				leaf.Cursor = state.Rules[r.ID].Cursor
+				visit(leaf)
 			}
 			return
 		}
@@ -53,6 +57,10 @@ func (c *Checker) Prepare(ctx context.Context, tasks []model.Task) error {
 		checks := cfg.CheckMergeFailures || slices.Contains(terms, ConditionMergeChecks)
 		switch p.Type {
 		case TypePRWait:
+			var cursor PRCursor
+			if json.Unmarshal(p.Cursor, &cursor) == nil && cursor.FeedbackClosed && cursor.Generation == p.Generation {
+				return
+			}
 			c.armAt(p, cfg, time.Now().UTC())
 			id, _ := strconv.ParseInt(cfg.PRID, 10, 64)
 			if id > 0 {
@@ -89,7 +97,7 @@ func (c *Checker) Prepare(ctx context.Context, tasks []model.Task) error {
 		}
 	}
 	for _, t := range tasks {
-		if t.Polling != nil && t.Column == model.TaskPollingColumn {
+		if t.Polling != nil && t.Column == model.TaskPollingColumn && !managedPRSection(t) {
 			visit(*t.Polling)
 		}
 	}

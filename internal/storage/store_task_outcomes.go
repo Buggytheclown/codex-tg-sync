@@ -196,38 +196,11 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 			if err == nil {
 				resultID = id
 			} else if errors.Is(err, sql.ErrNoRows) {
-				child.Title, err = sourceChildTitle(*t, child.Title, event)
-				if err != nil {
-					return false, err
-				}
 				if p.Action.Column != "" {
 					child.Column = p.Action.Column
 				}
-				if err := insertTaskTx(ctx, tx, child); err != nil {
+				if err := s.insertPollingChildTx(ctx, tx, *t, &child, event); err != nil {
 					return false, err
-				}
-				if p.Type == "pr_changes_source" && child.CardType == model.CardPR {
-					candidate, err := feedbackNameTx(ctx, tx, event.Title)
-					if err != nil {
-						return false, err
-					}
-					if err := saveFixNameCandidateTx(ctx, tx, child.ID, candidate); err != nil {
-						return false, err
-					}
-				}
-				if child.Polling != nil {
-					if err := freezeMergeChoice(child.Polling, child.SourceKey, p.Type); err != nil {
-						return false, err
-					}
-					if err := s.validateResolvedTaskPolling(*child.Polling); err != nil {
-						return false, err
-					}
-					if err := validatePolling(*child.Polling); err != nil {
-						return false, err
-					}
-					if err := setPollingTx(ctx, tx, *child.Polling); err != nil {
-						return false, err
-					}
 				}
 				if p.Action.InitialLaunch == nil || p.Action.InitialLaunch.Mode != "none" {
 					target = &child
@@ -248,6 +221,14 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 		default:
 			return false, ErrTaskInvalid
 		}
+		if p.Type == "pr_wait" && target != nil {
+			var payload map[string]json.RawMessage
+			if err := json.Unmarshal(event.Payload, &payload); err != nil {
+				return false, err
+			}
+			payload["pr_polling_launch"] = json.RawMessage("true")
+			event.Payload = settingJSON(payload)
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO task_events(id,task_id,kind,event_key,result_task_id,payload_json,created_at) VALUES(?,?,?,?,?,?,?)`, eventID, t.ID, "polling_event", event.Key, nullable(resultID), string(event.Payload), now)
 		if err != nil {
 			return false, err
@@ -263,9 +244,6 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 				prompt = renderTaskText(prompt, event.Variables)
 				threadID = target.ThreadID
 			}
-			if strings.TrimSpace(prompt) == "" || approvalTopicID == 0 {
-				return false, fmt.Errorf("%w: launch needs prompt and Telegram approval topic", ErrTaskInvalid)
-			}
 			sourceLabel := strings.TrimSpace(t.Title)
 			if p.Action.Type == model.PollingResumeTask && target.SourceTaskID != "" {
 				source, err := getTaskTx(ctx, tx, target.SourceTaskID)
@@ -278,27 +256,15 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 			if author == "" {
 				author = target.SourceAuthor
 			}
-			sender := author
-			if sender == "" {
-				sender = sourceLabel
-			}
 			autoStart := (p.Action.Type == model.PollingCreateTask && initialLaunchAllowed(p.Action.InitialLaunch, author)) || (p.Action.Type == model.PollingResumeTask && p.Action.AutoStart)
-			cfg := normalizeConfig(target.Config).Execution
-			if reserved, err := boardChatReservedTx(ctx, tx, target.ID); err != nil {
-				return false, err
-			} else if reserved {
-				return false, ErrTaskConflict
+			if p.Type == "pr_wait" && autoStart {
+				autoStart, err = sectionFirstPollingAutoTx(ctx, tx, *target)
+				if err != nil {
+					return false, err
+				}
 			}
-			request := model.ExternalLaunchRequest{ID: uuid.NewString(), Source: sourceLabel, ExternalID: eventID, Sender: sender, AutoStart: autoStart, Title: target.Title, SafePreview: prompt, SourceURL: target.SourceURL, Prompt: prompt, CWD: cfg.CWD, Model: cfg.Model, ReasoningEffort: cfg.ReasoningEffort, ApprovalPolicy: &cfg.ApprovalPolicy, ApprovalsReviewer: &cfg.ApprovalsReviewer, SandboxMode: &cfg.SandboxMode, Status: model.ExternalLaunchPendingApproval, TelegramTopicID: approvalTopicID, TaskID: target.ID, TriggerEventID: eventID, TargetThreadID: threadID, CreatedAt: now, UpdatedAt: now}
-			if err := validateExternalLaunchRequest(request, request.Source); err != nil {
+			if err := enqueuePollingLaunchTx(ctx, tx, *target, eventID, sourceLabel, author, prompt, threadID, autoStart, approvalTopicID, now); err != nil {
 				return false, err
-			}
-			n, err := insertExternalLaunchRequestTx(ctx, tx, request)
-			if err != nil {
-				return false, err
-			}
-			if n != 1 {
-				return false, errors.New("task event request already exists")
 			}
 		}
 		acceptedEvent = true
@@ -341,7 +307,7 @@ func pollingDestination(p model.TaskPolling) string {
 	if p.Action.Column != "" {
 		return p.Action.Column
 	}
-	if p.Action.Type == model.PollingResumeTask && !pollingLaunchRequiresChat(p) {
+	if p.Action.Type == model.PollingResumeTask && (p.Type == "cron" || p.Type == model.PollingRelease) {
 		return model.TaskTODO
 	}
 	return model.TaskInbox

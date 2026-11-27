@@ -35,6 +35,36 @@ type Story = StoryObj<typeof App>;
 /** Use the real board to compare the section headings, PR lanes and task rows. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
 
+export const ConfigurePRAutomation: Story = {
+  parameters: { board: { prSections: true, details: "empty" } },
+  play: async ({ canvas, userEvent }) => {
+    for (const [section, name, from, to] of [
+      ["Outgoing", "Configure PR feedback", "On a PR event", "When a PR appears"],
+      ["Assigned", "Configure PR review", "When a PR appears", "On a PR event"],
+    ]) {
+      const region = within(await canvas.findByRole("region", { name: section }));
+      const toggle = region.getByRole("button", { name: section });
+      await userEvent.click(toggle);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      const gear = await region.findByRole("button", { name });
+      gear.focus();
+      await userEvent.keyboard("{Enter}");
+      const timing = await canvas.findByRole("combobox", { name: "First launch timing" });
+      await expect(timing).toHaveTextContent(from);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(timing);
+      await userEvent.click(await screen.findByRole("option", { name: to }));
+      await userEvent.click(canvas.getByRole("button", { name: "Save source" }));
+      await canvas.findByText("Source saved. Changes apply to future tasks.");
+      await userEvent.keyboard("{Escape}");
+      await expect(gear).toHaveFocus();
+      await userEvent.click(gear);
+      await expect(await canvas.findByRole("combobox", { name: "First launch timing" })).toHaveTextContent(to);
+      await userEvent.keyboard("{Escape}");
+    }
+  },
+};
+
 export const RunPRProcess: Story = {
   play: async ({ canvas, userEvent }) => {
     const trigger = await canvas.findByRole("button", { name: "Actions for PR #9101" });

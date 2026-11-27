@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -220,5 +221,261 @@ func TestFeedbackCheckErrorRejectsPartialPass(t *testing.T) {
 	}
 	if len(store.outcomes) != 1 || store.outcomes[0].Error == "" || len(store.outcomes[0].Events) != 0 || string(store.outcomes[0].Cursor) != string(p.Cursor) {
 		t.Fatalf("%#v", store.outcomes)
+	}
+}
+
+func TestPRSectionDiscardedFeedbackStaysStoppedAcrossReopen(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state.db")
+	db, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { db.Close() }()
+	def := model.TaskDefinition{Title: "{{pr_title}}", Config: model.TaskConfig{InitialPrompt: "Fix {{pr_url}}"}}
+	def.Polling = &model.TaskPolling{Type: TypePRWait, Mode: model.PollingOnce,
+		Config: json.RawMessage(`{"pr_id":"{{pr_id}}","complete_on_merge":true}`),
+		Action: model.TaskPollingAction{Type: model.PollingReturnTask}}
+	source, err := db.BootstrapTaskSource(ctx, model.TaskSourceImport{PRSection: true, Key: "arcanum_changes", Title: "Feedback",
+		Definition: def, Polling: model.TaskPolling{Type: TypeChanges, Mode: model.PollingRepeat,
+			Config: jsonBytes(Config{Login: "alice", CheckMergeFailures: true})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := model.PRSectionBatch{SourceID: source.ID, Generation: source.Polling.Generation, ObservedAt: model.NowString(),
+		Candidates: []model.PRSectionCandidate{{ID: "42", Title: "Changed", Author: "alice"}}}
+	if n, err := db.AcceptPRSections(ctx, []model.PRSectionBatch{batch}, 123); err != nil || n != 1 {
+		t.Fatalf("discovery: %d %v", n, err)
+	}
+	tasks, err := db.ListTasks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var card model.Task
+	for _, task := range tasks {
+		if task.SourceTaskID == source.ID {
+			card = task
+		}
+	}
+	client := &sectionFeedbackPR{}
+	check := func(status string) model.TaskPollingOutcome {
+		t.Helper()
+		client.status = status
+		passes, err := db.ListPollingTasks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range passes {
+			if task.ID != card.ID {
+				continue
+			}
+			out, err := NewChecker(client).Check(ctx, *task.Polling, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := db.AcceptTaskPollingOutcome(ctx, out, 123); err != nil || !ok {
+				t.Fatalf("persist %s: %v %v", status, ok, err)
+			}
+			return out
+		}
+		t.Fatalf("missing poller %s", card.ID)
+		return model.TaskPollingOutcome{}
+	}
+	if out := check(""); !out.Waiting || out.Terminal {
+		t.Fatalf("unknown lifecycle: %+v", out)
+	}
+	if out := check("discarded"); out.Waiting || out.Terminal || len(out.Events) != 0 {
+		t.Fatalf("close should record the stop and keep merge → Done: %+v", out)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.checks = []arcanumreview.PRCheck{failedCheck()}
+	if out := check("open"); len(out.Events) != 0 || client.checkReads != 0 {
+		t.Fatalf("reopen revived the closed feedback wait: %+v, detail reads %d", out, client.checkReads)
+	}
+	if out := check("merged"); out.RuleID != "merged" || len(out.Events) != 1 {
+		t.Fatalf("separate merge rule did not survive: %+v", out)
+	}
+	found, err := db.GetTask(ctx, card.ID)
+	if err != nil || found.Column != model.TaskDone || len(found.Requests) != 0 {
+		t.Fatalf("after merge: %+v %v", found, err)
+	}
+}
+
+type sectionFeedbackPR struct {
+	fakePR
+	common     string
+	checks     []arcanumreview.PRCheck
+	checkReads int
+}
+
+func (p *sectionFeedbackPR) ReadPRSnapshot(_ context.Context, id int64) (arcanumreview.PRSnapshot, error) {
+	p.calls++
+	return arcanumreview.PRSnapshot{ID: id, Status: p.status, PublishedDiffID: id, HeadCommit: "head",
+		Author: arcanumreview.PRIdentity{Name: "alice"}, CommonStatus: p.common}, nil
+}
+
+func (p *sectionFeedbackPR) ReadPRChecks(context.Context, int64) ([]arcanumreview.PRCheck, error) {
+	p.checkReads++
+	return p.checks, nil
+}
+
+func TestPRSectionFeedbackFirstAndLaterUseSameAction(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state.db")
+	db, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { db.Close() }()
+	source, err := db.BootstrapTaskSource(ctx, model.TaskSourceImport{PRSection: true, Key: "arcanum_changes", Title: "Feedback",
+		Definition: model.TaskDefinition{Title: "{{pr_title}}", Config: model.TaskConfig{InitialPrompt: "Fix {{pr_url}}"}},
+		Polling: model.TaskPolling{Type: TypeChanges, Mode: model.PollingRepeat,
+			Config: jsonBytes(Config{Login: "alice", CheckMergeFailures: true})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	discover := func(id string) *model.Task {
+		t.Helper()
+		batch := model.PRSectionBatch{SourceID: source.ID, Generation: source.Polling.Generation, ObservedAt: model.NowString(),
+			Candidates: []model.PRSectionCandidate{{ID: id, Title: "Changed", Author: "alice", Head: "head"}}}
+		if count, err := db.AcceptPRSections(ctx, []model.PRSectionBatch{batch}, 123); err != nil || count != 1 {
+			t.Fatalf("discovery: %d %v", count, err)
+		}
+		tasks, err := db.ListTasks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range tasks {
+			if task.ArcanumPRID == id {
+				return &task
+			}
+		}
+		t.Fatalf("missing PR card %s", id)
+		return nil
+	}
+	card := discover("42")
+	if card.Column != model.TaskPollingColumn || len(card.Requests) != 0 || card.ThreadID != "" {
+		t.Fatalf("discovery should only arm the rules: %+v", card)
+	}
+	savedRules := string(card.Polling.Config)
+	client := &sectionFeedbackPR{common: "waiting_for_changes", checks: []arcanumreview.PRCheck{failedCheck()}}
+	client.status = "open"
+	check := func(want int) {
+		t.Helper()
+		out, err := NewChecker(client).Check(ctx, *card.Polling, time.Now())
+		if err != nil || len(out.Events) != want || (want != 0 && out.RuleID != model.PRFeedbackRuleID) {
+			t.Fatalf("expected %d feedback events: %+v %v", want, out, err)
+		}
+		if ok, err := db.AcceptTaskPollingOutcome(ctx, out, 123); err != nil || !ok {
+			t.Fatalf("persist feedback: %v %v", ok, err)
+		}
+		card, err = db.GetTask(ctx, card.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(1)
+	if len(card.Requests) != 1 || card.Column != model.TaskTODO ||
+		card.Requests[0].Prompt != "Fix https://a.yandex-team.ru/review/42" || card.Requests[0].Status != model.ExternalLaunchPendingApproval {
+		t.Fatalf("first required check/change request: %+v", card)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err = db.MoveTask(ctx, card.ID, model.MoveTaskInput{ExpectedVersion: card.Version, Column: model.TaskPollingColumn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if len(card.Requests) != 1 {
+		t.Fatalf("same observation created a duplicate request: %+v", card.Requests)
+	}
+	client.common, client.checks = "waiting_for_review", nil
+	check(0)
+	client.common = "waiting_for_changes"
+	check(1)
+	if len(card.Requests) != 2 || card.Requests[1].Prompt != card.Requests[0].Prompt || string(card.Polling.Config) != savedRules {
+		t.Fatalf("later event changed saved action: %+v", card)
+	}
+
+	p := *source.Polling
+	p.Config = json.RawMessage(`{"login":"alice","on_discovery":"immediate"}`)
+	source, err = db.SetTaskPolling(ctx, source.ID, model.SetTaskPollingInput{ExpectedVersion: source.Version, Polling: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	immediate := discover("43")
+	if immediate.Column != model.TaskTODO || len(immediate.Requests) != 1 ||
+		immediate.Requests[0].Prompt != "Fix https://a.yandex-team.ru/review/43" {
+		t.Fatalf("immediate mode must reuse feedback action: %+v", immediate)
+	}
+}
+
+func TestPRSectionClosedFeedbackDropsSharedDetailDemand(t *testing.T) {
+	ctx := context.Background()
+	db, err := storage.Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	commands := &sectionDemandCommands{}
+	reader := arcanumreview.NewSharedReader(arcanumreview.NewCLIClient("ya", commands), db)
+	checker := NewChecker(reader)
+	action := model.TaskPollingAction{Type: model.PollingReturnTask}
+	cfg := model.PollingRulesConfig{Rules: []model.PollingRule{
+		{ID: model.PRFeedbackRuleID, Type: TypePRWait, Action: action,
+			Config: jsonBytes(Config{PRID: "42", Author: "alice", ConditionGroups: [][]string{{ConditionMergeChecks}, {ConditionAnswered}}})},
+		{ID: "merged", Type: TypePRWait, Action: model.TaskPollingAction{Type: model.PollingReturnTask, Column: model.TaskDone},
+			Config: jsonBytes(Config{PRID: "42", Author: "alice", ConditionGroups: [][]string{{ConditionMerged}}})},
+	}}
+	state := model.PollingRulesCursor{Generation: 1, Rules: map[string]model.PollingRuleState{
+		model.PRFeedbackRuleID: {Cursor: jsonBytes(PRCursor{Generation: 1, FeedbackClosed: true})},
+	}}
+	p := model.TaskPolling{TaskID: "feedback", SourceKey: "arcanum_changes:42", Generation: 1, Type: model.PollingRules,
+		Mode: model.PollingOnce, Action: action, Config: jsonBytes(cfg), Cursor: jsonBytes(state)}
+	tasks := []model.Task{{Column: model.TaskPollingColumn, Polling: &p}}
+	for _, want := range [][]string{{"search"}, {"search", "comments", "checks"}} {
+		if err := checker.Prepare(ctx, tasks); err != nil {
+			t.Fatal(err)
+		}
+		if err := reader.SearchOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := reader.SlowOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(commands.calls, want) {
+			t.Fatalf("generation %d sent %v, want %v", p.Generation, commands.calls, want)
+		}
+		p.Generation++
+	}
+}
+
+type sectionDemandCommands struct{ calls []string }
+
+func (r *sectionDemandCommands) Run(_ context.Context, _ string, args ...string) ([]byte, error) {
+	switch {
+	case slices.Contains(args, "search"):
+		r.calls = append(r.calls, "search")
+		return []byte(`{"review_requests":[{"id":42,"author":{"name":"alice"},"full_status":"open",
+			"common_status":"waiting_for_review","active_diff_set":{"id":9},"diff_sets":[{"id":9,"status":"published"}]}],"total_count":1}`), nil
+	case slices.Contains(args, "comments"):
+		r.calls = append(r.calls, "comments")
+		return []byte(`[]`), nil
+	case slices.Contains(args, "checks"):
+		r.calls = append(r.calls, "checks")
+		return []byte(`{"checks":[]}`), nil
+	default:
+		return nil, fmt.Errorf("unexpected CLI call: %v", args)
 	}
 }

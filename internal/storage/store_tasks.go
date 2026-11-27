@@ -248,7 +248,7 @@ func (s *Store) readTask(ctx context.Context, row *sql.Row) (*model.Task, error)
 		}
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id,coalesce(trigger_event_id,''),coalesce(target_thread_id,''),coalesce(thread_id,''),coalesce(turn_id,''),status,prompt,coalesce(error_type,''),coalesce(error_summary,''),created_at,
- (status='failed' AND coalesce(error_type,'')='daemon_restart' AND dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL AND `+currentReleaseRequestSQL+`)
+ (status='failed' AND coalesce(error_type,'')='daemon_restart' AND dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL AND `+currentReleaseRequestSQL+`), `+prPollingLaunchSQL+`, (`+prPollingRetrySQL+`)
  FROM external_launch_requests WHERE task_id=? ORDER BY created_at,id`, t.ID)
 	if err != nil {
 		return nil, err
@@ -256,7 +256,7 @@ func (s *Store) readTask(ctx context.Context, row *sql.Row) (*model.Task, error)
 	defer rows.Close()
 	for rows.Next() {
 		var r model.TaskRequestInfo
-		if err := rows.Scan(&r.ID, &r.TriggerEventID, &r.TargetThreadID, &r.ThreadID, &r.TurnID, &r.Status, &r.Prompt, &r.ErrorType, &r.ErrorSummary, &r.CreatedAt, &r.ReleaseRetry); err != nil {
+		if err := rows.Scan(&r.ID, &r.TriggerEventID, &r.TargetThreadID, &r.ThreadID, &r.TurnID, &r.Status, &r.Prompt, &r.ErrorType, &r.ErrorSummary, &r.CreatedAt, &r.ReleaseRetry, &r.PRPollingLaunch, &r.PRPollingRetry); err != nil {
 			return nil, err
 		}
 		t.Requests = append(t.Requests, r)
@@ -787,12 +787,6 @@ func cancelUnstartedTaskRequestsTx(ctx context.Context, tx *sql.Tx, id string, n
 }
 func (s *Store) SetTaskPolling(ctx context.Context, id string, in model.SetTaskPollingInput) (*model.Task, error) {
 	in.Polling = s.normalizeSourcePolling(in.Polling)
-	if err := s.validateResolvedTaskPolling(in.Polling); err != nil {
-		return nil, err
-	}
-	if err := validatePolling(in.Polling); err != nil {
-		return nil, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -803,6 +797,12 @@ func (s *Store) SetTaskPolling(ctx context.Context, id string, in model.SetTaskP
 		return nil, err
 	}
 	if err := checkTaskVersion(t, in.ExpectedVersion); err != nil {
+		return nil, err
+	}
+	if err := preparePRSectionSettings(t, &in.Polling); err != nil {
+		return nil, err
+	}
+	if err := s.validateResolvedTaskPolling(in.Polling); err != nil {
 		return nil, err
 	}
 	if err := validateCardPolling(*t, &in.Polling); err != nil {
@@ -979,7 +979,7 @@ func validateTaskPollingReadiness(t *model.Task, p model.TaskPolling) error {
 }
 
 func pollingLaunchRequiresChat(p model.TaskPolling) bool {
-	return p.Type != "cron" && p.Type != model.PollingRelease
+	return p.Type != "pr_wait" && p.Type != "cron" && p.Type != model.PollingRelease
 }
 
 func findTaskIdentityTx(ctx context.Context, tx *sql.Tx, sourceKey, threadID string, id *string) error {

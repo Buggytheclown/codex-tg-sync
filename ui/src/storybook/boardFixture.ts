@@ -112,7 +112,7 @@ function backlogExamples(): Partial<Task>[] {
   ];
 }
 
-export function createBoardFixture(visitID: string = crypto.randomUUID(), { dense, longList, release }: { dense?: boolean; longList?: boolean; release?: "assembling" | "released" | "retry" | "archive" } = {}) {
+export function createBoardFixture(visitID: string = crypto.randomUUID(), { dense, longList, prSections, release }: { dense?: boolean; prSections?: boolean; longList?: boolean; release?: "assembling" | "released" | "retry" | "archive" } = {}) {
   const id = (key: string) => `storybook-${visitID}-${key}`;
   const sample: Task[] = [
     { ...examplePR(), id: id("review") },
@@ -132,6 +132,34 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
     backlogExamples().forEach((task, index) => sample.push(exampleTask({
       ...task, id: id(`backlog-${index}`), position: (index + 2) * 1024,
     })));
+  }
+  if (prSections) {
+    for (const type of ["pr_changes_source", "pr_review_source"] as const) {
+      const task = exampleSource(type);
+      const feedback = type === "pr_changes_source";
+      const p = task.polling!;
+      const definition = p.action.child_definition!;
+      sample.push({
+        ...task, id: id(type), source_key: feedback ? "source:arcanum_changes" : "source:arcanum_review",
+        polling: {
+          ...p, config: { login: "demo-user", interval_seconds: 60, on_discovery: feedback ? "wait_for_event" : "immediate" },
+          action: {
+            type: "create_task", column: "todo", initial_launch: feedback ? { mode: "manual" } : { mode: "trusted_authors", authors: ["demo-reviewer"] },
+            child_definition: {
+              ...definition, config: { ...definition.config, initial_prompt: feedback ? "Fix {{pr_url}}" : "Review {{pr_url}}" },
+              polling: {
+                type: "rules", mode: "once", action: { type: "return_task" },
+                config: { rules: [{
+                  id: feedback ? "feedback" : "review-wait", type: "pr_wait",
+                  config: { pr_id: "{{pr_id}}", interval_seconds: 60, condition_groups: feedback ? [["request_changes"], ["merge_checks_failed"]] : [["new_commit", "all_answered"]] },
+                  action: { type: "resume_task", column: "todo", prompt: feedback ? "Fix {{pr_url}}" : "Review updates in {{pr_url}}" },
+                }] },
+              },
+            },
+          },
+        },
+      });
+    }
   }
   const tasks = new Map(sample.map(task => [task.id, task]));
   let refreshed = false;

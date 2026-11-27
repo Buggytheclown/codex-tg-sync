@@ -1,3 +1,5 @@
+import Gear from "@gravity-ui/icons/Gear";
+import { Button, Icon } from "@gravity-ui/uikit";
 import type { ReactNode } from "react";
 import { PausedWatchMarker, boardSectionLabels, type BoardSectionID } from "./PersonalPRBoard";
 
@@ -12,7 +14,7 @@ function scrollUp(root: HTMLElement | null, delta: number) {
   else window.scrollBy({ top: delta, behavior: "instant" });
 }
 
-export function BoardSection({ id, count, notice, pausedWatch, collapsed, disabled, onToggle, children }: {
+export function BoardSection({ id, count, notice, pausedWatch, collapsed, disabled, onToggle, settings, children }: {
   id: BoardSectionID;
   count: number;
   notice?: string;
@@ -20,6 +22,7 @@ export function BoardSection({ id, count, notice, pausedWatch, collapsed, disabl
   collapsed: boolean;
   disabled: boolean;
   onToggle: () => void;
+  settings?: { label: string; open: (trigger: HTMLButtonElement) => void };
   children: ReactNode;
 }) {
   const label = boardSectionLabels[id];
@@ -50,6 +53,11 @@ export function BoardSection({ id, count, notice, pausedWatch, collapsed, disabl
         <span className="count board-section-count" aria-hidden="true">{notice ? "—" : count}</span>
         <span id={countID} hidden>{notice ? `Count unknown. ${notice}` : `${count} ${unit}${count === 1 ? "" : "s"}`}{watchHint && `. ${watchHint}`}</span>
       </button>
+      {settings && <Button type="button" view="flat" size="s" className="board-section-settings"
+        aria-label={settings.label} title={settings.label} disabled={disabled}
+        onClick={event => settings.open(event.currentTarget)}>
+        <Icon data={Gear} size={16} />
+      </Button>}
     </h2>
     <div id={bodyID} className="board-section-body" inert={collapsed} aria-hidden={collapsed || undefined}
       onFocus={event => {

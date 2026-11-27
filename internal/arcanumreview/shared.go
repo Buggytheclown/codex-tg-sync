@@ -87,6 +87,7 @@ type SharedReader struct {
 	facts            map[int64]PRObservation
 	slow             map[int64]slowObservation
 	searches         map[string]searchObservation
+	sectionSearches  map[string]searchObservation
 	releaseHistory   bool
 
 	personalOutgoing string
@@ -435,6 +436,19 @@ func (r *SharedReader) SearchOnce(ctx context.Context) error {
 		run(q, nil)
 	}
 	if len(personalSearches) > 0 {
+		// Discovery consumes both personal searches from this completed pass.
+		r.mu.Lock()
+		r.sectionSearches = make(map[string]searchObservation, 2)
+		for _, query := range []string{r.personalOutgoing, r.personalAssigned} {
+			if observation, ok := r.searches[query]; ok {
+				if r.personalFailures[query] {
+					observation.result.Complete = false
+				}
+				r.sectionSearches[query] = observation
+			}
+		}
+		r.mu.Unlock()
+		r.signal()
 		if err := r.reconcilePersonalTickets(ctx, personalSearches); err != nil {
 			failures = append(failures, err)
 		}
@@ -895,4 +909,43 @@ func (r *SharedReader) noteSlowStart(position int, started time.Time) {
 	defer r.mu.Unlock()
 	r.slowPosition = position
 	r.queueStepStarted = started
+}
+
+// SectionPRs returns authoritative discovery data already collected by the board.
+func (r *SharedReader) SectionPRs(outgoing bool) ([]SearchItem, time.Time, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	query := r.personalAssigned
+	if outgoing {
+		query = r.personalOutgoing
+	}
+	o, ok := r.sectionSearches[query]
+	if !ok || r.now().Sub(o.at) > 2*SearchInterval {
+		return nil, time.Time{}, nil
+	}
+	if o.err != nil {
+		return nil, time.Time{}, o.err
+	}
+	if !o.result.Complete {
+		return nil, time.Time{}, nil
+	}
+	var result []SearchItem
+	for _, pr := range o.result.Items {
+		fact := r.facts[pr.ID]
+		if pr.Snapshot.Status != "open" || r.terminal[pr.ID] || r.pendingMergeLocked(pr.ID) ||
+			(fact.StartedAt.After(o.at) && fact.Snapshot.Status == "discarded") {
+			continue
+		}
+		isAuthor := strings.EqualFold(pr.Author.Name, r.personalLogin)
+		if outgoing {
+			published, _ := pr.activePublished()
+			if !isAuthor || !published {
+				continue
+			}
+		} else if isAuthor || pr.Snapshot.PublishedDiffID == 0 {
+			continue
+		}
+		result = append(result, pr)
+	}
+	return result, o.at, nil
 }

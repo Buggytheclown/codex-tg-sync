@@ -37,6 +37,11 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 		if err := upgradeImportedSourceLaunchTx(ctx, tx, sourceID, in); err != nil {
 			return nil, err
 		}
+		if in.PRSection {
+			if err := upgradePRSectionTx(ctx, tx, sourceID); err != nil {
+				return nil, err
+			}
+		}
 		if err := tx.Commit(); err != nil {
 			return nil, err
 		}
@@ -216,6 +221,11 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 	}
 	if err := upgradeImportedSourceLaunchTx(ctx, tx, sourceID, in); err != nil {
 		return nil, err
+	}
+	if in.PRSection {
+		if err := upgradePRSectionTx(ctx, tx, sourceID); err != nil {
+			return nil, err
+		}
 	}
 	if err := addTaskEventTx(ctx, tx, sourceID, "source_imported", map[string]string{"key": in.Key}); err != nil {
 		return nil, err

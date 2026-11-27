@@ -41,15 +41,12 @@ func TestTaskWorkflowSaveValidatesResultingSettings(t *testing.T) {
 }
 
 func TestTaskWorkflowSaveRejectedChangesRollBack(t *testing.T) {
-	for _, reason := range []string{"stale", "missing continuation", "missing chat", "invalid shape", "adapter validation", "source action", "source owner"} {
+	for _, reason := range []string{"stale", "missing continuation", "invalid shape", "adapter validation", "source action", "source owner"} {
 		t.Run(reason, func(t *testing.T) {
 			s := openTestStore(t)
 			ctx := context.Background()
 			p := model.TaskPolling{Type: "pr_wait", Mode: model.PollingOnce, Config: json.RawMessage(`{"pr_id":"1"}`), Action: model.TaskPollingAction{Type: model.PollingReturnTask}}
 			thread := "chat"
-			if reason == "missing chat" {
-				thread = ""
-			}
 			if reason == "source owner" {
 				p.Mode = model.PollingRepeat
 				p.Action = model.TaskPollingAction{Type: model.PollingCreateTask, ChildDefinition: &model.TaskDefinition{Title: "child", Config: model.TaskConfig{InitialPrompt: "first"}}}
@@ -68,11 +65,8 @@ func TestTaskWorkflowSaveRejectedChangesRollBack(t *testing.T) {
 			case "stale":
 				input.ExpectedVersion--
 				want = ErrTaskConflict
-			case "missing continuation", "missing chat":
+			case "missing continuation":
 				p.Action.Type = model.PollingResumeTask
-				if reason == "missing chat" {
-					input.Config.ContinuationPrompt = "continue"
-				}
 			case "invalid shape":
 				p.Mode = model.PollingRepeat
 			case "adapter validation":

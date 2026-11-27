@@ -29,6 +29,7 @@ const (
 )
 
 type Config struct {
+	OnDiscovery        string     `json:"on_discovery,omitempty"`
 	DelayMinutes       *int       `json:"delay_minutes,omitempty"`
 	ConditionGroups    [][]string `json:"condition_groups,omitempty"`
 	CheckMergeFailures bool       `json:"check_merge_failures,omitempty"`
@@ -84,6 +85,10 @@ func Validate(p model.TaskPolling) error {
 	c, err := DecodeConfig(p)
 	if err != nil {
 		return err
+	}
+	if c.OnDiscovery != "" && ((p.Type != TypeChanges && p.Type != TypeReview) ||
+		(c.OnDiscovery != model.PRDiscoveryImmediate && c.OnDiscovery != model.PRDiscoveryWait)) {
+		return errors.New("invalid PR discovery launch timing")
 	}
 	if c.CheckMergeFailures && p.Type != TypeChanges {
 		return errors.New("check_merge_failures is only supported for PR feedback sources")

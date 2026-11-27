@@ -13,6 +13,7 @@ import (
 // replies. Arming refreshes tracked open issues, but never overwrites the head
 // before comparing: changes while the user reviewed results must stay visible.
 type PRCursor struct {
+	FeedbackClosed    bool                     `json:"feedback_closed,omitempty"`
 	Terminal          bool                     `json:"terminal,omitempty"`
 	ObservedErrors    map[string]string        `json:"observed_errors,omitempty"`
 	Observations      map[string]string        `json:"observations,omitempty"`

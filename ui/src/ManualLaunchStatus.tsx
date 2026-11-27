@@ -32,13 +32,17 @@ export function ManualLaunchStatus({ task, compact }: { task: LaunchCard; compac
   </Feedback>;
 }
 
-export function ReleaseRetry({ task }: { task: Omit<LaunchCard, "requests"> & { requests: RequestInfo[] } }) {
-  const request = [...task.requests].reverse().find(request => request.release_retry);
+export function PollingLaunchStatus({ task }: { task: Omit<LaunchCard, "requests"> & { requests: RequestInfo[] } }) {
+  const request = [...task.requests].reverse().find(request => request.release_retry ||
+    (request.pr_polling_launch && (request.status === "failed" || request.status === "outcome_unknown")));
   const [last, setLast] = useState<{ id: string; pending?: boolean; accepted?: boolean; error?: string }>();
   if (!request || task.column === "done") return null;
   const attempt = last?.id === request.id ? last : undefined;
+  const retry = request.release_retry || request.pr_polling_retry;
+  const label = request.status === "outcome_unknown" ? "Launch outcome unknown" :
+    request.release_retry ? "Синк прервался до отправки промпта" : "PR launch failed";
   return <Feedback role="alert"
-    actions={<Button size="s" disabled={attempt?.pending || attempt?.accepted} onClick={async () => {
+    actions={retry && <Button size="s" disabled={attempt?.pending || attempt?.accepted} onClick={async () => {
       setLast({ id: request.id, pending: true });
       try {
         await api(`/v1/tasks/${task.id}/launch-retry`, "POST", { request_id: request.id });
@@ -47,6 +51,6 @@ export function ReleaseRetry({ task }: { task: Omit<LaunchCard, "requests"> & { 
         setLast({ id: request.id, error: (err as Error).message });
       }
     }}>Retry</Button>}>
-    {request.error_summary || "Синк прервался до отправки промпта"}{attempt?.error && ` · ${attempt.error}`}
+    {request.error_summary || label}{attempt?.error && ` · ${attempt.error}`}
   </Feedback>;
 }

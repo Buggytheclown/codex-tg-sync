@@ -34,17 +34,17 @@ it('uses the configured PR target and saves config and waiting together before s
   await waitFor(() => expect(activate).toHaveBeenCalledOnce());
   expect(activate.mock.calls[0][0].version).toBe(2);
 });
-it('requires chat for continuation, offers attachment outside the settings form and switches to return action', async () => {
-  const t = task({ polling: polling() }); const link = vi.fn(async () => ({ ...t, thread_id: 'chat', version: 2 }));
-  render(<WorkflowForm task={t} busy={false} onSave={vi.fn()} onActivate={vi.fn()} onLink={link} />);
-  expect((screen.getByRole('button', { name: 'Activate waiting' }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Link chat' }));
-  const chat = screen.getByLabelText('Chat ID or link');
-  expect(chat.closest('form')!.parentElement!.closest('form')).toBeNull();
-  fireEvent.change(chat, { target: { value: 'chat' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Attach chat' }));
-  await waitFor(() => expect(link).toHaveBeenCalledWith('chat', 1));
+it('arms PR polling without a chat and can switch to a return action', async () => {
+  const rules = newRules();
+  rules.config.rules![0].config.pr_id = '123';
+  rules.config.rules![0].action = { type: 'resume_task', column: 'todo', prompt: 'Follow up' };
+  const t = task({ polling: rules });
+  const activate = vi.fn(async () => ({ ...t, version: 2, column: 'polling' as const }));
+  render(<WorkflowForm task={t} busy={false} onSave={vi.fn()} onActivate={activate} onLink={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Activate waiting' }));
+  await waitFor(() => expect(activate).toHaveBeenCalledOnce());
   rulePrompt();
+  expect(screen.getByText(/Uses the linked chat or creates one at launch/)).toBeTruthy();
   fireEvent.click(screen.getByRole('combobox', { name: 'Prompt launch' }));
   fireEvent.click(screen.getByRole('option', { name: 'No launch' }));
   expect(screen.queryByText('Codex chat required')).toBeNull();
@@ -71,19 +71,15 @@ it('saves an incomplete inactive continuation while activation stays blocked', a
   expect(save.mock.calls[0][0]).toMatchObject({ polling: { config: { rules: [{ config: { pr_id: '789' }, action: { prompt: '' } }] } } });
   expect((screen.getByRole('button', { name: 'Activate waiting' }) as HTMLButtonElement).disabled).toBe(true);
 });
-it('preserves workflow drafts while attaching the required chat', async () => {
-  const t = task({ polling: polling() }); const link = vi.fn(async () => ({ ...t, thread_id: 'chat', version: 2 }));
-  const view = render(<WorkflowForm task={t} busy={false} onSave={vi.fn()} onActivate={vi.fn()} onLink={link} />);
+it('preserves workflow drafts when an optional chat is linked elsewhere', () => {
+  const t = task({ polling: polling() });
+  const props = { busy: false, onSave: vi.fn(), onActivate: vi.fn(), onLink: vi.fn() };
+  const view = render(<WorkflowForm task={t} {...props} />);
   fireEvent.change(ruleSource(), { target: { value: '456' } });
   fireEvent.change(rulePrompt(), { target: { value: 'My follow up' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Link chat' }));
-  fireEvent.change(screen.getByLabelText('Chat ID or link'), { target: { value: 'chat' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Attach chat' }));
-  await waitFor(() => expect(link).toHaveBeenCalledOnce());
-  view.rerender(<WorkflowForm task={await link.mock.results[0].value} busy={false} onSave={vi.fn()} onActivate={vi.fn()} onLink={link} />);
+  view.rerender(<WorkflowForm task={{ ...t, thread_id: 'chat', version: 2 }} {...props} />);
   expect((ruleSource() as HTMLInputElement).value).toBe('456');
   expect((rulePrompt() as HTMLTextAreaElement).value).toBe('My follow up');
-  expect(screen.queryByText('Codex chat required')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reload latest settings' })).toBeNull();
 });
 it('saves failed merge checks as an independent ANY condition', async () => {

@@ -20,6 +20,7 @@ export type TaskConfig = {
   execution: ExecutionSettings;
 };
 export type PollConfig = {
+  on_discovery?: "immediate" | "wait_for_event";
   delay_minutes?: number;
   rules?: PollingRule[];
   condition_groups?: string[][];
@@ -61,6 +62,8 @@ export type Polling = {
 export type PollingRule = Pick<Polling, "type" | "config" | "action"> & { id: string; title?: string };
 export type RequestInfo = {
   release_retry?: boolean;
+  pr_polling_launch?: boolean;
+  pr_polling_retry?: boolean;
   id: string;
   status: string;
   prompt: string;
@@ -277,6 +280,9 @@ export function pollingProblem(p?: Polling, child = false): string {
     if (!d?.title.trim()) return "Enter the title for created tasks.";
     if (policy?.mode !== "none" && !d.config.initial_prompt.trim())
       return "Enter the prompt for created tasks.";
+    if (p.config.on_discovery === "wait_for_event" &&
+        d.polling?.type !== "pr_wait" && !d.polling?.config.rules?.some(rule => rule.type === "pr_wait"))
+      return "Add a PR rule to wait for an event.";
     if (d.polling) {
       if (p.type === "cron" && d.polling.type === "pr_wait") {
         if (!/^[1-9]\d*$/.test(d.polling.config.pr_id || ""))
@@ -403,7 +409,7 @@ export function promptRules(p?: Polling): PollingRule[] {
 }
 
 export function pollingLaunchRequiresChat(rule: PollingRule) {
-  return rule.type !== "cron" && rule.type !== "release_prod";
+  return !["pr_wait", "cron", "release_prod"].includes(rule.type);
 }
 
 export function newRules(): Polling { return { type: 'rules', mode: 'once', config: { rules: [defaultRule()] }, action: { type: 'return_task' } }; }

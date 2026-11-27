@@ -789,6 +789,7 @@ func TestPollingLaunchChoosesChat(t *testing.T) {
 		kind, config, key, payload string
 	}{
 		{"cron", `{"cron":"0 9 * * *","timezone":"UTC"}`, "cron:2026-01-01T09:00:00Z", `{}`},
+		{"pr_wait", `{"pr_id":"42","condition_groups":[["request_changes"]]}`, "wait:1", `{"pr_id":"42"}`},
 		{model.PollingRelease, `{"delay_minutes":15}`, "release:1", `{"release_pr_id":"42"}`},
 	} {
 		for _, mode := range []struct {
@@ -833,6 +834,11 @@ func TestPollingLaunchChoosesChat(t *testing.T) {
 					t.Fatal(task, err)
 				}
 				id := task.Requests[0].ID
+				if trigger.kind == "pr_wait" {
+					if err := s.RetryPRProcess(ctx, task.ID, id); err == nil {
+						t.Fatal("retry admitted a pending PR polling request")
+					}
+				}
 				s.dispatchExternalLaunchRequest(ctx, id)
 				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10); err != nil || len(due) != 0 {
 					t.Fatal("auto-start before visibility", due, err)

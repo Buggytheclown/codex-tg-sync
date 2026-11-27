@@ -753,3 +753,13 @@ Desktop prefill and model choice. These last checks require an interactive host.
   Review cases cover a leading ticket, the PR number fallback and an older queued request.
   Browser and Telegram verification of new live feedback uses controlled
   fixtures distinct from the existing working board.
+
+### PR section automation
+
+- The configured board story exercises the two section gears, collapsed
+  headings, launch timing saves and keyboard focus return.
+- The runner and SQLite tests cover combined discovery, more than five
+  candidates, canonical identity, bootstrap idempotence, on-event and immediate
+  first review approval, and stable PR chat naming.
+- The dispatch test covers PR waits with or without a chat, the frozen rule
+  prompt, Start and Dismiss, and rejection of Retry before approval.

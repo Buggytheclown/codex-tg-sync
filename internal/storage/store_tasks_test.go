@@ -526,15 +526,15 @@ func TestTaskDefinitionCopiesDataWithoutRecursiveVariableExpansion(t *testing.T)
 	}
 }
 
-func TestTaskPollingActivationRequiresReadyContinuation(t *testing.T) {
+func TestTaskPollingActivationNeedsPromptButCanCreateChat(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
 	task, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "not ready", Config: model.TaskConfig{ContinuationPrompt: "continue"}, Polling: &model.TaskPolling{Type: "pr_wait", Mode: model.PollingOnce, Config: []byte(`{"pr_id":"1"}`), Action: model.TaskPollingAction{Type: model.PollingResumeTask}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.MoveTask(ctx, task.ID, model.MoveTaskInput{ExpectedVersion: task.Version, Column: model.TaskPollingColumn}); !errors.Is(err, ErrTaskInvalid) {
-		t.Fatalf("unlinked activated: %v", err)
+	if _, err := s.MoveTask(ctx, task.ID, model.MoveTaskInput{ExpectedVersion: task.Version, Column: model.TaskPollingColumn}); err != nil {
+		t.Fatalf("unlinked PR wait: %v", err)
 	}
 	linked, err := s.CreateTask(ctx, model.CreateTaskInput{Title: "linked", ThreadID: "thread", Polling: &model.TaskPolling{Type: "pr_wait", Mode: model.PollingOnce, Config: []byte(`{"pr_id":"1"}`), Action: model.TaskPollingAction{Type: model.PollingResumeTask}}})
 	if err != nil {

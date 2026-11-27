@@ -101,7 +101,7 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
       {panel === 'run' && <>
         <BoardSelect label="Prompt launch" value={launch} options={launchOptions} onChange={setLaunch} />
         {launch !== 'none' && <>
-          <Field label={needsChat ? "Continuation prompt" : "Launch prompt"}><BoardTextArea rows={3} value={action.prompt || ''} onChange={e => onChange({ ...rule, action: { ...action, prompt: e.target.value } })} /></Field>
+          <Field label={rule.type === "pr_wait" ? "Continuation prompt" : "Launch prompt"}><BoardTextArea rows={3} value={action.prompt || ''} onChange={e => onChange({ ...rule, action: { ...action, prompt: e.target.value } })} /></Field>
           {promptSettings}
           <p className="note">{launch === 'auto' ? 'Starts automatically when the chat is idle.' : 'Starts after Telegram approval.'} {!needsChat && 'Uses the linked chat or creates one at launch.'} The task moves to TODO.</p>
         </>}

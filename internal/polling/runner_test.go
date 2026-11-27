@@ -165,3 +165,57 @@ func TestRunnerUsesCompactRegistrationAndDisablesArchivedIDsAfterRestart(t *test
 		t.Fatal("Done/deleted poller remained registered")
 	}
 }
+
+type sectionRunnerStore struct {
+	runnerStore
+	tasks   []model.Task
+	batches [][]model.PRSectionBatch
+}
+
+func (s *sectionRunnerStore) ListPollingTasks(context.Context) ([]model.Task, error) {
+	return s.tasks, nil
+}
+
+func (s *sectionRunnerStore) AcceptPRSections(_ context.Context, batches []model.PRSectionBatch, _ int64) (int, error) {
+	s.batches = append(s.batches, batches)
+	return 0, nil
+}
+
+type sectionRunnerChecker struct {
+	runnerChecker
+	snapshots map[string]model.TimeString
+}
+
+func (c *sectionRunnerChecker) sectionDiscovery(task model.Task) (model.PRSectionBatch, error) {
+	return model.PRSectionBatch{SourceID: task.ID, Generation: task.Polling.Generation, ObservedAt: c.snapshots[task.ID]}, nil
+}
+
+func TestRunnerReconcilesBothSectionsInOneBatchPerObservation(t *testing.T) {
+	active := func(id, key, kind string) model.Task {
+		return model.Task{ID: id, SourceKey: key, Column: model.TaskPollingColumn,
+			Polling: &model.TaskPolling{TaskID: id, Type: kind, Config: json.RawMessage(`{"on_discovery":"immediate"}`), Generation: 5}}
+	}
+	store := &sectionRunnerStore{tasks: []model.Task{
+		active("out", model.PRFeedbackSourceKey, TypeChanges),
+		active("in", model.PRReviewSourceKey, TypeReview),
+	}}
+	checker := &sectionRunnerChecker{snapshots: map[string]model.TimeString{"out": "first-out", "in": "first-in"}}
+	r := NewRunner(store, checker, 77)
+	ctx := context.Background()
+
+	for range 2 {
+		if err := r.PollOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.batches) != 1 || len(store.batches[0]) != 2 || checker.calls != 0 {
+		t.Fatalf("expected one combined batch and no individual poll: %+v, calls=%d", store.batches, checker.calls)
+	}
+	checker.snapshots = map[string]model.TimeString{"out": "next-out"}
+	if err := r.PollOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.batches) != 2 || len(store.batches[1]) != 1 || store.batches[1][0].SourceID != "out" {
+		t.Fatalf("the incomplete role blocked the current one: %+v", store.batches)
+	}
+}

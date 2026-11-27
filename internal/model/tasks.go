@@ -41,6 +41,7 @@ type TaskPollingAction struct {
 	ChildDefinition *TaskDefinition   `json:"child_definition,omitempty"`
 }
 type TaskPolling struct {
+	SourceKey     string            `json:"-"`
 	LinkedPR      string            `json:"-"`
 	TaskID        string            `json:"task_id"`
 	Type          string            `json:"type"`
@@ -81,17 +82,19 @@ type Task struct {
 	Requests     []TaskRequestInfo    `json:"requests"`
 }
 type TaskRequestInfo struct {
-	ReleaseRetry   bool       `json:"release_retry,omitempty"`
-	ID             string     `json:"id"`
-	TriggerEventID string     `json:"trigger_event_id"`
-	TargetThreadID string     `json:"target_thread_id"`
-	ThreadID       string     `json:"thread_id"`
-	TurnID         string     `json:"turn_id"`
-	Status         string     `json:"status"`
-	Prompt         string     `json:"prompt"`
-	ErrorType      string     `json:"error_type"`
-	ErrorSummary   string     `json:"error_summary"`
-	CreatedAt      TimeString `json:"created_at"`
+	PRPollingLaunch bool       `json:"pr_polling_launch,omitempty"`
+	PRPollingRetry  bool       `json:"pr_polling_retry,omitempty"`
+	ReleaseRetry    bool       `json:"release_retry,omitempty"`
+	ID              string     `json:"id"`
+	TriggerEventID  string     `json:"trigger_event_id"`
+	TargetThreadID  string     `json:"target_thread_id"`
+	ThreadID        string     `json:"thread_id"`
+	TurnID          string     `json:"turn_id"`
+	Status          string     `json:"status"`
+	Prompt          string     `json:"prompt"`
+	ErrorType       string     `json:"error_type"`
+	ErrorSummary    string     `json:"error_summary"`
+	CreatedAt       TimeString `json:"created_at"`
 }
 type TaskDefinition struct {
 	CardType    string       `json:"card_type,omitempty"`
@@ -178,6 +181,7 @@ type TaskPollingOutcome struct {
 // TaskSourceImport is a once-only bridge from a retired source owner. Keys are
 // durable source-cycle/occurrence identities selected by the source adapter.
 type TaskSourceImport struct {
+	PRSection  bool
 	Column     string
 	Key        string
 	Title      string

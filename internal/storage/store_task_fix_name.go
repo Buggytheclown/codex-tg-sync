@@ -31,9 +31,10 @@ func (s *Store) ReviewChatName(ctx context.Context, t *model.Task) (string, erro
 	// Older requests can recover the summary from the original import or board cache.
 	var title string
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(
+ (SELECT nullif(json_extract(payload_json,'$.pr_title'),'') FROM task_events WHERE task_id=? AND event_key=? AND result_task_id=? AND kind=?),
  (SELECT nullif(json_extract(payload_json,'$.pr_title'),'') FROM task_events WHERE task_id=? AND event_key=?),
  (SELECT nullif(title,'') FROM external_launch_requests WHERE task_id=? AND id=? AND source='arcanum_review'),
- (SELECT summary FROM arcanum_board_pr WHERE pr_id=?),'')`, t.SourceTaskID, t.SourceKey, t.ID, "arcanum_review:"+t.ArcanumPRID, t.ArcanumPRID).Scan(&title)
+ (SELECT summary FROM arcanum_board_pr WHERE pr_id=?),'')`, t.SourceTaskID, "section:"+t.ArcanumPRID, t.ID, model.PRSectionEvent, t.SourceTaskID, t.SourceKey, t.ID, "arcanum_review:"+t.ArcanumPRID, t.ArcanumPRID).Scan(&title)
 	if err != nil || strings.TrimSpace(title) == "" {
 		return "", err
 	}

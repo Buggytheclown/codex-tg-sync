@@ -712,3 +712,24 @@ with the card, grouped by operation. Rule changes use the rule identity and
 show the configured name. Poller runtime and projected external statuses stay
 outside the field history. Old events use the values their payloads contain.
 The local board guard also covers historical prompts and descriptions.
+
+## PR section automation
+
+Outgoing and Assigned each open the existing source settings from their heading.
+The two imported source identities and their history survive the move. The
+saved timing selects a first request on discovery or an active PR wait on the
+new card. PR feedback copies one set of rules for all event cycles and uses
+the same feedback action for an immediate launch. Assigned's first Auto
+launch requires a confirmed author in the saved trust list.
+
+Each complete personal search pass makes its two views available to the same
+runner. A single local selection finds the PR IDs without a canonical card.
+Creation, provenance and any initial launch requests are written in one
+transaction. Done and manual PR cards take part in deduplication. Active rule
+detail reads continue to use the shared Arcanum budget.
+
+PR rules can create a chat on demand through the same approved request path
+as Cron and Release Watch. Retry requires proof the prompt was unsent and
+applies to an admitted launch. A rule's configured destination is independent
+of chat readiness. Legacy PR waits without an explicit destination still use
+Inbox.

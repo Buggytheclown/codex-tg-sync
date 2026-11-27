@@ -26,20 +26,21 @@ type PollingStatus interface {
 // Runner checks bounded batches serially. SQLite generation guards accept each
 // outcome only while its original configuration still owns the polling task.
 type Runner struct {
-	store            PollingStore
-	checker          PollingChecker
-	status           PollingStatus
-	topicID          int64
-	now              func() time.Time
-	lastFinishedAt   time.Time
-	cronReadyAt      time.Time
-	registered       map[string]bool
-	registeredLoaded bool
-	nextTaskOffset   int
+	store               PollingStore
+	checker             PollingChecker
+	status              PollingStatus
+	topicID             int64
+	now                 func() time.Time
+	lastFinishedAt      time.Time
+	cronReadyAt         time.Time
+	registered          map[string]bool
+	registeredLoaded    bool
+	nextTaskOffset      int
+	sectionObservations map[string]sectionObservation
 }
 
 func NewRunner(store PollingStore, checker PollingChecker, topicID int64) *Runner {
-	r := &Runner{store: store, checker: checker, topicID: topicID, now: time.Now, registered: map[string]bool{}}
+	r := &Runner{store: store, checker: checker, topicID: topicID, now: time.Now, registered: map[string]bool{}, sectionObservations: map[string]sectionObservation{}}
 	r.status, _ = store.(PollingStatus)
 	return r
 }
@@ -129,7 +130,7 @@ func (r *Runner) PollOnce(ctx context.Context) error {
 				index := (start + i) % len(compactTasks)
 				t := compactTasks[index]
 				r.nextTaskOffset = (index + 1) % len(compactTasks)
-				if t.Polling != nil && t.Polling.Type != TypeCron {
+				if t.Polling != nil && t.Polling.Type != TypeCron && !managedPRSection(t) {
 					selected = append(selected, *t.Polling)
 				}
 			}
@@ -137,6 +138,9 @@ func (r *Runner) PollOnce(ctx context.Context) error {
 		due = selected
 	}
 	var failures []error
+	if err := r.reconcilePRSections(ctx, compactTasks); err != nil {
+		failures = append(failures, err)
+	}
 	for _, p := range due {
 		if ctx.Err() != nil {
 			return errors.Join(append(failures, ctx.Err())...)

@@ -183,6 +183,17 @@ func (s *Service) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPo
 	}
 	return accepted, err
 }
+func (s *Service) AcceptPRSections(ctx context.Context, batches []model.PRSectionBatch, topicID int64) (int, error) {
+	s.taskLaunchMu.Lock()
+	defer s.taskLaunchMu.Unlock()
+	created, err := s.store.AcceptPRSections(ctx, batches, topicID)
+	if err == nil && created > 0 {
+		s.wakeExternalLaunchRenderer()
+		s.wakeSyncReconcile()
+	}
+	return created, err
+}
+
 func (s *Service) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImport) (*model.Task, error) {
 	return s.store.BootstrapTaskSource(ctx, in)
 }

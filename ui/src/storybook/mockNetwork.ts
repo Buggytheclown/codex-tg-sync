@@ -70,6 +70,7 @@ export type BoardOptions = {
   slowOverview?: boolean;
   refresh?: boolean;
   dense?: boolean;
+  prSections?: boolean;
   longList?: boolean;
   pausedWatch?: boolean;
   syncNotice?: string;
@@ -206,6 +207,11 @@ export function createBoardSession(options: BoardOptions) {
     }),
     http.get<{ id: string }>("/v1/tasks/:id/events", ({ params }) => HttpResponse.json(board.events(params.id))),
     http.get("/v1/tasks/:id/chat-name", () => HttpResponse.json({ name: "Review payment retries" })),
+    http.put<{ id: string }, { expected_version: number; polling: Task["polling"] }>("/v1/tasks/:id/polling", async ({ params, request }) => {
+      const { expected_version, polling } = await request.json();
+      const saved = board.save(params.id, expected_version, { polling });
+      return saved ? HttpResponse.json(saved) : failure(409, "Demo source or version changed.");
+    }),
     http.patch<{ id: string }, SaveBody>("/v1/tasks/:id", async ({ params, request }) => {
       const { expected_version, ...fields } = await request.json();
       await wait(signal, options.slowOverview ? 1800 : 350);

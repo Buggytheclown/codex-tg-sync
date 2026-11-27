@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -154,4 +156,72 @@ func taskFromDefinition(def model.TaskDefinition, sourceID string, event model.P
 		return model.Task{}, err
 	}
 	return t, nil
+}
+
+// insertPollingChildTx writes a materialized child and its provenance together.
+func (s *Store) insertPollingChildTx(ctx context.Context, tx *sql.Tx, source model.Task, child *model.Task, event model.PollingEvent) error {
+	var err error
+	child.Title, err = sourceChildTitle(source, child.Title, event)
+	if err != nil {
+		return err
+	}
+	if err := insertTaskTx(ctx, tx, *child); err != nil {
+		return err
+	}
+	if source.Polling.Type == "pr_changes_source" && child.CardType == model.CardPR {
+		candidate, err := feedbackNameTx(ctx, tx, event.Title)
+		if err != nil {
+			return err
+		}
+		if err := saveFixNameCandidateTx(ctx, tx, child.ID, candidate); err != nil {
+			return err
+		}
+	}
+	if child.Polling == nil {
+		return nil
+	}
+	if err := freezeMergeChoice(child.Polling, child.SourceKey, source.Polling.Type); err != nil {
+		return err
+	}
+	if err := s.validateResolvedTaskPolling(*child.Polling); err != nil {
+		return err
+	}
+	if err := validatePolling(*child.Polling); err != nil {
+		return err
+	}
+	return setPollingTx(ctx, tx, *child.Polling)
+}
+
+func enqueuePollingLaunchTx(ctx context.Context, tx *sql.Tx, target model.Task, eventID, source, author, prompt, threadID string, autoStart bool, topicID int64, now model.TimeString) error {
+	if strings.TrimSpace(prompt) == "" || topicID == 0 {
+		return fmt.Errorf("%w: launch needs prompt and Telegram approval topic", ErrTaskInvalid)
+	}
+	sender := author
+	if sender == "" {
+		sender = source
+	}
+	cfg := normalizeConfig(target.Config).Execution
+	if reserved, err := boardChatReservedTx(ctx, tx, target.ID); err != nil {
+		return err
+	} else if reserved {
+		return ErrTaskConflict
+	}
+	request := model.ExternalLaunchRequest{
+		ID: uuid.NewString(), Source: source, ExternalID: eventID, Sender: sender, AutoStart: autoStart,
+		Title: target.Title, SafePreview: prompt, SourceURL: target.SourceURL, Prompt: prompt,
+		CWD: cfg.CWD, Model: cfg.Model, ReasoningEffort: cfg.ReasoningEffort, ApprovalPolicy: &cfg.ApprovalPolicy,
+		ApprovalsReviewer: &cfg.ApprovalsReviewer, SandboxMode: &cfg.SandboxMode, Status: model.ExternalLaunchPendingApproval,
+		TelegramTopicID: topicID, TaskID: target.ID, TriggerEventID: eventID, TargetThreadID: threadID, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := validateExternalLaunchRequest(request, request.Source); err != nil {
+		return err
+	}
+	n, err := insertExternalLaunchRequestTx(ctx, tx, request)
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("%w: task event request already exists", ErrTaskConflict)
+	}
+	return nil
 }

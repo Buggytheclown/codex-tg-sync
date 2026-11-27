@@ -5,7 +5,7 @@ import FileText from "@gravity-ui/icons/FileText";
 import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
 import { PRActionMenu } from "./PRActionMenu";
 import { listPRProcesses, PRProcessDialog, type PRProcessAction } from "./PRProcessDialog";
-import { ManualLaunchStatus, ReleaseRetry, manualLaunch } from "./ManualLaunchStatus";
+import { ManualLaunchStatus, PollingLaunchStatus, manualLaunch } from "./ManualLaunchStatus";
 import { FixChatName } from "./CreateChat";
 import { TaskHistoryEvent } from "./TaskHistoryEvent";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -576,10 +576,13 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     }).catch((e) => { if (mounted.current && request === detailID.current) setDetailError(e.message); });
     return () => { ++detailID.current; };
   }, [selectedID, selectedCard?.version, panel, detailDismissed, effectiveDetailRevision,explicitDetailRevision]);
+  const sectionSettingsTrigger = useRef<HTMLButtonElement | null>(null);
   const dismissDetails = useCallback(() => {
     if (panel !== "details" || detailDismissed || !selectedID) return;
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && detailPanel.current?.contains(focused)) focused.blur();
+    sectionSettingsTrigger.current?.focus({preventScroll: true});
+    sectionSettingsTrigger.current = null;
     setDetailDismissed(true);
     setInfo("");
     setActivationRequested(false);
@@ -621,7 +624,8 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       window.removeEventListener("pointerdown", outsidePointerDown, true);
     };
   }, [dismissDetails, refresh]);
-  const select = (task: Card) => {
+  const select = (task: Card, settingsTrigger?: HTMLButtonElement) => {
+    sectionSettingsTrigger.current = settingsTrigger || null;
     setDetailActivation(value => value + 1);
     detailVersion.current = 0;
     setSelectedID(task.id);
@@ -929,6 +933,9 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   const searchPR = arcanumReviewLink(query.trim());
   const searchNeedle = searchPR?.id || (/^#[1-9]\d*$/.test(searchText) ? searchText.slice(1) : searchText);
   const sources = tasks.filter(isSource);
+  const feedbackSource = sources.find(source => source.source_key === "source:arcanum_changes" && source.polling?.type === "pr_changes_source");
+  const reviewSource = sources.find(source => source.source_key === "source:arcanum_review" && source.polling?.type === "pr_review_source");
+  const sidebarSources = sources.filter(source => source !== feedbackSource && source !== reviewSource);
   const layout = personalBoardLayout(personalPRs, collapsedSections, [...activeTasks, ...(showDone ? doneTasks : [])].filter(t => !isSource(t)), searchNeedle, inlineEdits);
   useLayoutEffect(() => {
     if (layout.groups.linked.length) lastLinkedIDs.current = layout.groups.linked.map(({ pr }) => pr.id);
@@ -1067,7 +1074,10 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     group.push(lane);
     groupsByRelease.set(release.key, group);
   }
-  const renderSection = (id: BoardSectionID) => <BoardSection id={id}
+  const renderSection = (id: BoardSectionID) => {
+    const source = id === "outgoing" ? feedbackSource : id === "assigned" ? reviewSource : undefined;
+    return <BoardSection id={id}
+    settings={source && { label: id === "outgoing" ? "Configure PR feedback" : "Configure PR review", open: trigger => select(source, trigger) }}
     pausedWatch={(id === "assigned" || id === "outgoing") && layout.pausedSections[id]}
     count={layout.counts[id]} notice={personalListNotice(personalPRs, id)}
     collapsed={collapsedSections.has(id)} disabled={!!drag} onToggle={() => {
@@ -1084,6 +1094,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         })}
       </div> : <BoardLanes lanes={layout.groups[id].map(lane => renderPRLane(id, lane))} moved={prID => layout.sectionsByPR.has(prID)} />}
   </BoardSection>;
+  };
   const linkedMoved = lastLinkedIDs.current.some(id => {
     const section = layout.sectionsByPR.get(id);
     return section && section !== "linked";
@@ -1178,7 +1189,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
           {collapsed ? "＋" : "＋ Add source"}
         </Button>
         <div className="source-list">
-          {sources.map((source) => {
+          {sidebarSources.map((source) => {
             const status = source.column === "polling" ? "Polling" : `Paused · ${labels[source.column]}`;
             const kind = taskSourceKind(source);
             return <Button type="button" view="flat"
@@ -1195,7 +1206,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
               <i className={`source-dot ${source.column === "polling" ? "active" : ""}`} aria-hidden="true" />
             </Button>;
           })}
-          {!collapsed && !sources.length && <p className="empty-sources">Connect a PR inbox or a schedule.</p>}
+          {!collapsed && !sidebarSources.length && <p className="empty-sources">Connect a PR inbox or a schedule.</p>}
         </div>
       </aside>
       <main className="board" aria-label="Task board" onClickCapture={e => {
@@ -1409,7 +1420,7 @@ export function TaskInspector({
           {info}
         </Feedback>
       )}
-      <ReleaseRetry task={task} />
+      <PollingLaunchStatus task={task} />
       <div className="detail-tab-stage">
         <div className="panel-body">
           {feedback}

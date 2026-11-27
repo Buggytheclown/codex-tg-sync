@@ -258,17 +258,37 @@ func (c *Checker) check(ctx context.Context, p model.TaskPolling, now time.Time)
 		if c == nil || c.pr == nil {
 			return out, fmt.Errorf("Arcanum client unavailable")
 		}
-		id, _ := strconv.ParseInt(cfg.PRID, 10, 64)
-		current, err := c.pr.ReadPRSnapshot(ctx, id)
-		if err != nil {
-			return pendingOutcome(out, err, now)
-		}
 		var old PRCursor
 		if len(p.Cursor) > 0 {
 			if err := json.Unmarshal(p.Cursor, &old); err != nil {
 				return out, fmt.Errorf("decode PR cursor: %w", err)
 			}
 		}
+		if old.FeedbackClosed && old.Generation == p.Generation {
+			out.Waiting, out.Terminal, out.NextCheckAt = true, true, ""
+			return out, nil
+		}
+		id, _ := strconv.ParseInt(cfg.PRID, 10, 64)
+		current, err := c.pr.ReadPRSnapshot(ctx, id)
+		if err != nil {
+			return pendingOutcome(out, err, now)
+		}
+		if strings.HasPrefix(p.SourceKey, "arcanum_changes:") {
+			explicitMerge := p.Action.Column == model.TaskDone && slices.Contains(conditions(cfg), ConditionMerged)
+			legacyMerge := current.Status == "merged" && len(cfg.ConditionGroups) == 0
+			if !explicitMerge && !legacyMerge && (current.Status == "merged" || current.Status == "discarded") {
+				old.FeedbackClosed, old.Generation = true, p.Generation
+				out.Cursor, out.Terminal, out.NextCheckAt = jsonBytes(old), true, ""
+				return out, nil
+			}
+			if !(current.Status == "merged" && (explicitMerge || legacyMerge)) &&
+				(current.Status != "open" || (current.Coverage != nil && current.PublishedDiffID == 0)) {
+				out.Waiting = true
+				return out, nil
+			}
+			old.FeedbackClosed = false
+		}
+
 		if current.Status == "merged" && len(cfg.ConditionGroups) == 0 {
 			out.PRStatus = "merged"
 			out.Terminal = true
