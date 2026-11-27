@@ -80,6 +80,18 @@ export const AlignedRows: Story = {
 /** Use the same long titles and section hierarchy at desktop widths. Expand Assigned to compare its rows. */
 export const DenseBoard: Story = { parameters: { board: { dense: true } } };
 
+const incompletePRLists = "PR auto-linking paused while the personal PR lists are incomplete.";
+export const SyncAttention: Story = {
+  parameters: { board: { syncNotice: incompletePRLists } },
+  play: async ({ canvas, userEvent }) => {
+    const status = await canvas.findByRole("img", { name: "Board sync needs attention" });
+    await expect(canvas.queryByText(incompletePRLists)).toBeNull();
+    await expect(canvas.queryByText("Live")).toBeNull();
+    await userEvent.hover(status);
+    await expect(await screen.findByRole("tooltip")).toHaveTextContent(incompletePRLists);
+  },
+};
+
 /** Follow the pause marker from either collapsed section to its PR and card. Return the card to Polling to clear the markers. */
 export const PausedPRWatch: Story = { name: "Paused PR watch", parameters: { board: { pausedWatch: true, details: "empty" } } };
 
@@ -233,7 +245,14 @@ export const ReleaseDoneInsidePR: Story = {
     await waitFor(() => expect(canvas.queryByRole("link", { name: "Payments release #28" })).toBeNull());
     const linked = within(canvas.getByRole("region", { name: "Linked PRs" }));
     const row = await linked.findByRole("button", { name: /TASK Verify merged changes/i });
-    await within(row.closest<HTMLElement>(".pr-lane")!).findByRole("button", { name: /TASK Close the rollout checklist/i });
+    const lane = row.closest<HTMLElement>(".pr-lane")!;
+    const active = await within(lane).findByRole("button", { name: /TASK Close the rollout checklist/i });
+    const linkStart = lane.querySelector(".pr-lane-id")!.getBoundingClientRect().left;
+    for (const card of [row, active]) {
+      const cardRow = card.closest(".board-row")!;
+      await expect(cardRow.getBoundingClientRect().left).toBeCloseTo(linkStart);
+      await expect(cardRow.querySelector(".codex-connection")!.getBoundingClientRect().left).toBeCloseTo(linkStart);
+    }
     await expect(canvas.getAllByRole("button", { name: /TASK Verify merged changes/i })).toHaveLength(1);
     await userEvent.click(canvas.getByRole("button", { name: "Hide Done" }));
     await waitFor(() => expect(canvas.queryByRole("button", { name: /TASK Verify merged changes/i })).toBeNull());

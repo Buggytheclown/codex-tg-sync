@@ -87,7 +87,7 @@ data in [the Storybook fixture directory](src/storybook).
 Start a visual change in [Visual foundations](http://127.0.0.1:6006/?path=/docs/elements-visual-foundations--docs).
 Its examples use the production task row, action and selection colors, and measured form spacing.
 Use the `withInspectorBody` decorator for standalone fields and form fragments so line wrapping and density match the inspector.
-Use `Feedback` for local or board-wide notices. Pass the recovery control through `actions`, and use the warning theme for a paused workflow.
+Use `Feedback` for local or board-wide notices that need an action. Pass the recovery control through `actions`, and use the warning theme for a paused workflow. Board sync diagnostics use the status dot beside Codex in `Elements/Board sync`. Hover or focus the dot for details.
 
 The board and its stories share the dark Gravity UI theme. Use Gravity
 `Button`, `Link`, `Checkbox`, `Disclosure` and `Dialog` for standard controls,

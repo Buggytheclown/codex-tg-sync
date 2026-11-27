@@ -16,6 +16,7 @@ import { doneDay, doneDayLabel } from "./doneChronology";
 import { BoardMotion } from "./boardMotion";
 import { BoardLanes } from "./BoardLanes";
 import { BoardSection } from "./BoardSection";
+import { BoardBrand } from "./BoardBrand";
 import type { DropPosition } from "./boardMotion";
 import type { Column, Polling, Priority, Task, TaskCard as Card, TaskEvent, SourceKind } from "./model";
 import {
@@ -347,7 +348,7 @@ export function TaskCard({
     }} />;
   const toggleChat = onLink ? () => setLinking(!linking) : undefined;
   return (
-    <GravityCard view="outlined" className={`card-with-link${onMove ? " board-row" : ""}${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
+    <GravityCard view="outlined" className={`card-with-link${onMove ? " board-row" : ""}${boardLane ? " board-row-linked" : ""}${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
     {onMove ? <div className="board-row-fields">
       {pausedWatch && <PausedWatchMarker hint="PR watch paused. Review the chat, then return this card to Polling." />}
       <CodexConnection task={task} linking={linking} disabled={controlsDisabled || !onLink} onToggle={() => toggleChat?.()} />
@@ -433,15 +434,16 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     }
   });
   const [activationRequested, setActivationRequested] = useState(false);
-  const [connection, setConnection] = useState("Connecting"),
-    [busy, setBusy] = useState(false);
+  const [connection, setConnection] = useState<"connecting" | "connected" | "reconnecting">("connecting");
+  const [cardsSyncIssue, setCardsSyncIssue] = useState("");
+  const [archiveSyncIssue, setArchiveSyncIssue] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState<string | null>(null);
   const [insertion, setInsertion] = useState<DropPosition | null>(null);
   const [savingID, setSavingID] = useState("");
   const dragRef = useRef<string | null>(null),
     pendingMove = useRef(false),
     queuedRefresh = useRef(false),
-    refreshError = useRef(false),
     cancelledDrag = useRef(false);
   const refreshID = useRef(0),
     mounted = useRef(true);
@@ -489,14 +491,12 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         setDoneTasks(current => archived === null
           ? current.filter(card => !activeIDs.has(card.id))
           : [...latest.values()].filter(card => card.column === "done"));
-        if (refreshError.current) setError("");
-        refreshError.current = false;
+        setCardsSyncIssue("");
+        setArchiveSyncIssue(showDone && archived === null);
       }
     } catch (e) {
       if (mounted.current && id === refreshID.current) {
-        refreshError.current = true;
-        setError((e as Error).message);
-        setConnection("Disconnected");
+        setCardsSyncIssue(`Could not refresh task cards. ${(e as Error).message}`);
       }
     }
   }, [getViewStorage, showDone]);
@@ -505,16 +505,16 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     void refresh();
     const stream = new EventSource("/v1/task-events");
     stream.addEventListener("invalidate", () => {
-      setConnection("Live");
+      setConnection("connected");
       void refresh();
       setDetailRevision((n) => n + 1);
     });
     stream.onopen = () => {
-      setConnection("Live");
+      setConnection("connected");
       void refresh();
       setDetailRevision((n) => n + 1);
     };
-    stream.onerror = () => { setConnection("Reconnecting"); };
+    stream.onerror = () => { setConnection("reconnecting"); };
     const focus = () => { void refresh(); setDetailRevision((n) => n + 1); };
     const onVisible = () => { if (document.visibilityState === "visible") focus(); };
     window.addEventListener("focus", focus);
@@ -592,7 +592,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const rememberOverlayEscape = (event: KeyboardEvent) => {
       // Gravity can close its popup before the same key reaches the window in bubbling.
       if (event.key === "Escape" && event.target instanceof Element &&
-        event.target.closest('[role="combobox"][aria-expanded="true"], .pr-actions-trigger[aria-expanded="true"], [role="menu"], .board-select-popup, .board-modal')) {
+        event.target.closest('[role="combobox"][aria-expanded="true"], .pr-actions-trigger[aria-expanded="true"], [role="menu"], .board-select-popup, .board-modal, .board-sync-status[aria-describedby]')) {
         overlayEscape = event;
       }
     };
@@ -609,7 +609,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .pr-actions-trigger, [role='menu'], .board-select-popup, .board-modal, [aria-haspopup='dialog']")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .pr-actions-trigger, [role='menu'], .board-select-popup, .board-modal, .board-sync-status, .board-sync-tooltip, [aria-haspopup='dialog']")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails();
     };
     window.addEventListener("keydown", rememberOverlayEscape, true);
@@ -812,7 +812,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     setSavingID(task.id);
     setBusy(true);
     setError("");
-    refreshError.current = false;
     setTasks(placeTask(tasks, task, column, beforeID));
     try {
       const draft = overviewDrafts.current.get(task.id);
@@ -1089,21 +1088,24 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const section = layout.sectionsByPR.get(id);
     return section && section !== "linked";
   });
+  const syncIssues = new Set<string>();
+  if (connection === "reconnecting") syncIssues.add("Reconnecting to the live board.");
+  if (cardsSyncIssue) syncIssues.add(cardsSyncIssue);
+  if (showDone && archiveSyncIssue) syncIssues.add("Could not refresh Done tasks.");
+  for (const lane of ["outgoing", "assigned"] as const) {
+    const { status } = personalPRs[lane];
+    const name = lane === "outgoing" ? "Outgoing" : "Assigned";
+    if (status === "error") syncIssues.add(`${name} PR list is unavailable.`);
+    if (status === "stale") syncIssues.add(`${name} PR list could not be refreshed. Showing the last known list.`);
+  }
+  if (personalPRs.ticket_match_notice) syncIssues.add(personalPRs.ticket_match_notice);
+  for (const pr of personalPRs.linked ?? []) {
+    if (pr.release_error) syncIssues.add(pr.release_error);
+  }
   return (
     <div className={`app ${collapsed ? "sources-collapsed" : ""}`}>
       <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark">c</span>
-          <div>
-            <strong>Codex</strong>
-          </div>
-        </div>
-        <div className="header-status">
-          <span
-            className={`connection-dot ${connection === "Live" ? "live" : ""}`}
-          />
-          {connection}
-        </div>
+        <BoardBrand connected={connection === "connected"} issues={[...syncIssues]} />
         <Button type="button" view="action" onClick={() => open("new-task")}>
           ＋ New task
         </Button>
@@ -1208,7 +1210,6 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             <Button type="button" onClick={() => void refresh()}>Refresh</Button>
           </>}>{error}</Feedback>
         )}
-        {personalPRs.ticket_match_notice && <Feedback role="status" theme="warning" className="board-notice">{personalPRs.ticket_match_notice}</Feedback>}
         {(personalPRs.releases_enabled || layout.counts.releases > 0) && renderSection("releases")}
         {renderSection("outgoing")}
         {renderSection("assigned")}

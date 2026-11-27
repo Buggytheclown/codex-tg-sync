@@ -691,6 +691,10 @@ and reduced motion on fixtures.
 The composed board stories exercise existing process runs, editing the catalog,
 creating a linked task and activating Release Watch with a suppressed merge rule.
 
+`Elements/Board sync` and the composed Sync Attention story check the header
+tooltip and the absence of a sync banner. Release Done Inside PR checks the
+shared leading edge of the PR link and both active and Done rows.
+
 `store_task_history_test.go` covers field grouping, ticket and PR changes,
 manual and automatic transitions, rule and source settings, rollback and
 reopening the database. `Details/Task inspector / History` checks multi-field

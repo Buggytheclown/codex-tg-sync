@@ -72,6 +72,7 @@ export type BoardOptions = {
   dense?: boolean;
   longList?: boolean;
   pausedWatch?: boolean;
+  syncNotice?: string;
   release?: "assembling" | "released" | "retry" | "archive";
 };
 
@@ -174,7 +175,14 @@ export function createBoardSession(options: BoardOptions) {
     }),
     http.get("/v1/task-cards", ({ request }) =>
       HttpResponse.json(board.cards(new URL(request.url).searchParams.get("column") === "done"))),
-    http.get("/v1/personal-prs", ({ request }) => HttpResponse.json(board.personalPRs(new URL(request.url).searchParams.get("done") === "true"))),
+    http.get("/v1/personal-prs", ({ request }) => {
+      const snapshot = board.personalPRs(new URL(request.url).searchParams.get("done") === "true");
+      return HttpResponse.json(options.syncNotice ? {
+        ...snapshot,
+        assigned: { status: "error", items: [] },
+        ticket_match_notice: options.syncNotice,
+      } : snapshot);
+    }),
     sse<{ invalidate: string }>("/v1/task-events", ({ client, request }) => {
       if (!options.refresh) return;
       void wait(AbortSignal.any([signal, request.signal]), 1200).then(() => {

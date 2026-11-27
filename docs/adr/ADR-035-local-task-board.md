@@ -620,7 +620,7 @@ inside the creation form.
 
 ## Compact task rows
 
-Each expanded PR lane and the unlinked section display one manually ordered list of active cards. An inset horizontal rule separates adjacent rows. PR headings have a bottom rule, with their rows inset by 8 px. The chat control occupies a 32 px square. During a running turn a short blue arc
+Each expanded PR lane and the unlinked section display one manually ordered list of active cards. An inset horizontal rule separates adjacent rows. PR headings have a bottom rule. The active and Done rows start directly below the PR link, with the chat control at the leading edge. The chat control occupies a 32 px square. During a running turn a short blue arc
 travels around its stationary icon and stays still with reduced motion. Desktop rows are 40 px tall. Rows narrower than 530 px place the ticket and title
 on a second line. Chat, priority, status, polling, ticket and title use shared
 column widths. Missing chat and editable ticket links keep their add controls.
@@ -631,6 +631,10 @@ marks a linked watch in Inbox or TODO for that open PR. Collapsed sections
 summarize the lanes they would show on expansion, like their counts. The PR
 marker persists when search hides the card. Its tooltip names the cards to
 return to Polling after reviewing the chat.
+
+The status dot beside Codex shows whether the live board is connected. It turns
+yellow when the stream reconnects or a board snapshot reports sync problems.
+Its tooltip shows the available diagnostics on hover or keyboard focus.
 
 Dragging the title (the icon on touch screens) keeps rows in place. An insertion
 line marks the drop edge. The toolbar offers other statuses in the search slot,

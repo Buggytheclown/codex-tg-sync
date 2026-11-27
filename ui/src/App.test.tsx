@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   within,
   fireEvent,
@@ -307,7 +308,7 @@ it("updates the open inspector when saving a different ticket clears the PR", as
   await detail.findByRole("button", { name: "Add PR" });
   expect(detail.queryByRole("link", { name: "Arcanum PR #123" })).toBeNull();
 });
-it("shows why the board paused PR auto-linking", async () => {
+it("shows why PR auto-linking paused in the sync tooltip", async () => {
   const original = vi.mocked(fetch).getMockImplementation()!;
   const notice = "PR auto-linking paused while the personal PR lists are incomplete.";
   vi.mocked(fetch).mockImplementation(async (path, options) => path === "/v1/personal-prs"
@@ -316,7 +317,47 @@ it("shows why the board paused PR auto-linking", async () => {
     }) } as Response
     : original(path, options));
   render(<App />);
-  expect((await screen.findByText(notice)).closest('[role="status"]')).not.toBeNull();
+  const indicator = await screen.findByRole("img", { name: "Board sync needs attention" });
+  expect(within(screen.getByRole("main")).queryByText(notice)).toBeNull();
+  expect(screen.queryByText("Live")).toBeNull();
+  act(() => indicator.focus());
+  const tooltip = await screen.findByRole("tooltip");
+  expect(within(tooltip).getByText(notice)).toBeTruthy();
+  expect(within(tooltip).getByText("Assigned PR list is unavailable.")).toBeTruthy();
+});
+it("keeps a failed card read visible through stream reconnection and clears it on recovery", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let stream: MockEventSource;
+  class MockEventSource {
+    onopen = () => {};
+    onerror = () => {};
+    constructor() { stream = this; }
+    addEventListener() {}
+    close() {}
+  }
+  vi.stubGlobal("EventSource", MockEventSource);
+  let offline = true;
+  vi.mocked(fetch).mockImplementation(async (path, options) => {
+    if (path === "/v1/personal-prs") return { ok: true, json: async () => ({
+      outgoing: { status: "disabled", items: [] }, assigned: { status: "disabled", items: [] },
+    }) } as Response;
+    if (path === "/v1/task-cards" && offline) throw new Error("Daemon unavailable");
+    return original(path, options);
+  });
+  render(<App />);
+  const indicator = await screen.findByRole("img", { name: "Board sync needs attention" });
+  act(() => indicator.focus());
+  const tooltip = await screen.findByRole("tooltip");
+  act(() => stream!.onopen());
+  await within(tooltip).findByText(/Daemon unavailable/);
+  expect(indicator.getAttribute("data-status")).toBe("warning");
+  expect(within(screen.getByRole("main")).queryByText(/Daemon unavailable/)).toBeNull();
+  offline = false;
+  fireEvent(window, new Event("focus"));
+  await screen.findByRole("img", { name: "Board sync connected" });
+  await screen.findByRole("button", { name: /TASK Review the next revision/ });
+  act(() => stream!.onerror());
+  expect(await within(tooltip).findByText(/Reconnecting/)).toBeTruthy();
 });
 it.each(["inProgress", "in_progress", "running", "completed", "failed", "interrupted", ""])("moves %s execution feedback to the Codex icon", status => {
   const task = compactTask(makeTask({ execution: { last_seen_turn_status: status } }));
