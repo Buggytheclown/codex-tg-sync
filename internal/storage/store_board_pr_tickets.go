@@ -22,25 +22,25 @@ func recordPRLinkChangeTx(ctx context.Context, tx *sql.Tx, id, from, to, reason 
 			return err
 		}
 	}
-	return addTaskEventTx(ctx, tx, id, "pr_link_changed", map[string]string{"from": from, "to": to, "reason": reason})
+	return saveTaskHistoryTx(ctx, tx, id, "pr_link_changed", map[string]any{"from": from, "to": to, "reason": reason}, taskField("pr", from, to))
 }
 
-func resetPRForTicketChangeTx(ctx context.Context, tx *sql.Tx, id, oldTicket, newTicket, pr string) error {
+func resetPRForTicketChangeTx(ctx context.Context, tx *sql.Tx, id, oldTicket, newTicket, pr string) (bool, error) {
 	if oldTicket == newTicket {
-		return nil
+		return false, nil
 	}
 	oldKey, err := tracker.Key(oldTicket)
 	if newKey, newErr := tracker.Key(newTicket); err == nil && newErr == nil && oldKey == newKey {
-		return nil
+		return false, nil
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET linked_pr_id='',pr_ticket_match=?
  WHERE id=? AND (linked_pr_id<>'' OR pr_ticket_match<>?)`, prTicketUnconfirmed, id, prTicketUnconfirmed); err != nil {
-		return err
+		return false, err
 	}
 	if pr != "" {
-		return recordPRLinkChangeTx(ctx, tx, id, pr, "", "ticket_changed")
+		return true, resetReleaseLinkTx(ctx, tx, id, pr)
 	}
-	return nil
+	return false, nil
 }
 
 // ReconcilePRTickets uses one current personal board snapshot. Missing PRs

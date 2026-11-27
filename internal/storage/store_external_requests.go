@@ -880,7 +880,7 @@ func bindExternalTaskThreadTx(ctx context.Context, tx *sql.Tx, requestID, thread
 	if err != nil {
 		return err
 	}
-	return addTaskEventTx(ctx, tx, taskID, "thread_linked", map[string]string{"thread_id": threadID, "request_id": requestID})
+	return saveTaskHistoryTx(ctx, tx, taskID, "thread_linked", map[string]any{"thread_id": threadID, "request_id": requestID}, taskField("thread_id", current, threadID))
 }
 
 func (s *Store) PrioritizeExternalTelegram(ctx context.Context, id string) error {

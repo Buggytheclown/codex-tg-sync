@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { http, HttpResponse } from "msw";
+import { expect } from "storybook/test";
 import { TaskInspector } from "./App";
 import { arcanumReviewLink, taskSourceKind } from "./model";
 import type { Task, TaskEvent } from "./model";
@@ -33,6 +34,18 @@ const events: TaskEvent[] = [
 ].map(([kind, created_at]) => ({
   id: kind, task_id: sample.id, kind, event_key: kind, created_at, result_task_id: "", payload: {},
 }));
+events.push(
+  { ...events[0], id: "rename", kind: "edited", created_at: "2026-01-15T10:09:00Z", payload: { changes: [
+    { path: ["title"], before: "Verify reconciliation", after: sample.title },
+    { path: ["priority"], before: "normal", after: "high" },
+  ] } },
+  { ...events[0], id: "settings", kind: "polling_configured", created_at: "2026-01-15T10:10:00Z", payload: { changes: [
+    { path: ["polling", "config", "rules", "Rule 1 · Production check", "config", "delay_minutes"], before: 5, after: 15 },
+  ] } },
+  { ...events[0], id: "clear", kind: "edited", created_at: "2026-01-15T10:11:00Z", payload: { changes: [
+    { path: ["description"], before: "Verify the retry in production.\nCompare both ledger entries.", after: "" },
+  ] } },
+);
 
 type SaveInput = Partial<Pick<Task, "title" | "description" | "priority" | "source_url" | "config" | "polling">> & {
   expected_version: number;
@@ -109,4 +122,15 @@ export const RetrySave: Story = {
 export const Polling: Story = { render: (_args, { abortSignal }) => <InspectorExample initialTab="polling" signal={abortSignal} /> };
 
 /** Check the timeline, request states, error message and frozen prompts together. */
-export const History: Story = { render: (_args, { abortSignal }) => <InspectorExample initialTab="history" signal={abortSignal} /> };
+export const History: Story = {
+  render: (_args, { abortSignal }) => <InspectorExample initialTab="history" signal={abortSignal} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Description" }));
+    await expect(canvas.getByText("Verify the retry in production. Compare both ledger entries.")).toBeVisible();
+    await expect(canvas.getByText("Empty")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Production check.*Minutes after production/ }));
+    await expect(canvas.getByText("15", { exact: true })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Title, Priority" }));
+    await expect(canvas.getByText("Normal", { exact: true })).toBeVisible();
+  },
+};

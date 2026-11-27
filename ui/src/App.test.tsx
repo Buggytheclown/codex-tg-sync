@@ -14,7 +14,7 @@ import { TicketControl } from "./TicketControl";
 import { PRControl } from "./PRControl";
 import { TaskChatDialog } from "./forms";
 import { compactTask, defaultPolling, emptyConfig } from "./model";
-import type { Task, Polling } from "./model";
+import type { Task, Polling, TaskEvent } from "./model";
 const makeTask = (extra: Partial<Task> = {}): Task => ({
   id: "task-1",
   title: "Review the next revision",
@@ -40,6 +40,7 @@ function chooseOption(control: HTMLElement, value: string) {
   fireEvent.click(within(popup!).getByRole("option", { name: names[value] }));
 }
 let rows: Task[], calls: { path: string; method: string; body: unknown }[];
+let historyEvents: TaskEvent[];
 it("keeps compact task controls above the tabs without an inspector connection footer", async () => {
   rows = [makeTask({ source_key: "arcanum_changes:123" })];
   window.history.replaceState(null, "", "/?task=task-1");
@@ -995,6 +996,7 @@ it("shows the Telegram gate for an actual pending approval request", async () =>
   expect(await screen.findByText("Launch request · Telegram")).toBeTruthy();
 });
 beforeEach(() => {
+  historyEvents = [];
   rows = [makeTask()];
   calls = [];
   window.history.replaceState(null, "", "/");
@@ -1020,7 +1022,7 @@ beforeEach(() => {
         ? JSON.parse(options.body as string)
         : undefined;
       let payload: unknown =
-        path === "/v1/task-cards?column=done" ? rows.filter(task=>task.column==="done").map(task=>compactTask(task)) : path === "/v1/task-cards" ? rows.filter(task=>task.column!=="done").map(task => compactTask(task)) : path.endsWith("/events") ? [] : rows.find((t) => path === `/v1/tasks/${t.id}`) || {};
+        path === "/v1/task-cards?column=done" ? rows.filter(task=>task.column==="done").map(task=>compactTask(task)) : path === "/v1/task-cards" ? rows.filter(task=>task.column!=="done").map(task => compactTask(task)) : path.endsWith("/events") ? historyEvents.filter(event => path === `/v1/tasks/${event.task_id}/events`) : rows.find((t) => path === `/v1/tasks/${t.id}`) || {};
       if (method === "PATCH") {
         const task = rows.find((t) => path === `/v1/tasks/${t.id}`)!;
         payload = { ...task, ...body, version: task.version + 1 };
@@ -1153,8 +1155,12 @@ describe("board operator flows", () => {
     fireEvent.click(screen.getByRole("button", { name: "Collapse sources" }));
     expect(screen.queryByText("Paused · Done")).toBeNull();
   });
-  it("shows only a source's actual child definition on one page", async () => {
+  it("shows the source's child definition and opens its history without losing the draft", async () => {
     rows = [sourceTask()];
+    historyEvents = [{ id: "source-edit", task_id: "source", kind: "polling_configured", event_key: "", result_task_id: "",
+      created_at: "2026-01-15T10:00:00Z", payload: { changes: [
+        { path: ["polling", "action", "child_definition", "initial_prompt"], before: "Previous child prompt", after: "Current child prompt" },
+      ] } }];
     window.history.replaceState(null, "", "/?task=source");
     render(<App />);
     await screen.findByRole("button", { description: "Task template" });
@@ -1167,7 +1173,12 @@ describe("board operator flows", () => {
     expect(
       (screen.getByLabelText("Working directory") as HTMLInputElement).value,
     ).toBe("/workspace/journalist");
-    expect(screen.queryByRole("tab")).toBeNull();
+    fireEvent.change(initialPrompt(), { target: { value: "Unsaved child prompt" } });
+    fireEvent.click(screen.getByRole("tab", { name: "History" }));
+    fireEvent.click(await screen.findByRole("button", { name: /New task.*Initial prompt/ }));
+    expect(screen.getByText("Previous child prompt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    expect((initialPrompt() as HTMLTextAreaElement).value).toBe("Unsaved child prompt");
     expect(screen.queryByRole("button", { name: /Templates/ })).toBeNull();
     expect(calls.some((c) => c.path.includes("template"))).toBe(false);
     expect(screen.queryByDisplayValue("unused source prompt")).toBeNull();
@@ -1541,6 +1552,30 @@ it("does not promote stale full settings to the compact reorder version", async 
   resolve({ ok: true, status: 200, json: async () => makeTask({ version: 2, config: { ...emptyConfig(), initial_prompt: "Delayed obsolete settings" } }) } as Response);
   fireEvent.click(screen.getByRole("tab", { name: "Polling" }));
   await waitFor(() => expect((screen.getByLabelText("Initial prompt") as HTMLTextAreaElement).value).toBe("External settings"));
+});
+
+it("opens field history for a Done card and distinguishes empty from legacy unavailable values", async () => {
+  rows = [makeTask({ column: "done", description: "" })];
+  const event = (id: string, kind: string, payload: unknown): TaskEvent => ({
+    id, task_id: "task-1", event_key: "", result_task_id: "", kind, payload, created_at: `2026-01-15T10:0${id}:00Z`,
+  });
+  historyEvents = [event("1", "priority_changed", { priority: "high" }), event("2", "edited", { changes: [
+    { path: ["description"], before: "An earlier description\nWith another line", after: "" },
+    { path: ["title"], before: "Earlier name", after: "New name" },
+  ] })];
+  window.history.replaceState(null, "", "/?task=task-1");
+  render(<App />);
+  const tab = await screen.findByRole("tab", { name: "History" });
+  expect(calls.some(call => call.path.endsWith("/events"))).toBe(false);
+  fireEvent.click(tab);
+  const [edit, legacy] = await screen.findAllByRole("button", { name: /Description, Title|Priority/ });
+  expect(edit.textContent).toContain("Description, Title");
+  fireEvent.click(edit);
+  expect(screen.getByText("An earlier description With another line").textContent).toBe("An earlier description\nWith another line");
+  expect(screen.getByText("Empty")).toBeTruthy();
+  fireEvent.click(legacy);
+  expect(screen.getByText("Unknown")).toBeTruthy();
+  expect(screen.getByText("High")).toBeTruthy();
 });
 
 it("edits overview text preserving execution/source and exposes History", async () => {

@@ -521,8 +521,12 @@ func (s *Store) UpdateTask(ctx context.Context, id string, in model.UpdateTaskIn
 	if err := checkTaskVersion(t, in.ExpectedVersion); err != nil {
 		return nil, err
 	}
+	before, err := taskHistoryFields(ctx, tx, t)
+	if err != nil {
+		return nil, err
+	}
 	if in.TicketURL != nil {
-		if err := resetPRForTicketChangeTx(ctx, tx, id, t.TicketURL, *in.TicketURL, t.LinkedPRID); err != nil {
+		if _, err := resetPRForTicketChangeTx(ctx, tx, id, t.TicketURL, *in.TicketURL, t.LinkedPRID); err != nil {
 			return nil, err
 		}
 		t.TicketURL = *in.TicketURL
@@ -600,15 +604,12 @@ func (s *Store) UpdateTask(ctx context.Context, id string, in model.UpdateTaskIn
 		if err := setPollingTx(ctx, tx, *t.Polling); err != nil {
 			return nil, err
 		}
-		if err := addTaskEventTx(ctx, tx, id, "polling_configured", map[string]any{"generation": t.Polling.Generation}); err != nil {
-			return nil, err
-		}
 	} else {
 		if _, err := tx.ExecContext(ctx, `UPDATE task_polling SET generation=generation+1 WHERE task_id=?`, id); err != nil {
 			return nil, err
 		}
 	}
-	if err := addTaskEventTx(ctx, tx, id, "edited", map[string]any{}); err != nil {
+	if err := recordTaskFormHistoryTx(ctx, tx, id, "edited", before); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -704,11 +705,10 @@ func applyTaskMoveTx(ctx context.Context, tx *sql.Tx, t *model.Task, in model.Mo
 			return err
 		}
 	}
-	event := "moved"
 	if t.Column == in.Column {
-		event = "reordered"
+		return addTaskEventTx(ctx, tx, id, "reordered", map[string]string{"from": t.Column, "to": in.Column})
 	}
-	return addTaskEventTx(ctx, tx, id, event, map[string]string{"from": t.Column, "to": in.Column})
+	return saveTaskHistoryTx(ctx, tx, id, "moved", map[string]any{"from": t.Column, "to": in.Column}, taskField("column", t.Column, in.Column))
 }
 
 // Rebalance ordering coordinates in one transaction, including legacy equal
@@ -808,6 +808,10 @@ func (s *Store) SetTaskPolling(ctx context.Context, id string, in model.SetTaskP
 	if err := validateCardPolling(*t, &in.Polling); err != nil {
 		return nil, err
 	}
+	before, err := taskHistoryFields(ctx, tx, t)
+	if err != nil {
+		return nil, err
+	}
 	p := in.Polling
 	p.TaskID = id
 	p.Generation = 1
@@ -835,7 +839,7 @@ func (s *Store) SetTaskPolling(ctx context.Context, id string, in model.SetTaskP
 	if err != nil {
 		return nil, err
 	}
-	if err := addTaskEventTx(ctx, tx, id, "polling_configured", map[string]any{"generation": p.Generation}); err != nil {
+	if err := recordTaskFormHistoryTx(ctx, tx, id, "polling_configured", before); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -845,7 +849,7 @@ func (s *Store) SetTaskPolling(ctx context.Context, id string, in model.SetTaskP
 }
 
 func (s *Store) ListTaskEvents(ctx context.Context, id string) ([]model.TaskEvent, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,task_id,kind,coalesce(event_key,''),coalesce(result_task_id,''),payload_json,created_at FROM task_events WHERE task_id=? OR result_task_id=? ORDER BY created_at,id`, id, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,task_id,kind,coalesce(event_key,''),coalesce(result_task_id,''),payload_json,created_at FROM task_events WHERE task_id=? OR result_task_id=? ORDER BY julianday(created_at),rowid`, id, id)
 	if err != nil {
 		return nil, err
 	}

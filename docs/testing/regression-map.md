@@ -687,6 +687,11 @@ and reduced motion on fixtures.
 
 ### Task board Storybook
 
+`store_task_history_test.go` covers field grouping, ticket and PR changes,
+manual and automatic transitions, rule and source settings, rollback and
+reopening the database. `Details/Task inspector / History` checks expanded
+multi-field changes, cleared text and rule settings in the real inspector.
+
 - Run `npm test`, `npm run build`, and `npm run build-storybook` from
   `ui/`. The fixture tests cover version checks, isolation between visits,
   and exact-snapshot completion with archive readback.

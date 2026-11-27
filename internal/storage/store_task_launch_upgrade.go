@@ -57,6 +57,13 @@ func upgradeImportedSourceLaunchTx(ctx context.Context, tx *sql.Tx, id string, i
 		if _, err = tx.ExecContext(ctx, `UPDATE tasks SET version=version+1,updated_at=? WHERE id=?`, model.NowString(), id); err != nil {
 			return err
 		}
+		before, err := taskHistoryFields(ctx, tx, source)
+		if err != nil {
+			return err
+		}
+		if err := recordTaskFormHistoryTx(ctx, tx, id, "source_settings_updated", before); err != nil {
+			return err
+		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at) VALUES(?,?,?)`, key, "done", model.NowString())
 	return err

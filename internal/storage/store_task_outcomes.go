@@ -103,7 +103,7 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 			if err := cancelUnstartedTaskRequestsTx(ctx, tx, t.ID, now); err != nil {
 				return false, err
 			}
-			if err := addTaskEventTx(ctx, tx, t.ID, "pr_merged", map[string]string{"status": "merged"}); err != nil {
+			if err := saveTaskHistoryTx(ctx, tx, t.ID, "pr_merged", map[string]any{"status": "merged"}, taskField("column", t.Column, model.TaskDone)); err != nil {
 				return false, err
 			}
 			return true, tx.Commit()
@@ -325,6 +325,9 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE task_polling SET generation=generation+1 WHERE task_id=?`, t.ID)
 		if err != nil {
+			return false, err
+		}
+		if err := saveTaskHistoryTx(ctx, tx, t.ID, "polling_moved", nil, taskField("column", t.Column, destination)); err != nil {
 			return false, err
 		}
 	}

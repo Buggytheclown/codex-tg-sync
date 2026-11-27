@@ -693,3 +693,12 @@ An accepted event saves the rule prompt and the card's current chat in the
 ordinary launch request. After admission, the dispatcher continues the
 linked chat or creates and attaches a chat for the same card before its first
 turn. PR prompt rules still require an attached chat.
+
+## Task field history
+
+The existing local events route serves field history to the task and source
+inspectors. A durable card edit commits its before and after values together
+with the card, grouped by operation. Rule changes use the rule identity and
+show the configured name. Poller runtime and projected external statuses stay
+outside the field history. Old events use the values their payloads contain.
+The local board guard also covers historical prompts and descriptions.

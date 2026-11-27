@@ -79,8 +79,29 @@ func migrateOwnedSourceDefinitionsTx(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	// Existing event linkage is provenance, not an inheritance relationship.
-	if _, err = tx.ExecContext(ctx, `UPDATE tasks SET source_task_id=(SELECT e.task_id FROM task_events e JOIN task_polling p ON p.task_id=e.task_id WHERE e.result_task_id=tasks.id AND e.task_id<>tasks.id AND json_extract(p.action_json,'$.type')='create_task' ORDER BY e.created_at,e.id LIMIT 1) WHERE source_task_id IS NULL AND EXISTS(SELECT 1 FROM task_events e JOIN task_polling p ON p.task_id=e.task_id WHERE e.result_task_id=tasks.id AND e.task_id<>tasks.id AND json_extract(p.action_json,'$.type')='create_task')`); err != nil {
+	rows, err = tx.QueryContext(ctx, `UPDATE tasks SET source_task_id=(SELECT e.task_id FROM task_events e JOIN task_polling p ON p.task_id=e.task_id WHERE e.result_task_id=tasks.id AND e.task_id<>tasks.id AND json_extract(p.action_json,'$.type')='create_task' ORDER BY e.created_at,e.id LIMIT 1) WHERE source_task_id IS NULL AND EXISTS(SELECT 1 FROM task_events e JOIN task_polling p ON p.task_id=e.task_id WHERE e.result_task_id=tasks.id AND e.task_id<>tasks.id AND json_extract(p.action_json,'$.type')='create_task') RETURNING id,source_task_id`)
+	if err != nil {
 		return err
+	}
+	type sourceLink struct{ task, source string }
+	var linked []sourceLink
+	for rows.Next() {
+		var link sourceLink
+		if err := rows.Scan(&link.task, &link.source); err != nil {
+			rows.Close()
+			return err
+		}
+		linked = append(linked, link)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for _, link := range linked {
+		if err := saveTaskHistoryTx(ctx, tx, link.task, "source_linked", nil, taskField("source_task_id", "", link.source)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

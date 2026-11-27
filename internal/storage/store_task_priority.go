@@ -20,7 +20,8 @@ func (s *Store) SetTaskPriority(ctx context.Context, id string, in model.SetTask
 	}
 	defer tx.Rollback()
 	var version int64
-	if err := tx.QueryRowContext(ctx, `SELECT version FROM tasks WHERE id=?`, id).Scan(&version); err != nil {
+	var priority string
+	if err := tx.QueryRowContext(ctx, `SELECT version,priority FROM tasks WHERE id=?`, id).Scan(&version, &priority); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrTaskNotFound
 		}
@@ -32,7 +33,7 @@ func (s *Store) SetTaskPriority(ctx context.Context, id string, in model.SetTask
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET priority=?,version=version+1,updated_at=? WHERE id=?`, in.Priority, model.NowString(), id); err != nil {
 		return err
 	}
-	if err := addTaskEventTx(ctx, tx, id, "priority_changed", map[string]string{"priority": in.Priority}); err != nil {
+	if err := saveTaskHistoryTx(ctx, tx, id, "priority_changed", map[string]any{"priority": in.Priority}, taskField("priority", priority, in.Priority)); err != nil {
 		return err
 	}
 	return tx.Commit()

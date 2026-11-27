@@ -394,6 +394,13 @@ small { font-size: var(--type-caption); line-height: var(--leading-prose); color
 .timeline i { position: absolute; height: var(--dot-size); width: var(--dot-size); border-radius: 50%; background: var(--muted); left: calc(-1 * (var(--space-16) + var(--stroke) + var(--dot-size) / 2)); top: var(--space-6); }
 .timeline strong { font-size: var(--type-caption); color: var(--secondary); font-weight: var(--weight-medium); display: block; }
 .timeline small { font-size: var(--type-meta); }
+.history-fields, .history-values, .history-object { margin: 0; }
+.history-fields > div + div, .history-values > div + div { margin-top: var(--space-8); }
+.history-fields dd { margin: 0; }
+.history-fields > div > dt { font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.history-values > div > dt, .history-object > div > dt { color: var(--secondary); font-size: var(--type-meta); }
+.history-fields pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-fields ul { margin: 0; padding-left: var(--space-16); }
 .source-section { margin-bottom: var(--space-24); }
 .source-section + .source-section { border-top: var(--stroke) solid var(--border); padding-top: var(--space-20); }
 .source-section h3 { color: var(--secondary); font-size: var(--type-body); margin-bottom: var(--space-16); }

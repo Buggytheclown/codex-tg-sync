@@ -73,7 +73,7 @@ func (s *Store) LinkTaskChat(ctx context.Context, id string, in model.LinkTaskCh
  next_check_at=CASE WHEN last_error=? THEN '' ELSE next_check_at END WHERE task_id=?`, unresolvedChatCreationMessage, unresolvedChatCreationMessage, id); err != nil {
 		return nil, err
 	}
-	if err := addTaskEventTx(ctx, tx, id, "chat_linked", map[string]string{"thread_id": in.ThreadID, "previous_thread_id": task.ThreadID}); err != nil {
+	if err := saveTaskHistoryTx(ctx, tx, id, "chat_linked", map[string]any{"thread_id": in.ThreadID, "previous_thread_id": task.ThreadID}, taskField("thread_id", task.ThreadID, in.ThreadID)); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM daemon_state WHERE key=?`, "board.chat."+id); err != nil {

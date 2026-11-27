@@ -103,6 +103,10 @@ func TestSourceDefinitionMigrationPreservesHistoryAndOwnedEdits(t *testing.T) {
 	if !strings.Contains(raw, "local edit") {
 		t.Fatalf("repeat migration overwrote owned source: %s", raw)
 	}
+	want := []map[string]historyValues{{"source_task_id": {"", "source0"}}}
+	if got := taskHistoryChanges(t, s, "history0"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("source linkage history: %#v", got)
+	}
 }
 
 func TestSourceDefinitionMigrationRollsBackOnMissingTemplate(t *testing.T) {

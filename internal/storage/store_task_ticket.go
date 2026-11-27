@@ -39,13 +39,18 @@ func (s *Store) SetTaskTicket(ctx context.Context, id string, in model.SetTaskTi
 	if version != in.ExpectedVersion {
 		return ErrTaskConflict
 	}
-	if err := resetPRForTicketChangeTx(ctx, tx, id, ticket, in.TicketURL, pr); err != nil {
+	cleared, err := resetPRForTicketChangeTx(ctx, tx, id, ticket, in.TicketURL, pr)
+	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET ticket_url=?,version=version+1,updated_at=? WHERE id=?`, in.TicketURL, model.NowString(), id); err != nil {
 		return err
 	}
-	if err := addTaskEventTx(ctx, tx, id, "ticket_link_changed", map[string]string{"ticket_url": in.TicketURL}); err != nil {
+	changes := []taskFieldChange{taskField("ticket_url", ticket, in.TicketURL)}
+	if cleared {
+		changes = append(changes, taskField("pr", pr, ""))
+	}
+	if err := saveTaskHistoryTx(ctx, tx, id, "ticket_link_changed", map[string]any{"ticket_url": in.TicketURL}, changes...); err != nil {
 		return err
 	}
 	return tx.Commit()

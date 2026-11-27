@@ -35,8 +35,8 @@ func returnCompletedPollingTaskTx(ctx context.Context, tx *sql.Tx, requestID, th
 	if err != nil {
 		return err
 	}
-	return addTaskEventTx(ctx, tx, taskID, "polling_run_completed", map[string]string{
+	return saveTaskHistoryTx(ctx, tx, taskID, "polling_run_completed", map[string]any{
 		"request_id": requestID, "thread_id": threadID, "turn_id": turnID,
 		"status": status, "from": model.TaskTODO, "to": model.TaskInbox,
-	})
+	}, taskField("column", model.TaskTODO, model.TaskInbox))
 }

@@ -6,6 +6,7 @@ import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
 import { PRProcessDialog } from "./PRProcessDialog";
 import { ManualLaunchStatus, ReleaseRetry, manualLaunch } from "./ManualLaunchStatus";
 import { FixChatName } from "./CreateChat";
+import { TaskHistoryEvent } from "./TaskHistoryEvent";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { api, APIError } from "./api";
@@ -1275,32 +1276,29 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             <div className="detail-heading">
               <h2>{selected.title}</h2>
             </div>
+            <TabList className="tabs" value={tab === "history" ? "history" : "overview"} onUpdate={next => setTab(next as Tab)}>
+              <GravityTab value="overview">Settings</GravityTab>
+              <GravityTab value="history">History</GravityTab>
+            </TabList>
             <div className="panel-body">
-              <SourceEditor
-                key={selected.id}
-                task={selected}
-                busy={busy}
-                onSave={async (p, _enabled, expectedVersion) => {
-                  const saved = await mutate<Task>(
-                    `/v1/tasks/${selected.id}/polling`,
-                    "PUT",
-                    { expected_version: expectedVersion, polling: p },
-                  );
-                  return saved;
-                }}
-                onToggle={async (enabled, expectedVersion) => {
-                  const moved = await mutate<Task>(
-                    `/v1/tasks/${selected.id}/move`,
-                    "POST",
-                    {
+              <div hidden={tab === "history"}>
+                <SourceEditor
+                  key={selected.id}
+                  task={selected}
+                  busy={busy}
+                  onSave={(p, _enabled, expectedVersion) => mutate<Task>(
+                    `/v1/tasks/${selected.id}/polling`, "PUT", { expected_version: expectedVersion, polling: p },
+                  )}
+                  onToggle={(enabled, expectedVersion) => mutate<Task>(
+                    `/v1/tasks/${selected.id}/move`, "POST", {
                       expected_version: expectedVersion,
                       column: enabled ? "polling" : "todo",
                       keep_position: true,
                     },
-                  );
-                  return moved;
-                }}
-              />
+                  )}
+                />
+              </div>
+              {tab === "history" && <History key={selected.id} task={selected} />}
             </div>
           </>
         ) : panel === "details" && selected ? (
@@ -1566,13 +1564,17 @@ function OverviewForm({ task, busy, onSave, drafts, onFailure, children }: {
   return children({ title: titleEditor, priority: priorityEditor, form, feedback, titleText: title });
 }
 function History({ task }: { task: Task }) {
-  const [events, setEvents] = useState<TaskEvent[]>([]),
-    [error, setError] = useState("");
+  const [events, setEvents] = useState<TaskEvent[]>();
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let current = true;
-    api<TaskEvent[]>(`/v1/tasks/${task.id}/events`)
+    api<TaskEvent[]>(`/v1/tasks/${encodeURIComponent(task.id)}/events`)
       .then((e) => {
-        if (current) setEvents(e);
+        if (current) {
+          setEvents(e.slice().reverse());
+          setError("");
+        }
       })
       .catch((e) => {
         if (current) setError(e.message);
@@ -1580,25 +1582,19 @@ function History({ task }: { task: Task }) {
     return () => {
       current = false;
     };
-  }, [task.id, task.updated_at]);
+  }, [task.id, task.version, task.updated_at, retry]);
   return (
     <>
       {error && (
-        <Feedback role="alert" className="error-note">
+        <Feedback role="alert" className="error-note" actions={<Button type="button" onClick={() => { setError(""); setRetry(n => n + 1); }}>Retry history</Button>}>
           {error}
         </Feedback>
       )}
       <h3>Task history</h3>
-      <div className="timeline">
-        {events.map((e) => (
-          <div key={e.id}>
-            <i />
-            <strong>{e.kind.replaceAll("_", " ")}</strong>
-            <small>{formatTime(e.created_at)}</small>
-          </div>
-        ))}
-        {!events.length && <p className="note">No events yet.</p>}
-      </div>
+      {!events && !error && <p role="status" className="note">Loading history…</p>}
+      {events?.length ? <div className="timeline">
+        {events.map(event => <TaskHistoryEvent key={event.id} event={event} />)}
+      </div> : events && <p className="note">No events yet.</p>}
       <RequestHistory task={task} />
     </>
   );
