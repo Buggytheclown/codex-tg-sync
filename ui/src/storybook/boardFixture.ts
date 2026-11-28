@@ -145,6 +145,7 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
           ...p, config: { login: "demo-user", interval_seconds: 60, on_discovery: feedback ? "wait_for_event" : "immediate" },
           action: {
             type: "create_task", column: "todo", initial_launch: feedback ? { mode: "manual" } : { mode: "trusted_authors", authors: ["demo-reviewer"] },
+            pr_trusted_authors: feedback ? undefined : ["demo-reviewer"],
             child_definition: {
               ...definition, config: { ...definition.config, initial_prompt: feedback ? "Fix {{pr_url}}" : "Review {{pr_url}}" },
               polling: {

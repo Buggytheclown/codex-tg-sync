@@ -717,10 +717,11 @@ The local board guard also covers historical prompts and descriptions.
 
 Outgoing and Assigned each open the existing source settings from their heading.
 The two imported source identities and their history survive the move. The
-saved timing selects a first request on discovery or an active PR wait on the
-new card. PR feedback copies one set of rules for all event cycles and uses
-the same feedback action for an immediate launch. Assigned's first Auto
-launch requires a confirmed author in the saved trust list.
+source action selects the initial column and any request on discovery. A
+separate polling template supplies the card rules. Outgoing can share its
+fix prompt across the two actions. Assigned limits the first Auto triggered
+by a PR event to trusted authors. A user-configured Cron uses its own
+launch mode. A per-source migration preserves effective legacy actions.
 
 Each complete personal search pass makes its two views available to the same
 runner. A single local selection finds the PR IDs without a canonical card.

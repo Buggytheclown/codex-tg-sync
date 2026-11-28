@@ -180,11 +180,10 @@ A blue dot beside a PR or release status shows that an active task watches that 
 
 ## Failed PR merge checks
 
-PR feedback sources offer **Also detect failed required merge checks**. When
-selected, either Request changes or a failed required check can create the first
-PR task. Source-owned waiting and existing task Polling independently offer
-**Required merge checks failed** as an ANY wake condition. Both options start off;
-source changes affect future tasks only.
+Open the **Outgoing** gear and edit **Card polling** to watch for
+**Required merge checks failed**, alone or alongside **Request changes**.
+The **Create PR card** action chooses the initial column. Card rules run while
+the card is in Polling. Source edits apply to future cards.
 
 Closed issues and Approved are excluded. Pending, skipped and unknown are not
 failures. Unchanged failures do not repeat after rearming/restart; an observed

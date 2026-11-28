@@ -172,6 +172,12 @@ func preparePRSectionSettings(t *model.Task, p *model.TaskPolling) error {
 	if !model.PRSectionSource(t.SourceKey, p.Type) || (mode != model.PRDiscoveryImmediate && mode != model.PRDiscoveryWait) {
 		return fmt.Errorf("%w: choose when to launch the PR section", ErrTaskInvalid)
 	}
+	if mode == model.PRDiscoveryImmediate && p.Action.Column == "" {
+		p.Action.Column = model.TaskTODO
+		if p.Action.InitialLaunch != nil && p.Action.InitialLaunch.Mode == "none" {
+			p.Action.Column = model.TaskInbox
+		}
+	}
 	child := p.Action.ChildDefinition
 	if child == nil {
 		return ErrTaskInvalid
@@ -180,17 +186,61 @@ func preparePRSectionSettings(t *model.Task, p *model.TaskPolling) error {
 	if err != nil {
 		return err
 	}
-	if t.SourceKey == model.PRFeedbackSourceKey {
-		if len(rules.Rules) == 0 || rules.Rules[0].ID != model.PRFeedbackRuleID || rules.Rules[0].Type != "pr_wait" {
-			return fmt.Errorf("%w: missing feedback rule", ErrTaskInvalid)
+	if t.SourceKey != model.PRReviewSourceKey && p.Action.PRTrustedAuthors != nil {
+		return fmt.Errorf("%w: PR review trust belongs to Assigned", ErrTaskInvalid)
+	}
+	if err := validatePRTrustedAuthors(p.Action.PRTrustedAuthors); err != nil {
+		return err
+	}
+	if child.Polling != nil && child.Polling.Type == "pr_wait" {
+		if err := validateSourcePRWait(child.Polling.Config); err != nil {
+			return err
 		}
-		rules.Rules[0].Action = feedbackAction(*p)
-		child.Polling.Config = settingJSON(rules)
+	}
+	for _, rule := range rules.Rules {
+		authors := rule.Action.PRTrustedAuthors
+		if authors != nil {
+			if t.SourceKey != model.PRFeedbackSourceKey || rule.Type != "pr_wait" || !rule.Action.AutoStart {
+				return fmt.Errorf("%w: trusted Auto authors belong to an Outgoing PR Auto rule", ErrTaskInvalid)
+			}
+			if err := validatePRTrustedAuthors(authors); err != nil {
+				return err
+			}
+		}
+		if rule.Type == "pr_wait" {
+			if err := validateSourcePRWait(rule.Config); err != nil {
+				return err
+			}
+		}
 	}
 	if mode == model.PRDiscoveryWait &&
 		(child.Polling == nil || (child.Polling.Type != "pr_wait" &&
 			!slices.ContainsFunc(rules.Rules, func(r model.PollingRule) bool { return r.Type == "pr_wait" }))) {
 		return fmt.Errorf("%w: add a PR rule to wait for an event", ErrTaskInvalid)
+	}
+	return nil
+}
+
+func validateSourcePRWait(raw json.RawMessage) error {
+	var config struct {
+		PRID string `json:"pr_id"`
+	}
+	if err := json.Unmarshal(raw, &config); err != nil {
+		return err
+	}
+	if config.PRID != "{{pr_id}}" {
+		return fmt.Errorf("%w: PR section rules must use Source PR", ErrTaskInvalid)
+	}
+	return nil
+}
+
+func validatePRTrustedAuthors(authors *[]string) error {
+	if authors != nil {
+		for _, author := range *authors {
+			if !validSectionLogin.MatchString(normalizeLaunchAuthor(author)) {
+				return fmt.Errorf("%w: enter literal Arcanum logins for trusted authors", ErrTaskInvalid)
+			}
+		}
 	}
 	return nil
 }

@@ -51,6 +51,7 @@ export type Polling = {
     auto_start?: boolean;
     child_definition?: Definition;
     initial_launch?: LaunchPolicy;
+    pr_trusted_authors?: string[];
   };
   cursor?: unknown;
   generation?: number;
@@ -278,7 +279,7 @@ export function pollingProblem(p?: Polling, child = false): string {
       return "Trusted authors require a PR source.";
     const d = p.action.child_definition;
     if (!d?.title.trim()) return "Enter the title for created tasks.";
-    if (policy?.mode !== "none" && !d.config.initial_prompt.trim())
+    if (p.config.on_discovery !== "wait_for_event" && policy?.mode !== "none" && !d.config.initial_prompt.trim())
       return "Enter the prompt for created tasks.";
     if (p.config.on_discovery === "wait_for_event" &&
         d.polling?.type !== "pr_wait" && !d.polling?.config.rules?.some(rule => rule.type === "pr_wait"))

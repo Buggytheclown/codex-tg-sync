@@ -153,7 +153,8 @@ func validatePolling(p model.TaskPolling) error {
 		if child.CardType != "" && child.CardType != model.SourceChildCardType(p.Type) {
 			return fmt.Errorf("%w: child card type must match its source", ErrTaskInvalid)
 		}
-		if p.Action.InitialLaunch != nil && p.Action.InitialLaunch.Mode == "none" {
+		if (p.Action.InitialLaunch != nil && p.Action.InitialLaunch.Mode == "none") ||
+			(model.PRSourceType(p.Type) && discoveryMode(p) == model.PRDiscoveryWait) {
 			child.Config.InitialPrompt = "unused"
 		}
 		if p.Action.Column != "" && p.Action.Column != model.TaskInbox && p.Action.Column != model.TaskTODO && p.Action.Column != model.TaskDone {

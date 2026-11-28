@@ -197,6 +197,10 @@ func (s *Service) AcceptPRSections(ctx context.Context, batches []model.PRSectio
 func (s *Service) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImport) (*model.Task, error) {
 	return s.store.BootstrapTaskSource(ctx, in)
 }
+func (s *Service) UpgradePRSectionActions(ctx context.Context) error {
+	return s.store.UpgradePRSectionActions(ctx)
+}
+
 func (s *Service) ListLegacyLaunchRequests(ctx context.Context) ([]model.ExternalLaunchRequest, error) {
 	return s.store.ListExternalLaunchRequestsByStatus(ctx, nil, 100000)
 }

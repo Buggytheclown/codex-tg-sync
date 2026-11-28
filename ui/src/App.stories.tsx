@@ -39,8 +39,8 @@ export const ConfigurePRAutomation: Story = {
   parameters: { board: { prSections: true, details: "empty" } },
   play: async ({ canvas, userEvent }) => {
     for (const [section, name, from, to] of [
-      ["Outgoing", "Configure PR feedback", "On a PR event", "When a PR appears"],
-      ["Assigned", "Configure PR review", "When a PR appears", "On a PR event"],
+      ["Outgoing", "Configure PR feedback", "Create in Polling", "Create in TODO and request launch"],
+      ["Assigned", "Configure PR review", "Create in TODO and request launch", "Create in Polling"],
     ]) {
       const region = within(await canvas.findByRole("region", { name: section }));
       const toggle = region.getByRole("button", { name: section });
@@ -49,17 +49,26 @@ export const ConfigurePRAutomation: Story = {
       const gear = await region.findByRole("button", { name });
       gear.focus();
       await userEvent.keyboard("{Enter}");
-      const timing = await canvas.findByRole("combobox", { name: "First launch timing" });
+      const timing = await canvas.findByRole("combobox", { name: "Action when PR appears" });
       await expect(timing).toHaveTextContent(from);
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await userEvent.click(timing);
       await userEvent.click(await screen.findByRole("option", { name: to }));
+      const polling = canvas.getByRole("combobox", { name: "Action after polling event" });
+      await expect(polling).toHaveTextContent("Move to TODO and request Start");
+      if (section === "Outgoing") {
+        await userEvent.click(polling);
+        await userEvent.click(await screen.findByRole("option", { name: "Move to Done without launch" }));
+      }
       await userEvent.click(canvas.getByRole("button", { name: "Save source" }));
       await canvas.findByText("Source saved. Changes apply to future tasks.");
       await userEvent.keyboard("{Escape}");
       await expect(gear).toHaveFocus();
       await userEvent.click(gear);
-      await expect(await canvas.findByRole("combobox", { name: "First launch timing" })).toHaveTextContent(to);
+      await expect(await canvas.findByRole("combobox", { name: "Action when PR appears" })).toHaveTextContent(to);
+      await expect(canvas.getByRole("combobox", { name: "Action after polling event" })).toHaveTextContent(
+        section === "Outgoing" ? "Move to Done without launch" : "Move to TODO and request Start",
+      );
       await userEvent.keyboard("{Escape}");
     }
   },

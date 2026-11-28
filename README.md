@@ -161,12 +161,9 @@ sleep gap, the existing four-minute warm-up comes before these timers.
 
 PR and cron sources live in the local task board's SQLite database. Existing cron schedules from `~/.codex-tg/cron.json` are imported once. Edit those schedules and custom sources in the source list.
 
-Open the gear next to **Outgoing** for PR feedback and the gear next to **Assigned** for PR review. Each has an explicit first launch timing:
+Open the gear next to **Outgoing** for PR feedback and **Assigned** for PR review. **Create PR card** shows what happens when a PR appears. You can create a card in Polling, create it in TODO and request a launch, or create it in Inbox or Done without a request.
 
-- **When a PR appears** creates a card and queues the configured action immediately.
-- **Wait for an event** creates a card in Polling. The copied rules queue a launch only when an event matches.
-
-PR feedback uses the same conditions and fix action for the first and later events. After a match the card moves to the configured column, and you can move it back into Polling to wait for new feedback. Assigned review only starts automatically for a confirmed author on the trusted list when Auto is enabled. Manual requests wait for **Start** in Telegram. A permitted launch uses the card's existing chat or creates and links a chat if needed.
+**Card polling** shows the rules copied to new cards. They run while the card is in Polling. Each rule has its own conditions, destination and launch action. Outgoing can use the same fix prompt at discovery and after a polling event. In Assigned, the first Auto launch on discovery or a PR event is limited to trusted authors. A Cron rule uses its own launch mode. Manual requests wait for **Start** in Telegram. A permitted launch uses the linked chat or creates one for the card.
 
 Arcanum polling uses the authenticated `ya tool gena-arcanum-cli` and the board's shared Outgoing and Assigned lists. It creates one PR card per PR. Assigned PRs authored by the configured reviewer are skipped. Previously created cards and requests keep their saved rules and launch decisions.
 

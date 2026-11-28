@@ -133,6 +133,9 @@ func runDaemon(cfg config.Config) error {
 	if err := bootstrapTaskBoard(ctx, cfg, service); err != nil {
 		return fmt.Errorf("bootstrap local task board: %w", err)
 	}
+	if err := service.UpgradePRSectionActions(ctx); err != nil {
+		return fmt.Errorf("upgrade PR section actions: %w", err)
+	}
 
 	if cfg.YMessengerEnabled {
 		service.SetExternalReplySender(ymessenger.NewClient(cfg.YMessengerOAuthTeamToken))

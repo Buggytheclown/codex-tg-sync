@@ -39,6 +39,10 @@ func assignedInitialAuto(policy *model.TaskLaunchPolicy, login string) bool {
 	return initialLaunchAllowed(&model.TaskLaunchPolicy{Mode: "trusted_authors", Authors: policy.Authors}, login)
 }
 
+func prRuleAuthorTrusted(authors *[]string, login string) bool {
+	return authors != nil && assignedInitialAuto(&model.TaskLaunchPolicy{Mode: "trusted_authors", Authors: *authors}, login)
+}
+
 func (s *Store) AcceptPRSections(ctx context.Context, batches []model.PRSectionBatch, topicID int64) (int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -157,23 +161,14 @@ func (s *Store) createPRSectionCardTx(ctx context.Context, tx *sql.Tx, pr sectio
 	}
 	policy := p.Action.InitialLaunch
 	launch := policy == nil || policy.Mode != "none"
-	auto := assignedInitialAuto(policy, pr.Author)
-	prompt := child.Config.InitialPrompt
+	auto := initialLaunchAllowed(policy, pr.Author)
+	firstPollingAuto := false
+	if source.SourceKey == model.PRReviewSourceKey {
+		auto = assignedInitialAuto(policy, pr.Author)
+		firstPollingAuto = prRuleAuthorTrusted(p.Action.PRTrustedAuthors, pr.Author)
+	}
 	if p.Action.Column != "" {
 		child.Column = p.Action.Column
-	}
-	if source.SourceKey == model.PRFeedbackSourceKey {
-		rules, err := sectionRules(&def)
-		if err != nil {
-			return err
-		}
-		if len(rules.Rules) == 0 || rules.Rules[0].ID != model.PRFeedbackRuleID {
-			return fmt.Errorf("%w: missing feedback rule", ErrTaskInvalid)
-		}
-		action := rules.Rules[0].Action
-		launch, auto = action.Type == model.PollingResumeTask, action.AutoStart && initialLaunchAllowed(policy, pr.Author)
-		prompt = renderTaskText(action.Prompt, event.Variables)
-		child.Column = action.Column
 	}
 	wait := discoveryMode(*p) == model.PRDiscoveryWait
 	if wait {
@@ -183,7 +178,7 @@ func (s *Store) createPRSectionCardTx(ctx context.Context, tx *sql.Tx, pr sectio
 		child.DoneAt = now
 	}
 	if child.Polling != nil {
-		if err := seedPRSectionWait(&child, pr, auto); err != nil {
+		if err := seedPRSectionWait(&child, pr); err != nil {
 			return err
 		}
 	}
@@ -199,18 +194,18 @@ func (s *Store) createPRSectionCardTx(ctx context.Context, tx *sql.Tx, pr sectio
 		return err
 	}
 	eventID := uuid.NewString()
-	payload := settingJSON(prSectionEvent{PRID: pr.ID, PRTitle: pr.Title, InitialAuto: auto})
+	payload := settingJSON(prSectionEvent{PRID: pr.ID, PRTitle: pr.Title, InitialAuto: firstPollingAuto})
 	if _, err := tx.ExecContext(ctx, `INSERT INTO task_events(id,task_id,kind,event_key,result_task_id,payload_json,created_at)
 		VALUES(?,?,?,?,?,?,?)`, eventID, source.ID, model.PRSectionEvent, "section:"+pr.ID, child.ID, string(payload), now); err != nil {
 		return err
 	}
 	if !wait && launch {
-		return enqueuePollingLaunchTx(ctx, tx, child, eventID, strings.TrimSpace(source.Title), pr.Author, prompt, "", auto, topicID, now)
+		return enqueuePollingLaunchTx(ctx, tx, child, eventID, strings.TrimSpace(source.Title), pr.Author, child.Config.InitialPrompt, "", auto, topicID, now)
 	}
 	return nil
 }
 
-func seedPRSectionWait(child *model.Task, pr sectionCandidate, auto bool) error {
+func seedPRSectionWait(child *model.Task, pr sectionCandidate) error {
 	baseline := settingJSON(map[string]any{"head_commit": pr.Head, "common_status": pr.Status, "since": pr.observed})
 	p := child.Polling
 	if p.Type != model.PollingRules {
@@ -226,8 +221,9 @@ func seedPRSectionWait(child *model.Task, pr sectionCandidate, auto bool) error 
 		rule := &cfg.Rules[i]
 		if rule.Type == "pr_wait" {
 			state.Rules[rule.ID] = model.PollingRuleState{Cursor: baseline}
-			if pr.source.SourceKey == model.PRFeedbackSourceKey && rule.ID == model.PRFeedbackRuleID {
-				rule.Action.AutoStart = auto
+			if rule.Action.PRTrustedAuthors != nil {
+				rule.Action.AutoStart = rule.Action.AutoStart && prRuleAuthorTrusted(rule.Action.PRTrustedAuthors, pr.Author)
+				rule.Action.PRTrustedAuthors = nil
 			}
 		}
 	}

@@ -33,12 +33,13 @@ type TaskLaunchPolicy struct {
 	Authors []string `json:"authors,omitempty"`
 }
 type TaskPollingAction struct {
-	Column          string            `json:"column,omitempty"`
-	Prompt          string            `json:"prompt,omitempty"`
-	AutoStart       bool              `json:"auto_start,omitempty"`
-	InitialLaunch   *TaskLaunchPolicy `json:"initial_launch,omitempty"`
-	Type            string            `json:"type"`
-	ChildDefinition *TaskDefinition   `json:"child_definition,omitempty"`
+	Column           string            `json:"column,omitempty"`
+	Prompt           string            `json:"prompt,omitempty"`
+	AutoStart        bool              `json:"auto_start,omitempty"`
+	PRTrustedAuthors *[]string         `json:"pr_trusted_authors,omitempty"`
+	InitialLaunch    *TaskLaunchPolicy `json:"initial_launch,omitempty"`
+	Type             string            `json:"type"`
+	ChildDefinition  *TaskDefinition   `json:"child_definition,omitempty"`
 }
 type TaskPolling struct {
 	SourceKey     string            `json:"-"`

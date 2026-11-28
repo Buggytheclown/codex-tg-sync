@@ -757,9 +757,11 @@ Desktop prefill and model choice. These last checks require an interactive host.
 ### PR section automation
 
 - The configured board story exercises the two section gears, collapsed
-  headings, launch timing saves and keyboard focus return.
+  headings, independent creation and polling actions, and keyboard focus return.
 - The runner and SQLite tests cover combined discovery, more than five
   candidates, canonical identity, bootstrap idempotence, on-event and immediate
-  first review approval, and stable PR chat naming.
+  first review approval, and stable PR chat naming. A persisted source reads
+  its migrated settings before Save. Distinct creation and polling actions
+  survive a restart and run independently.
 - The dispatch test covers PR waits with or without a chat, the frozen rule
   prompt, Start and Dismiss, and rejection of Retry before approval.

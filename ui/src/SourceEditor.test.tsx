@@ -131,3 +131,33 @@ it('preserves a failed source draft across panel switches and retries only on sa
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   expect(save.mock.calls[1][0].action.child_definition!.config.initial_prompt).toBe('Keep failed draft');
 });
+
+it('closes only the creation subpanel on Escape and restores its trigger', () => {
+  const t = source('pr_review_source');
+  t.polling!.config.on_discovery = "immediate";
+  render(<SourceEditor task={t} busy={false} onSave={vi.fn()} />);
+  const bubbled = vi.fn();
+  window.addEventListener('keydown', bubbled);
+  try {
+    const template = screen.getByRole('button', { name: 'Task template' });
+    fireEvent.click(template);
+    const title = screen.getByLabelText('Task title');
+    fireEvent.change(title, { target: { value: 'Draft title' } });
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(screen.queryByLabelText('Task title')).toBeNull();
+    expect(document.activeElement).toBe(template);
+    expect(bubbled).not.toHaveBeenCalled();
+
+    fireEvent.click(template);
+    expect((screen.getByLabelText('Task title') as HTMLInputElement).value).toBe('Draft title');
+    const launch = screen.getByRole('button', { name: /Start in Telegram/ });
+    fireEvent.click(launch);
+    fireEvent.keyDown(screen.getByLabelText('Initial review prompt'), { key: 'Escape' });
+    expect(document.activeElement).toBe(launch);
+    expect(bubbled).not.toHaveBeenCalled();
+    fireEvent.keyDown(launch, { key: 'Escape' });
+    expect(bubbled).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener('keydown', bubbled);
+  }
+});
