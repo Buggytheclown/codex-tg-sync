@@ -4,7 +4,9 @@ import { setupWorker } from "msw/browser";
 import { mswLoader } from "msw-storybook-addon/csf3";
 import { createBoardFixture, demoPR, exampleCard } from "./boardFixture";
 import type { CreateExample } from "./boardFixture";
-import { arcanumReviewLink, defaultPolling } from "../model";
+import { compareDoneTasks } from "../doneChronology";
+import type { DoneArchivePage } from "../DoneArchive";
+import { arcanumReviewLink, defaultPolling, effectivePRID } from "../model";
 import type { Column, Priority, Task } from "../model";
 import type { BoardViewStorage } from "../usePRBoardPreferences";
 
@@ -176,6 +178,24 @@ export function createBoardSession(options: BoardOptions) {
     }),
     http.get("/v1/task-cards", ({ request }) =>
       HttpResponse.json(board.cards(new URL(request.url).searchParams.get("column") === "done"))),
+    http.get("/v1/done-archive", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const query = (params.get("q") || "").toLowerCase();
+      const after = Number(params.get("cursor") || 0);
+      const done = board.cards(true);
+      const pr = arcanumReviewLink(query)?.id || query.replace(/^#/, "");
+      const matches = done.filter(card => card.title.toLowerCase().includes(query) ||
+        card.ticket_url?.toLowerCase().includes(query) || effectivePRID(card) === pr).sort(compareDoneTasks);
+      const page: DoneArchivePage = {
+        items: matches.slice(after, after + 50).map(card => ({
+          id: card.id, title: card.title, version: card.version, done_at: card.done_at,
+          ticket_url: card.ticket_url, pr_id: effectivePRID(card),
+        })),
+        next_cursor: matches.length > after + 50 ? String(after + 50) : undefined,
+        has_archive: !!done.length,
+      };
+      return HttpResponse.json(page);
+    }),
     http.get("/v1/personal-prs", ({ request }) => {
       const snapshot = board.personalPRs(new URL(request.url).searchParams.get("done") === "true");
       return HttpResponse.json(options.syncNotice ? {

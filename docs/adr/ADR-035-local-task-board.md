@@ -154,7 +154,7 @@ page; that click must not clear the selected task. Escape on a native select is
 reserved for its popup. Outside pointer presses still blur/autosave the editor
 before the destination action, and Escape during a drag still cancels it first.
 
-## Chip selectors and hidden Done drop target
+## Chip selectors and the Done drop target
 
 The inspector column and priority use compact chips with an anchored listbox,
 current-value checkmark and keyboard selection. Escape closes the open list before
@@ -163,13 +163,10 @@ form ownership and blur/Cmd+Enter autosave, including on other inspector tabs.
 Creation forms and card priority controls retain native selectors. These controls
 reuse the current color tokens without changing the page palette.
 
-During an internal card drag with Done hidden, the existing Show Done button becomes
-a taller Done drop target at the same position and width. An in-flow sizing slot
-preserves the original header footprint; the target grows over the board without
-resizing columns or revealing Done. Drop uses the existing version-guarded move
-command. Cancel, success and failure restore the toggle, retaining the user's Done
-visibility preference and existing rollback/conflict behavior. Expanded Done keeps
-its ordinary column target. Only static UI assets change.
+During a board drag, the header's Done button accepts a drop at its usual
+position. Drop uses the existing version-guarded move command. Success keeps
+the board open. Cancel and failure preserve the active card and its position.
+
 
 ## Failed merge checks
 
@@ -409,18 +406,18 @@ polling event cannot inherit an earlier completion. Missing/invalid/ambiguous ev
 stays unknown; history, task versions and unrelated state are preserved. This avoids
 new per-card history reads on board refresh.
 
-The board sorts Done by descending entry instant with stable ID ties and unknowns
+The Done archive sorts by descending entry instant with stable ID ties and unknowns
 last, then inserts compact Today/Yesterday/calendar-date headings in the browser's
 local timezone. Other-year dates include the year. Unknown dates have their own last
 group. Search precedes grouping; the existing reconcile/focus refresh updates day
 labels without reload. Other columns retain manual order and existing controls.
 
-Expanded Done accepts a whole-column drop with an outline, without an insertion gap
-or arbitrary insertion anchor. A cross-column completion appears at the top, with a
-provisional client date replaced by the server date; failure restores its previous
-column/date/group. Drag within Done is a no-op; dragging onto an explicit active status restores its stored position.
-The lifted Done card retains its original hidden footprint until release, so no
-neighbor shifts merely on lift. The collapsed Done target keeps its fixed geometry.
+Done is a separate screen with compact rows, a dedicated search and cursor
+continuation. Search covers the entire archive. The screen reads the archive
+on open, search, continuation or error retry. The active board refreshes
+independently. A newer active version hides an older archived version, and
+opening a row reuses the board inspector. Move task in the inspector reopens
+a completed task. The Done header button remains the active board's drop target.
 
 
 ## Linked reference search amendment
@@ -544,9 +541,9 @@ use the original imported request title or the cached PR summary when available.
 
 ## Personal PR lists on the board
 
-Show Done and task search appear in that order in the app header. The
-board starts with the first section. When the archive is hidden, the
-header's Done control also serves as the drop target.
+Done and task search appear in that order in the app header. The board starts
+with the first section. The Done button opens the separate archive and is the
+drop target during a board drag.
 
 The board stacks independent collapsible Outgoing, Assigned and w/o PRs
 sections. Each PR section sorts lanes by Arcanum update time.
@@ -678,8 +675,8 @@ rechecks one detail interval of prior history.
 
 A confirmed release collects outgoing PRs even without cards. Production proof
 and closure of all configured production checks retire the group from active
-Releases, which appears above the PR lists. Show Done loads the archive during
-ordinary board refresh and places completed cards in their PR group.
+Releases, which appears above the PR lists. The active board uses active card
+lanes. The Done archive shows completed cards with their PR identifiers.
 
 Release and PR headers use the Polling blue dot when an active card watches
 their target. The board derives indicators from existing card and release

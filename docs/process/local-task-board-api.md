@@ -180,12 +180,20 @@ filters are rejected. Both compact SQL queries filter before building DTOs.
 The legacy `GET /v1/tasks` keeps its full-list contract. Point detail reads can
 open a Done deep link without loading the archive.
 
-The UI stores active and archive lists separately. Show Done loads the archive,
-including a restored preference. Timer, focus, SSE and reconnect only refresh
-active cards and active details. Selecting a Done card or explicitly retrying its
-detail permits a point read. Owned mutations update the cache using returned
-versions. An older archive response cannot undo a move or recreate a reopened
-card. Saving a conflict requires explicit reload while retaining the draft.
+The Done screen uses `GET /v1/done-archive` with optional `q` and `cursor`.
+The response contains `items` and `has_archive`, plus `next_cursor` when another
+page exists. Each item has ID, version, title, and any recorded completion
+time, ticket URL and effective PR ID. A search filters the whole archive.
+The page order is completion time descending, then ID ascending, with unknown
+dates last. The cursor resumes after the last item even if it has since moved.
+Invalid cursors return 400. The legacy archive request and PR archive snapshot
+keep their response shapes.
+
+The UI reads archive pages on open, search, load more and retry. Timer, focus,
+SSE and reconnect refresh only active data. Selecting a Done card or retrying
+details reads it by ID. A newer active or locally confirmed card version
+takes precedence over an older archive row. A conflicting Done move rereads
+the selected card and retains the archive search for a retry.
 
 There is no `/v1/board-presence` endpoint or browser lease. One daemon-owned
 collector serves PRs linked to active cards, Sources and rules, independent of windows.

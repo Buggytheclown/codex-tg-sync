@@ -200,7 +200,7 @@ The board has a collapsible source list on the left, Inbox / TODO / Polling / Do
 Cards have stable Task, PR, or Schedule types. In Overview, give any working
 card a PR ID or Arcanum URL to group it in that PR's lane. Tracker tickets remain
 independent. A confirmed merged PR stays visible while it has active cards.
-Use **Move all to Done** to archive the group together, and **Show Done** to
+Use **Move all to Done** to archive the group together, and **Done** in the header to
 open the archive. PR status reads outside Polling do not start chats or run
 action rules. PR discovery across Sources reuses the canonical PR card.
 

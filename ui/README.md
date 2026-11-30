@@ -34,9 +34,15 @@ refresh the browser. `npm run build` only changes the checkout's `dist`; the
 daemon serves the installed copy. UI asset updates do not require a Go rebuild.
 
 The **Board history** button opens the SQLite event feed for the whole board,
-including cards hidden by Show Done. Filter by event type, expand changes or
+including cards in the separate Done archive. Filter by event type, expand changes or
 open the card's History. For older entries the feed shows the facts saved at
 the time, including source and result when available.
+
+Open **Done** for compact rows ordered by completion day, archive-wide search
+and **Load more**. Use **Move task** in the selected card’s details to reopen it.
+**Back to board** restores the board search and position. The
+[composed archive example](http://127.0.0.1:6006/?path=/story/board-task-board--done-archive)
+runs the search and reopen flow.
 
 ## Development
 
@@ -129,8 +135,8 @@ Keep component geometry local when it describes a specific constraint. Examples 
 - Drag between active rows to reorder them within a PR or the unlinked list.
   Set status using the **Move task** control or a labeled drop target. Status changes preserve manual order.
   Reading a card never moves it. An invalid move to Polling opens its form.
-  With Done hidden, dragging turns **Show Done** into a taller drop target of the
-  same width. Dropping moves the card without opening Done or shifting columns.
+  The **Done** button also accepts a card drop. Dropping completes the card and
+  keeps the active board open.
 - **No polling**, **Configured · paused**, and **Waiting** are separate labels.
   Settings are active only while the card is in Polling. Diagnostics show next
   check, last attempt, last success and an error when present.

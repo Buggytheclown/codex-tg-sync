@@ -6,6 +6,7 @@ import { App } from "./App";
 import { compactTask, defaultPolling, emptyConfig } from "./model";
 import type { Task } from "./model";
 import { placeTask } from "./taskOrder";
+import { compareDoneTasks } from "./doneChronology";
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id, title: `Task ${id}`, description: "", column: "todo", position: 0,
@@ -26,8 +27,8 @@ function dragEvent(element: Element, type: string, y: number, dataTransfer: Retu
   fireEvent(element, Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clientY: y, dataTransfer }));
 }
 function card(id: string) { return document.querySelector<HTMLElement>(`[data-task-id="${id}"]`)!; }
-function order(column = "Active") {
-  return Array.from(screen.getByRole("region", { name: column === "Done" ? "Done column" : "Active tasks" })
+function order() {
+  return Array.from(screen.getByRole("region", { name: "Active tasks" })
     .querySelectorAll<HTMLElement>("[data-task-id], .drop-placeholder"))
     .filter(element => !element.closest(".drag-origin"))
     .map((element) => element.dataset.taskId || "placeholder");
@@ -61,7 +62,11 @@ beforeEach(() => {
     close() {} onopen = null; onerror = null;
   });
   vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
-    if(path==="/v1/task-cards?column=done")return reply(rows.filter(task=>task.column==="done").map(task=>compactTask(task)));
+    if (path.startsWith("/v1/done-archive")) {
+      const query = new URL(path, "http://board").searchParams.get("q") || "";
+      const done = rows.filter(task => task.column === "done").sort(compareDoneTasks);
+      return reply({ items: done.filter(task => task.title.includes(query)), has_archive: !!done.length });
+    }
     if (path === "/v1/task-cards") return heldRead || reply(rows.filter(task=>task.column!=="done").map(task => compactTask(task)));
     if (!options?.method || options.method === "GET") return reply(rows.find((t) => path === `/v1/tasks/${t.id}`) || []);
     if (options?.method === "POST" && (path.endsWith("/move") || path.endsWith("/reorder"))) {
@@ -244,7 +249,7 @@ it("reorders an existing Polling card even when its stored configuration needs a
   const column = screen.getByRole("region", { name: "Active tasks" });
   dragEvent(column, "dragover", 110, dataTransfer);
   dragEvent(column, "drop", 110, dataTransfer);
-  await waitFor(() => expect(order("Polling")).toEqual(["c", "a", "b"]));
+  await waitFor(() => expect(order()).toEqual(["c", "a", "b"]));
   expect(writes).toHaveLength(1);
   expect(screen.queryByRole("tab", { name: "Polling" })).toBeNull();
 });
@@ -331,19 +336,19 @@ it("offers an empty destination in the toolbar and keeps status headings out of 
 
 it("offers hidden Done in place of its toggle and moves without revealing the column", async () => {
   render(<App />);
-  const toggle = screen.getByRole("button", { name: "Show Done" });
+  const toggle = screen.getByRole("button", { name: /^Done$/ });
   const dataTransfer = await startDrag();
   const target = screen.getByRole("button", { name: "Drop task in Done" });
   expect(target).toBe(toggle);
-  expect(screen.queryByRole("region", { name: "Done column" })).toBeNull();
+  expect(screen.queryByRole("main", { name: "Done archive" })).toBeNull();
   dragEvent(target, "dragover", 5, dataTransfer);
   expect(target.classList.contains("drop-active")).toBe(true);
   expect(screen.queryByLabelText("Drop task here")).toBeNull();
   dragEvent(target, "drop", 5, dataTransfer);
   await waitFor(() => expect(rows.find(t => t.id === "c")?.column).toBe("done"));
   expect(writes).toEqual([{ path: "/v1/tasks/c/move", body: { expected_version: 1, column: "done", keep_position: true } }]);
-  expect(screen.queryByRole("region", { name: "Done column" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Show Done" })).toBe(toggle);
+  expect(screen.queryByRole("main", { name: "Done archive" })).toBeNull();
+  expect(screen.getByRole("button", { name: /^Done$/ })).toBe(toggle);
   expect(window.localStorage.getItem("codex-tg.show-done")).not.toBe("true");
 });
 it("restores the Done toggle after cancellation without moving or changing visibility", async () => {
@@ -354,7 +359,7 @@ it("restores the Done toggle after cancellation without moving or changing visib
   fireEvent.keyDown(window, { key: "Escape" });
   dragEvent(target, "drop", 5, dataTransfer);
   expect(writes).toHaveLength(0);
-  expect(screen.getByRole("button", { name: "Show Done" })).toBe(target);
+  expect(screen.getByRole("button", { name: /^Done$/ })).toBe(target);
   expect(order()).toEqual(["a", "b", "c"]);
 });
 it("rolls back a failed hidden Done drop and keeps the error actionable", async () => {
@@ -367,21 +372,8 @@ it("rolls back a failed hidden Done drop and keeps the error actionable", async 
   await act(async () => move.resolve(reply({ error: "Move rejected" }, 409)));
   expect(order()).toEqual(["a", "b", "c"]);
   expect(screen.getByRole("alert").textContent).toContain("retry your move");
-  expect(screen.queryByRole("region", { name: "Done column" })).toBeNull();
+  expect(screen.queryByRole("main", { name: "Done archive" })).toBeNull();
 });
-it("keeps an expanded Done column and its Hide Done toggle during drag", async () => {
-  window.localStorage.setItem("codex-tg.show-done", "true");
-  render(<App />);
-  const dataTransfer = await startDrag();
-  expect(screen.getByRole("region", { name: "Done column" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Hide Done" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Drop task in Done" })).toBeNull();
-  dragEvent(screen.getByRole("region", { name: "Done column" }), "drop", 5, dataTransfer);
-  await waitFor(() => expect(rows.find(t => t.id === "c")?.column).toBe("done"));
-  expect(screen.getByRole("region", { name: "Done column" })).toBeTruthy();
-  expect(window.localStorage.getItem("codex-tg.show-done")).toBe("true");
-});
-
 it("uses a whole-card pointer overlay, ignores tiny motion, and saves one drop without a click-through", async () => {
   rows[2] = task("c", { thread_id: "chat-c", source_url: "https://a.yandex-team.ru/review/42" });
   render(<App />);
@@ -516,7 +508,7 @@ it("removes the pointer overlay and global drag state on unmount", async () => {
   expect(writes).toEqual([]);
 });
 
-it("groups Done by last entry, filters empty days and rolls labels over at midnight", async () => {
+it("groups the archive by last entry, filters empty days and rolls labels over at midnight", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(new Date(2026, 10, 9, 23, 59));
@@ -526,52 +518,18 @@ it("groups Done by last entry, filters empty days and rolls labels over at midni
       task("morning", { column: "done", position: 1, done_at: new Date(2026, 10, 9, 10).toISOString() }),
       task("unknown", { column: "done" }),
     ];
-    window.localStorage.setItem("codex-tg.show-done", "true");
     render(<App />);
-    await screen.findByText("Task new");
-    expect(order("Done")).toEqual(["new", "morning", "old", "unknown"]);
-    const done = screen.getByRole("region", { name: "Done column" });
-    const headings = () => within(done).getAllByRole("heading", { level: 3 }).map(e => e.textContent);
+    fireEvent.click(screen.getByRole("button", { name: /^Done$/ }));
+    const done = within(screen.getByRole("main", { name: "Done archive" }));
+    await done.findByRole("button", { name: "Task new" });
+    expect(done.getAllByRole("button").map(e => e.textContent)).toEqual(["Task new", "Task morning", "Task old", "Task unknown"]);
+    const headings = () => done.getAllByRole("heading", { level: 2 }).map(e => e.textContent);
     expect(headings()).toEqual(["Today", "Yesterday", "Unknown date"]);
-    fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Task new" } });
+    fireEvent.change(done.getByRole("textbox", { name: "Search Done" }), { target: { value: "Task new" } });
+    await done.findByRole("button", { name: "Task new" });
     expect(headings()).toEqual(["Today"]);
     vi.setSystemTime(new Date(2026, 10, 10, 0, 1));
     await act(async () => invalidate());
     expect(headings()).toEqual(["Yesterday"]);
   } finally { vi.useRealTimers(); }
-});
-
-it("uses the whole expanded Done target without an insertion gap and rolls back its day group", async () => {
-  rows.push(task("old", { column: "done", done_at: "2026-10-01T00:00:00Z" }));
-  window.localStorage.setItem("codex-tg.show-done", "true");
-  const move = deferred<Reply>();
-  heldMove = move.promise;
-  render(<App />);
-  const transfer = await startDrag();
-  const done = screen.getByRole("region", { name: "Done column" });
-  dragEvent(done, "dragover", 9999, transfer);
-  expect(done.classList.contains("done-drop-active")).toBe(true);
-  expect(within(done).queryByLabelText("Drop task here")).toBeNull();
-  dragEvent(done, "drop", 9999, transfer);
-  expect(order("Done")).toEqual(["c", "old"]);
-  expect(within(done).getByRole("heading", { name: "Today" })).toBeTruthy();
-  await act(async () => move.resolve(reply({ error: "Move rejected" }, 409)));
-  expect(order("Done")).toEqual(["old"]);
-  expect(within(done).queryByRole("heading", { name: "Today" })).toBeNull();
-  expect(writes[0].body.keep_position).toBe(true);
-});
-
-it("does not reorder a card within chronological Done and resumes queued refresh", async () => {
-  rows = rows.map(t => ({ ...t, column: "done" }));
-  window.localStorage.setItem("codex-tg.show-done", "true");
-  render(<App />);
-  const transfer = await startDrag();
-  const reads = () => vi.mocked(fetch).mock.calls.filter(([path]) => path === "/v1/task-cards").length;
-  const before = reads();
-  const done = screen.getByRole("region", { name: "Done column" });
-  dragEvent(done, "dragover", 0, transfer);
-  dragEvent(done, "drop", 0, transfer);
-  expect(writes).toHaveLength(0);
-  expect(order("Done")).toEqual(["a", "b", "c"]);
-  await waitFor(() => expect(reads()).toBeGreaterThan(before));
 });

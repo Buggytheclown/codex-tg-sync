@@ -362,12 +362,12 @@ For live Telegram QA, verify:
 - `ui/src/ChipSelect.test.tsx` covers checked current values, keyboard choice,
   local Escape, focus/form ownership, outside close, blur boundaries and disabled
   controls. Existing inspector tests retain priority autosave/version protection.
-- `ui/src/drag.test.tsx` covers hidden Done drop/cancel/conflict rollback and
-  expanded Done behavior without changing visibility preferences.
-- Browser QA measures Show Done versus its drag target: equal width/position,
-  increased height and identical board/column bounds; perform a real mouse drag
-  to Done and check the existing move command, hidden column and restored toggle.
-  Check chip menus at desktop/narrow widths and that page color tokens stay intact.
+- `ui/src/drag.test.tsx` covers the Done button drop, cancellation and conflict
+  rollback while the active board remains visible.
+- Browser QA measures the Done button during a drag, including its width,
+  position and the board bounds. Drop onto Done and verify the move. Check
+  chip menus at desktop and narrow widths.
+
 
 ## Failed merge checks
 
@@ -538,13 +538,15 @@ For live Telegram QA, verify:
 - `ui/src/doneChronology.test.ts`: descending completion order independent of manual
   positions, sub-millisecond precision, stable ties/unknowns, browser calendar days,
   yesterday across DST, older years and optimistic cross-column dates.
-- `ui/src/drag.test.tsx`: grouped Done/search, midnight relabeling, whole expanded
-  target without an insertion gap, failed-save day-group rollback, no intra-Done
-  reorder; existing hidden Done and other-column drag regressions remain required.
-- Browser acceptance: inspect day divider spacing and narrow wrapping in the existing
-  palette; drop into populated and empty Done, reopen via an explicit status target, verify outline/no insertion gaps,
-  no lift jump for Done neighbors, smooth landing/rollback and unchanged collapsed
-  target bounds. Native visual acceptance requires an available browser surface.
+- `internal/storage/store_done_archive_test.go` covers archive-wide search,
+  true completion ordering, cursor continuation after a card moves, and
+  unknown dates. The HTTP test covers the page envelope and an invalid cursor.
+- `ui/src/drag.test.tsx` covers archive day headings, search and midnight rollover.
+  `ui/src/archive.test.tsx` covers page error/retry, out-of-order search and
+  archive results, Done detail conflicts, and keeping active reads independent.
+- Browser acceptance uses the composed Done archive story and checks day
+  headings, keyboard access, narrow viewport inspector visibility, restoration
+  of the list position and reopening via Move task.
 
 
 ## Board search by linked references
@@ -619,7 +621,7 @@ For live Telegram QA, verify:
 - `daemon/shared_health_test.go` distinguishes normal five/ten-minute waits,
   overdue work, terminal state and actual errors in aggregate recovery.
 - `ui/src/archive.test.tsx` covers explicit archive loading, Done deep links,
-  missing detail retry and list refresh on focus or SSE while Show Done is open.
+  missing detail retry and keeping the archive independent of focus and SSE refreshes.
   Selected Done details still use explicit reads.
   Existing drag, type filter, relationship and draft/version suites remain.
 - Native browser acceptance was attempted on an isolated fixture board, but the
@@ -677,8 +679,8 @@ move and reversal from the current height. `ui/src/boardMotion.test.ts` checks t
 card placement alone and that cards still animate when reordered within a lane.
 Browser QA checks sticky handoff, focus visibility and collapse from the
 middle of a long section in the desktop board scrollport and mobile page.
-Verify that Show Done precedes search in the app header, and that the
-hidden Done drop target reaches above the board scrollport.
+Verify that Done precedes search in the app header and accepts a drop while
+the active board stays visible.
 Check that the divider and count stay aligned above the indented content
 at desktop, narrow board, and mobile widths.
 Check rapid reversal, role changes with an inline draft, one visible copy

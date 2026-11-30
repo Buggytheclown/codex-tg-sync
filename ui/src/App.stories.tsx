@@ -32,7 +32,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof App>;
 
-/** Use the real board to compare the section headings, PR lanes and task rows. Expand or collapse a lane and use Show Done to inspect the archive. See ui/src/App.tsx. */
+/** Use the real board to compare the section headings, PR lanes and task rows. Expand or collapse a lane and use Done to open the archive. See ui/src/App.tsx. */
 export const WithDetails: Story = {};
 
 export const ConfigurePRAutomation: Story = {
@@ -269,32 +269,23 @@ export const ReleasePromptRetry: Story = {
   },
 };
 
-export const ReleaseDoneInsidePR: Story = {
+/** Open the separate archive, find an older card and return it through the inspector. */
+export const DoneArchive: Story = {
   parameters: { board: { release: "archive", details: "empty" } },
   play: async ({ canvas, userEvent }) => {
-    const group = (await canvas.findByRole("link", { name: "Payments release #28" })).closest<HTMLElement>(".release-group")!;
-    await within(group).findByText("Release PR without cards");
-    await expect(within(group).queryByText("PR outside monitored releases")).toBeNull();
-    await canvas.findByRole("button", { name: /TASK Wait for a PR outside monitored releases/i });
-    await userEvent.click(canvas.getByRole("button", { name: "Show Done" }));
-    await userEvent.click(await within(group).findByRole("button", { name: /TASK Verify merged changes/i }));
-    const details = within(await canvas.findByRole("complementary", { name: "Task details and settings" }));
+    const release = (await canvas.findByRole("link", { name: "Payments release #28" })).closest<HTMLElement>(".release-group")!;
+    await within(release).findByText("Release PR without cards");
+    await expect(within(release).queryByText("PR outside monitored releases")).toBeNull();
+    await userEvent.click(await canvas.findByRole("button", { name: /^Done$/ }));
+    const archive = within(await canvas.findByRole("main", { name: "Done archive" }));
+    await userEvent.type(archive.getByRole("textbox", { name: "Search Done" }), "previous rollout");
+    await userEvent.click(await archive.findByRole("button", { name: "Record the previous rollout" }));
+    const details = within(canvas.getByRole("complementary", { name: "Task details and settings" }));
     await userEvent.click(await details.findByRole("combobox", { name: "Move task" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Done" }));
-    await waitFor(() => expect(canvas.queryByRole("link", { name: "Payments release #28" })).toBeNull());
-    const linked = within(canvas.getByRole("region", { name: "Linked PRs" }));
-    const row = await linked.findByRole("button", { name: /TASK Verify merged changes/i });
-    const lane = row.closest<HTMLElement>(".pr-lane")!;
-    const active = await within(lane).findByRole("button", { name: /TASK Close the rollout checklist/i });
-    const linkStart = lane.querySelector(".pr-lane-id")!.getBoundingClientRect().left;
-    for (const card of [row, active]) {
-      const cardRow = card.closest(".board-row")!;
-      await expect(cardRow.getBoundingClientRect().left).toBeCloseTo(linkStart);
-      await expect(cardRow.querySelector(".codex-connection")!.getBoundingClientRect().left).toBeCloseTo(linkStart);
-    }
-    await expect(canvas.getAllByRole("button", { name: /TASK Verify merged changes/i })).toHaveLength(1);
-    await userEvent.click(canvas.getByRole("button", { name: "Hide Done" }));
-    await waitFor(() => expect(canvas.queryByRole("button", { name: /TASK Verify merged changes/i })).toBeNull());
+    await userEvent.click(await screen.findByRole("option", { name: /^TODO$/i }));
+    await waitFor(() => expect(archive.queryByRole("button", { name: "Record the previous rollout" })).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Back to board" }));
+    await canvas.findByRole("button", { name: /TASK Record the previous rollout/i });
   },
 };
 
@@ -337,6 +328,6 @@ export const BoardHistory: Story = {
     await userEvent.click(await allEvents.findByRole("button", { name: "Result · Record the previous rollout" }));
     await inspector.findByRole("heading", { name: "Record the previous rollout" });
     await inspector.findByRole("tab", { name: "History", selected: true });
-    await expect(canvas.getByRole("button", { name: "Show Done" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: /^Done$/ })).toBeVisible();
   },
 };

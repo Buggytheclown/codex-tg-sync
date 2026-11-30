@@ -26,6 +26,7 @@ import (
 // BoardBackend keeps HTTP mutations behind the daemon's launch gate.
 // PR process commands authorize only explicit board runs, through a dedicated interface.
 type BoardBackend interface {
+	ListDoneArchive(context.Context, string, string) (model.DoneArchivePage, error)
 	ListBoardHistory(context.Context, string, string) (model.BoardHistoryPage, error)
 	SetTaskPRLink(context.Context, string, model.SetTaskPRLinkInput) (*model.TaskCardDTO, error)
 	ListTasks(context.Context) ([]model.Task, error)
@@ -57,6 +58,11 @@ type Options struct {
 func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 	if b != nil {
 		registerBoardChat(mux, b)
+		mux.HandleFunc("GET /v1/done-archive", func(w http.ResponseWriter, r *http.Request) {
+			query := r.URL.Query()
+			page, err := b.ListDoneArchive(r.Context(), query.Get("q"), query.Get("cursor"))
+			boardResult(w, 200, page, err)
+		})
 		mux.HandleFunc("GET /v1/board-history", func(w http.ResponseWriter, r *http.Request) {
 			query := r.URL.Query()
 			value, err := b.ListBoardHistory(r.Context(), query.Get("type"), query.Get("cursor"))

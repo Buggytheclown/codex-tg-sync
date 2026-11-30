@@ -203,7 +203,7 @@ it("groups open PRs across sections and catches up on focus without losing card 
     if (path.split("?")[0] === "/v1/personal-prs" && listUnavailable) {
       return { ok: false, status: 503, json: async () => ({ error: "unavailable" }) };
     }
-    const result = path.split("?")[0] === "/v1/personal-prs" ? lists : path === "/v1/task-cards?column=done" ? rows.filter(row=>row.column==="done").map(row=>compactTask(row)) : path === "/v1/task-cards" ? rows.filter(row=>row.column!=="done").map(row => compactTask(row)) : path.endsWith("/events") ? [] : rows.find(row => path === `/v1/tasks/${row.id}`);
+    const result = path.split("?")[0] === "/v1/personal-prs" ? lists : path === "/v1/done-archive" ? { items: rows.filter(row => row.column === "done").map(row => ({ ...row, pr_id: row.linked_pr_id })), has_archive: true } : path === "/v1/task-cards" ? rows.filter(row=>row.column!=="done").map(row => compactTask(row)) : path.endsWith("/events") ? [] : rows.find(row => path === `/v1/tasks/${row.id}`);
     return { ok: true, status: path === "/v1/board-presence" ? 204 : 200, json: async () => result };
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -226,15 +226,18 @@ it("groups open PRs across sections and catches up on focus without losing card 
   const lane42 = screen.getByRole("link", { name: "Open Arcanum PR #42" }).closest<HTMLElement>(".pr-lane")!;
   expect(within(lane42).getByRole("button", { name: /TASK Development/ })).toBeTruthy();
   expect(within(lane42).getByRole("button", { name: /PR Review fixes/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
-  await screen.findByRole("button", { name: /TASK Finished development/ });
+  fireEvent.click(screen.getByRole("button", { name: /^Done$/ }));
+  const archive = within(screen.getByRole("main", { name: "Done archive" }));
+  await archive.findByRole("button", { name: /Finished development/ });
+  expect(archive.getByRole("button", { name: /Finished review/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Back to board" }));
   toggle("Assigned");
   expect(sectionToggle("Assigned").getAttribute("aria-expanded")).toBe("false");
   expect(sectionToggle("Outgoing").getAttribute("aria-expanded")).toBe("true");
   expect(sectionToggle("w/o PRs").getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
   toggle("w/o PRs");
-  expect(headers()).toEqual(["#42", "#43"]);
+  expect(headers()).toEqual(["#42"]);
   expect(screen.queryByRole("button", { name: /TASK Legacy task/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /PR Review fixes/ }));
   const title = await screen.findByLabelText("Title");
@@ -242,29 +245,29 @@ it("groups open PRs across sections and catches up on focus without losing card 
   fireEvent.change(title, { target: { value: "Unsaved review notes" } });
   toggle("Outgoing");
   expect(sectionToggle("Outgoing").getAttribute("aria-expanded")).toBe("false");
-  expect(headers()).toEqual(["#43"]);
+  expect(headers()).toEqual([]);
   toggle("w/o PRs");
   expect(new URLSearchParams(window.location.search).get("task")).toBe("review-fixes");
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Unsaved review notes");
   expect(screen.getByRole("button", { name: /TASK Legacy task/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /TASK Finished development/ })).toBeTruthy();
-  expect(screen.getByRole("button", { name: /PR Finished review/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /TASK Finished development/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /PR Finished review/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /TASK Development/ })).toBeNull();
   expect(screen.getByRole("button", { name: /SCHEDULE Morning reading/ })).toBeTruthy();
   toggle("w/o PRs");
   toggle("Assigned");
-  expect(headers()).toEqual(["#44", "#42", "#43"]);
+  expect(headers()).toEqual(["#44", "#42"]);
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Development" } });
   expect(headers()).toEqual(["#42"]);
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "" } });
   toggle("Outgoing");
   toggle("w/o PRs");
-  expect(screen.getByRole("button", { name: /PR Finished review/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /PR Finished review/ })).toBeNull();
   expect(screen.getByRole("button", { name: /Review source/ })).toBeTruthy();
   lists = { ...lists, outgoing: { status: "current", items: [outbound, pr("45", "Opened during absence", "2026-01-03T10:00:00Z")] } };
   fireEvent.focus(window);
   await screen.findByRole("link", { name: "Open Arcanum PR #45" });
-  expect(headers()).toEqual(["#45", "#42", "#44", "#43"]);
+  expect(headers()).toEqual(["#45", "#42", "#44"]);
   lists = { ...lists, assigned: { status: "current", items: [onlyAssigned] } };
   fireEvent.focus(window);
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Outgoing" })).queryByText("Assigned", { selector: ".pr-lane-roles *" })).toBeNull());
@@ -367,11 +370,11 @@ it.each(["merged", "discarded"])("confirms the full %s PR group and keeps moved 
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     let value: unknown = [];
     if (url === "/v1/task-cards") value = rows.filter(row => row.column !== "done").map(row => compactTask(row));
-    if (url === "/v1/task-cards?column=done") value = rows.filter(row => row.column === "done").map(row => compactTask(row));
+    if (url === "/v1/done-archive") value = { items: rows.filter(row => row.column === "done").map(row => ({ ...row, pr_id: row.linked_pr_id })), has_archive: true };
     if (url.split("?")[0] === "/v1/personal-prs") value = {
       outgoing: { status: "stale", items: [] }, assigned: { status: "stale", items: [] },
       linked: [
-        ...(rows.some(row => row.linked_pr_id === "42" && row.column !== "done") || url.includes("done=true") ?
+        ...(rows.some(row => row.linked_pr_id === "42" && row.column !== "done") ?
           [{ id: "42", summary: "Closed fixture", lifecycle, label: lifecycle === "merged" ? "Merged" : "Discarded", common_status: "", outgoing: true }] : []),
         { id: "43", summary: "Open fixture", lifecycle: "open", label: "Open", common_status: "", outgoing: true },
       ],
@@ -393,7 +396,6 @@ it.each(["merged", "discarded"])("confirms the full %s PR group and keeps moved 
   render(<App />);
   const link = await screen.findByRole("link", { name: "Open Arcanum PR #42" });
   expect(within(link.closest<HTMLElement>(".pr-lane")!).getByRole("button", { name: "Closed fixture" }).getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(screen.getByRole("button", { name: "Show Done" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Visible work" } });
   fireEvent.click(screen.getByRole("button", { name: "Move all to Done" }));
   const dialog = await screen.findByRole("dialog", { name: "Move PR #42 cards to Done" });
@@ -402,15 +404,15 @@ it.each(["merged", "discarded"])("confirms the full %s PR group and keeps moved 
   fireEvent.click(within(dialog).getByRole("button", { name: "Move to Done" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Move PR #42 cards to Done" })).toBeNull());
   fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), { target: { value: "" } });
-  const archived = (await screen.findByRole("link", { name: "Open Arcanum PR #42" })).closest<HTMLElement>(".pr-lane")!;
-  const disclosure = within(archived).getByRole("button", { name: "Closed fixture" });
-  if (disclosure.getAttribute("aria-expanded") === "false") fireEvent.click(disclosure);
-  expect(within(archived).getByRole("button", { name: /TASK Visible work/ })).toBeTruthy();
-  expect(within(archived).getByRole("button", { name: /TASK Other work/ })).toBeTruthy();
-  expect(within(screen.getByRole("region", { name: "Done column" })).queryByRole("button", { name: /TASK Visible work/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Hide Done" }));
   await waitFor(() => expect(screen.queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: /^Done$/ }));
+  const archived = within(screen.getByRole("main", { name: "Done archive" }));
+  await archived.findByRole("button", { name: /Visible work.*PR #42/ });
+  expect(archived.getByRole("button", { name: /Other work.*PR #42/ })).toBeTruthy();
+  expect(archived.queryByRole("link", { name: /Open Arcanum PR/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Back to board" }));
+  expect(screen.queryByRole("link", { name: "Open Arcanum PR #42" })).toBeNull();
   expect(rows.find(row => row.id === "unrelated")?.column).toBe("todo");
   expect(window.localStorage.getItem("codex-tg.pr-collapsed.42")).toBeNull();
-  expect(fetchMock.mock.calls.filter(([url]) => url === "/v1/task-cards?column=done").length).toBeGreaterThanOrEqual(2);
+  expect(fetchMock.mock.calls.filter(([url]) => url === "/v1/done-archive")).toHaveLength(1);
 });

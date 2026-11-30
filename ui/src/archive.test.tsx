@@ -3,9 +3,11 @@ import {act,cleanup,fireEvent,screen,waitFor,within} from "@testing-library/reac
 import {render} from "./testRender";
 import {afterEach,expect,it,vi} from "vitest";
 import {App} from "./App";
+import type { DoneArchiveItem } from "./DoneArchive";
 import {PRDoneDialog} from "./PRDoneDialog";
 import {compactTask,emptyConfig,type Task} from "./model";
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.useRealTimers();window.localStorage.clear();window.history.replaceState(null,"","/")});
+const stubStream = () => vi.stubGlobal("EventSource", class { onopen = null; onerror = null; addEventListener() {} close() {} });
 const task=(id:string,column:Task["column"]):Task=>({id,title:id,column,description:"",position:0,thread_id:"",source_url:"",source_key:"",config:emptyConfig(),version:1,created_at:"",updated_at:"",requests:[]});
 
 it("requires confirmation of the updated Done preview after a version conflict", async () => {
@@ -42,40 +44,78 @@ it("requires confirmation of the updated Done preview after a version conflict",
   expect(submitted[1]).toEqual([{ id: "review", version: 2 }]);
 });
 
-it("refreshes the open Done list and keeps selected detail reads explicit",async()=>{
- vi.useFakeTimers({toFake:["setInterval","clearInterval"]});
- let invalidate=()=>{};let stream!:{onopen:null|(()=>void);onerror:null|(()=>void)};
- const archived=task("archived","done"),active=task("active","todo");
- window.localStorage.clear();window.history.replaceState(null,"","/");
- vi.stubGlobal("EventSource",class{onopen=null;onerror=null;constructor(){stream=this}addEventListener(_n:string,fn:()=>void){invalidate=fn}close(){}});
- const fetchMock=vi.fn(async(path:string)=>({ok:true,status:200,json:async()=>path==="/v1/task-cards"?[compactTask(active)]:path==="/v1/task-cards?column=done"?[compactTask(archived)]:path==="/v1/tasks/archived"?archived:[]}));
- vi.stubGlobal("fetch",fetchMock);render(<App/>);await screen.findByRole("button",{name:/TASK active/});
- const count=(path:string)=>fetchMock.mock.calls.filter(([p])=>p===path).length;
- expect(count("/v1/task-cards?column=done")).toBe(0);
- const header=within(screen.getByRole("banner"));
- const showDone=header.getByRole("button",{name:"Show Done"});
- const search=header.getByRole("textbox",{name:"Search tasks"});
- expect(showDone.compareDocumentPosition(search)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- expect(screen.queryByRole("heading",{name:/^Task board/})).toBeNull();
- fireEvent.click(showDone);
- fireEvent.click(await screen.findByRole("button",{name:/TASK archived/}));await screen.findByLabelText("Title");
- const listCount=count("/v1/task-cards?column=done"),detailCount=count("/v1/tasks/archived");
- await act(async()=>{invalidate();fireEvent.focus(window);stream.onerror?.();stream.onopen?.()});
- expect(count("/v1/task-cards?column=done")).toBe(listCount+3);
- expect(count("/v1/tasks/archived")).toBe(detailCount);
- await act(async()=>{await vi.advanceTimersByTimeAsync(90000)});
- expect(count("/v1/task-cards?column=done")).toBe(listCount+6);
- expect(count("/v1/tasks/archived")).toBe(detailCount);
- expect(screen.getByRole("button",{name:/TASK archived/})).toBeTruthy();
- fireEvent.click(screen.getByRole("button",{name:"Hide Done"}));fireEvent.click(screen.getByRole("button",{name:"Show Done"}));
- await waitFor(()=>expect(count("/v1/task-cards?column=done")).toBe(listCount+7));
+it("loads the archive on demand, retains pages on error and ignores an obsolete search", async () => {
+  stubStream();
+  let finishOldSearch = () => {};
+  let failMore = true;
+  const row = (id: string) => ({ id, title: id, version: 1, done_at: "" });
+  const archived = { ...task("older result", "done"), ticket_url: "https://st.yandex-team.ru/TEAM-42" };
+  const active = task("active", "todo");
+  const page = (items: DoneArchiveItem[], next_cursor?: string) => ({ items, next_cursor, has_archive: true });
+  const reply = (data: unknown, status = 200) => ({ ok: status === 200, status, json: async () => data });
+  const fetchMock = vi.fn(async (path: string) => {
+    const url = new URL(path, "http://board");
+    if (url.pathname === "/v1/done-archive") {
+      if (url.searchParams.get("q") === "obsolete") {
+        await new Promise<void>(resolve => { finishOldSearch = resolve; });
+        return reply(page([row("obsolete result")]));
+      }
+      if (url.searchParams.has("cursor")) {
+        if (failMore) { failMore = false; return reply({ error: "Unavailable" }, 503); }
+        return reply(page([row("earlier row")]));
+      }
+      return reply(url.searchParams.get("q") === "TEAM-42"
+        ? page([{ ...row(archived.id), ticket_url: archived.ticket_url }])
+        : page([row("first row")], "more"));
+    }
+    return reply(path === "/v1/task-cards" ? [compactTask(active)]
+      : path === `/v1/tasks/${archived.id}` ? archived : []);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  window.localStorage.setItem("codex-tg.show-done", "true");
+  render(<App />);
+  await screen.findByRole("button", { name: /TASK active/ });
+  const boardSearch = screen.getByRole("textbox", { name: "Search tasks" });
+  fireEvent.change(boardSearch, { target: { value: "active" } });
+  const requests = () => fetchMock.mock.calls.filter(([path]) => path.startsWith("/v1/done-archive")).length;
+  expect(requests()).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: /^Done$/ }));
+  const archive = within(await screen.findByRole("main", { name: "Done archive" }));
+  const first = await archive.findByRole("button", { name: "first row" });
+  expect(screen.queryByRole("main", { name: "Task board" })).toBeNull();
+  fireEvent.click(archive.getByRole("button", { name: "Load more" }));
+  await archive.findByText("Unavailable");
+  expect(archive.getByRole("button", { name: "first row" })).toBe(first);
+  fireEvent.click(archive.getByRole("button", { name: "Retry archive" }));
+  await archive.findByRole("button", { name: "earlier row" });
+  expect(archive.getAllByRole("button", { name: "first row" })).toEqual([first]);
+  const beforeFocus = requests();
+  await act(async () => { fireEvent.focus(window); });
+  expect(requests()).toBe(beforeFocus);
+
+  const search = archive.getByRole("textbox", { name: "Search Done" });
+  fireEvent.change(search, { target: { value: "obsolete" } });
+  fireEvent.change(search, { target: { value: "TEAM-42" } });
+  const selectedRow = await archive.findByRole("button", { name: /older result.*TEAM-42/ });
+  await act(async () => finishOldSearch());
+  expect(archive.queryByText("obsolete result")).toBeNull();
+  fireEvent.click(selectedRow);
+  const inspector = within(screen.getByRole("complementary", { name: "Task details and settings" }));
+  expect((await inspector.findByRole("link", { name: /TEAM-42/ })).getAttribute("href")).toBe(archived.ticket_url);
+  fireEvent.click(inspector.getByRole("button", { name: "Close details" }));
+  expect(document.activeElement).toBe(selectedRow);
+  expect((search as HTMLInputElement).value).toBe("TEAM-42");
+  fireEvent.click(screen.getByRole("button", { name: "Back to board" }));
+  expect((screen.getByRole("textbox", { name: "Search tasks" }) as HTMLInputElement).value).toBe("active");
+  expect(fetchMock.mock.calls.every(([path]) => !path.includes("done=true") && !path.includes("column=done"))).toBe(true);
 });
+
 it("opens a Done deep link without loading the archive",async()=>{
  const archived=task("archived","done");window.localStorage.clear();window.history.replaceState(null,"","/?task=archived");
  vi.stubGlobal("EventSource",class{onopen=null;onerror=null;addEventListener(){}close(){}});
  const fetchMock=vi.fn(async(path:string)=>({ok:true,status:200,json:async()=>path==="/v1/tasks/archived"?archived:[]}));vi.stubGlobal("fetch",fetchMock);
  render(<App/>);expect((await screen.findByLabelText("Title") as HTMLInputElement).value).toBe("archived");
- expect(fetchMock.mock.calls.some(([path])=>path==="/v1/task-cards?column=done")).toBe(false);
+ expect(fetchMock.mock.calls.some(([path])=>path.startsWith("/v1/done-archive"))).toBe(false);
  fireEvent.focus(window);await act(async()=>{});
  expect(fetchMock.mock.calls.filter(([path])=>path==="/v1/tasks/archived")).toHaveLength(1);
 });
@@ -88,25 +128,97 @@ it("offers retry when a Done deep link detail fails before a card is loaded",asy
  fireEvent.click(screen.getByRole("button",{name:"Retry details"}));
  expect((await screen.findByLabelText("Title") as HTMLInputElement).value).toBe("archived");
 });
-it("does not resurrect an owned Done response after another client reopens the card",async()=>{
- window.localStorage.clear();window.history.replaceState(null,"","/");let current=task("fixture","todo");let invalidate=()=>{};
- vi.stubGlobal("EventSource",class{onopen=null;onerror=null;addEventListener(_n:string,fn:()=>void){invalidate=fn}close(){}});
- vi.stubGlobal("fetch",vi.fn(async(path:string,init?:RequestInit)=>{
-  if(path.endsWith("/move")){const body=JSON.parse(String(init?.body));current={...current,column:body.column,version:current.version+1};}
-  const payload=path==="/v1/task-cards"?(current.column==="done"?[]:[compactTask(current)]):path==="/v1/task-cards?column=done"?(current.column==="done"?[compactTask(current)]:[]):path==="/v1/tasks/fixture"||path.endsWith("/move")?current:[];
-  return {ok:true,status:200,json:async()=>payload};
- }));
- render(<App/>);fireEvent.click(await screen.findByRole("button",{name:/TASK fixture/}));await screen.findByLabelText("Title");
- fireEvent.click(screen.getByRole("combobox",{name:"Move task"}));fireEvent.click(await screen.findByRole("option",{name:/Done$/}));
- await waitFor(()=>expect(current.column).toBe("done"));
- fireEvent.click(screen.getByRole("button",{name:"Show Done"}));await screen.findByRole("button",{name:/TASK fixture/});
- current={...current,column:"todo",version:3};await act(async()=>{invalidate()});
- await waitFor(()=>expect(screen.getByRole("region",{name:"Active tasks"}).querySelector('[data-task-id="fixture"]')).toBeTruthy());
- fireEvent.click(screen.getByRole("button",{name:"Hide Done"}));fireEvent.click(screen.getByRole("button",{name:"Show Done"}));
- await act(async()=>{});
- expect(screen.getAllByRole("button",{name:/TASK fixture/})).toHaveLength(1);
- expect(screen.getByRole("region",{name:"Done column"}).querySelector('[data-task-id="fixture"]')).toBeNull();
+it("keeps newer Done rows and removes a confirmed reopen even after a late archive response", async () => {
+  stubStream();
+  let current = { ...task("fixture", "done"), version: 4 };
+  let active = [{ ...task("fixture", "todo"), version: 3 }];
+  let finishMore = () => {};
+  let finishMove: (() => void) | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    const url = new URL(path, "http://board");
+    let payload: unknown = [];
+    if (url.pathname === "/v1/done-archive") {
+      const stale = { id: current.id, title: current.title, version: 4 };
+      if (url.searchParams.has("cursor")) {
+        await new Promise<void>(resolve => { finishMore = resolve; });
+        payload = { items: [stale, { id: "other", title: "Other", version: 1 }], has_archive: true };
+      } else {
+        payload = { items: [stale], next_cursor: "more", has_archive: true };
+      }
+    } else if (path.endsWith("/move")) {
+      expect(JSON.parse(String(init?.body)).expected_version).toBe(4);
+      await new Promise<void>(resolve => { finishMove = resolve; });
+      current = { ...current, column: "todo", version: 5 };
+      active = [current];
+      payload = current;
+    } else if (path === "/v1/task-cards") payload = active.map(item => compactTask(item));
+    else if (path === "/v1/tasks/fixture") payload = current;
+    return { ok: true, status: 200, json: async () => payload };
+  }));
+  render(<App />);
+  await screen.findByRole("button", { name: /TASK fixture/ });
+  fireEvent.click(screen.getByRole("button", { name: /^Done$/ }));
+  const archive = within(screen.getByRole("main", { name: "Done archive" }));
+  fireEvent.click(await archive.findByRole("button", { name: "fixture" }));
+  await screen.findByLabelText("Title");
+  fireEvent.click(archive.getByRole("button", { name: "Load more" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Move task" }));
+  fireEvent.click(await screen.findByRole("option", { name: /Todo/i }));
+  expect(archive.getByRole("button", { name: "fixture" })).toBeTruthy();
+  await waitFor(() => expect(finishMove).toBeDefined());
+  await act(async () => finishMove!());
+  await act(async () => finishMore());
+  await archive.findByRole("button", { name: "Other" });
+  expect(archive.queryByRole("button", { name: "fixture" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Back to board" }));
+  expect(screen.getByRole("button", { name: /TASK fixture/ })).toBeTruthy();
 });
+
+it("reloads the version after a Done move conflict and allows retry in the archive", async () => {
+  stubStream();
+  let current = task("blocked", "done");
+  const versions: number[] = [];
+  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+    let status = 200;
+    let payload: unknown = [];
+    if (path.startsWith("/v1/done-archive")) {
+      payload = { items: [{ id: current.id, title: current.title, version: current.version }], has_archive: true };
+    } else if (path.endsWith("/move")) {
+      const { expected_version } = JSON.parse(String(init?.body));
+      versions.push(expected_version);
+      if (versions.length === 1) {
+        current = { ...current, description: "Externally edited", version: 2 };
+        status = 409;
+        payload = { error: "Card changed" };
+      } else {
+        current = { ...current, column: "todo", version: 3 };
+        payload = current;
+      }
+    } else if (path === "/v1/tasks/blocked") payload = current;
+    else if (path === "/v1/task-cards" && current.column === "todo") payload = [compactTask(current)];
+    return { ok: status === 200, status, json: async () => payload };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /^Done$/ }));
+  const archive = within(screen.getByRole("main", { name: "Done archive" }));
+  const search = archive.getByRole("textbox", { name: "Search Done" }) as HTMLInputElement;
+  fireEvent.change(search, { target: { value: "blocked" } });
+  fireEvent.click(await archive.findByRole("button", { name: "blocked" }));
+  const reopen = async () => {
+    fireEvent.click(await screen.findByRole("combobox", { name: "Move task" }));
+    fireEvent.click(await screen.findByRole("option", { name: /^Todo$/i }));
+  };
+  await reopen();
+  await archive.findByText(/retry your move/i);
+  await screen.findByRole("button", { name: "Reload latest overview" });
+  expect(search.value).toBe("blocked");
+  expect(archive.getByRole("button", { name: "blocked" })).toBeTruthy();
+  await reopen();
+  await waitFor(() => expect(archive.queryByRole("button", { name: "blocked" })).toBeNull());
+  expect(versions).toEqual([1, 2]);
+});
+
 it("reloads a conflicting Done detail explicitly while preserving the edit draft",async()=>{
  window.localStorage.clear();window.history.replaceState(null,"","/?task=archived");let current=task("archived","done");let patches=0;
  vi.stubGlobal("EventSource",class{onopen=null;onerror=null;addEventListener(){}close(){}});

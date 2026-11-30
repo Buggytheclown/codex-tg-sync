@@ -96,6 +96,30 @@ func TestBoardHistoryRoute(t *testing.T) {
 	}
 }
 
+func (b *fakeBoard) ListDoneArchive(_ context.Context, query, cursor string) (model.DoneArchivePage, error) {
+	if cursor == "invalid" {
+		return model.DoneArchivePage{}, tasks.ErrInvalid
+	}
+	return model.DoneArchivePage{
+		Items:      []model.DoneArchiveItem{{ID: "card-1", Title: query}},
+		NextCursor: "more",
+		HasArchive: true,
+	}, nil
+}
+
+func TestDoneArchiveRoute(t *testing.T) {
+	h := NewHandler("test", &fakeBackend{}, Options{Board: &fakeBoard{}, ListenAddress: "127.0.0.1:8099"})
+	w := boardRequest(h, "GET", "/v1/done-archive?q=old+card", "", "127.0.0.1:8099", "", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"title":"old card"`) ||
+		!strings.Contains(w.Body.String(), `"next_cursor":"more"`) || !strings.Contains(w.Body.String(), `"has_archive":true`) {
+		t.Fatalf("archive response: %d %s", w.Code, w.Body)
+	}
+	w = boardRequest(h, "GET", "/v1/done-archive?cursor=invalid", "", "127.0.0.1:8099", "", "")
+	if w.Code != 400 {
+		t.Fatalf("invalid cursor: %d %s", w.Code, w.Body)
+	}
+}
+
 func (b *fakeBoard) ListTaskEvents(context.Context, string) ([]model.TaskEvent, error) {
 	return []model.TaskEvent{}, nil
 }

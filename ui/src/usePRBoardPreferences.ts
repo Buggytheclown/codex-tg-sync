@@ -51,11 +51,10 @@ function readCollapsedPRs(getStorage: () => BoardViewStorage) {
   return collapsed;
 }
 
-export function personalPRSnapshotPath(getStorage = browserViewStorage, showDone = false) {
+export function personalPRSnapshotPath(getStorage = browserViewStorage) {
   const ids = [...readCollapsedPRs(getStorage)].slice(0, 128);
   const params = [];
   if (ids.length) params.push(`collapsed=${ids.join(",")}`);
-  if (showDone) params.push("done=true");
   return params.length ? `/v1/personal-prs?${params.join("&")}` : "/v1/personal-prs";
 }
 

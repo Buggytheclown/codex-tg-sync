@@ -1063,7 +1063,7 @@ beforeEach(() => {
         ? JSON.parse(options.body as string)
         : undefined;
       let payload: unknown =
-        path === "/v1/task-cards?column=done" ? rows.filter(task=>task.column==="done").map(task=>compactTask(task)) : path === "/v1/task-cards" ? rows.filter(task=>task.column!=="done").map(task => compactTask(task)) : path.endsWith("/events") ? historyEvents.filter(event => path === `/v1/tasks/${event.task_id}/events`) : rows.find((t) => path === `/v1/tasks/${t.id}`) || {};
+        path === "/v1/task-cards" ? rows.filter(task=>task.column!=="done").map(task => compactTask(task)) : path.endsWith("/events") ? historyEvents.filter(event => path === `/v1/tasks/${event.task_id}/events`) : rows.find((t) => path === `/v1/tasks/${t.id}`) || {};
       if (method === "PATCH") {
         const task = rows.find((t) => path === `/v1/tasks/${t.id}`)!;
         payload = { ...task, ...body, version: task.version + 1 };
@@ -1165,7 +1165,7 @@ describe("board operator flows", () => {
       makeTask({
         id: "source",
         title: "Assigned reviews",
-        column: "done",
+        column: "todo",
         polling: {
           type: "pr_review_source",
           mode: "repeat",
@@ -1182,19 +1182,17 @@ describe("board operator flows", () => {
       }),
     ];
     render(<App />);
-    await screen.findByRole("button", { name: "Show Done" });
-    fireEvent.click(screen.getByRole("button",{name:"Show Done"}));
-    const source = await screen.findByRole("button", { name: /Paused · Done/ });
-    expect(screen.queryByText("Paused · Done")).toBeNull();
+    const source = await screen.findByRole("button", { name: /Paused · TODO/ });
+    expect(screen.queryByText("Paused · TODO")).toBeNull();
     expect(source.querySelector('.origin-icon')).not.toBeNull();
     expect(source.querySelector('.source-dot')).not.toBeNull();
-    expect(source.getAttribute('title')).toContain('Paused · Done');
+    expect(source.getAttribute('title')).toContain('Paused · TODO');
     fireEvent.click(source);
     await screen.findByRole('button', { description: 'Source settings' });
     fireEvent.click(screen.getByRole("button", { name: "Expand sources" }));
-    expect(screen.getByText("Paused · Done")).toBeTruthy();
+    expect(screen.getByText("Paused · TODO")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Collapse sources" }));
-    expect(screen.queryByText("Paused · Done")).toBeNull();
+    expect(screen.queryByText("Paused · TODO")).toBeNull();
   });
   it("shows the source's child definition and opens its history without losing the draft", async () => {
     rows = [sourceTask()];
