@@ -1,5 +1,5 @@
 import { arcanumReviewLink, compactTask, defaultPolling, effectivePRID, emptyConfig } from "../model";
-import type { Polling, Task, TaskEvent } from "../model";
+import type { BoardHistoryItem, Polling, Task, TaskEvent } from "../model";
 import type { PersonalBoard } from "../PersonalPRBoard";
 import { compareTasks, placeTask } from "../taskOrder";
 import { normalizeTicketInput } from "../ticket";
@@ -163,6 +163,21 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
     }
   }
   const tasks = new Map(sample.map(task => [task.id, task]));
+  const archived = id("done");
+  const history: BoardHistoryItem[] = [
+    { id: id("history-move"), task_id: archived, kind: "moved", event_key: "",
+      created_at: "2026-01-15T09:10:00Z", result_task_id: "", task_title: tasks.get(archived)!.title,
+      payload: { from: "todo", to: "done" } },
+    { id: id("history-edit"), task_id: archived, kind: "edited", event_key: "",
+      created_at: "2026-01-15T09:05:00Z", result_task_id: "", task_title: tasks.get(archived)!.title,
+      payload: { changes: [
+        { path: ["title"], before: "Check rollout", after: tasks.get(archived)!.title },
+        { path: ["description"], before: "Old scope\nInclude the payment flow.", after: "New scope\nVerify the rollout." },
+      ] } },
+    { id: id("history-creation"), task_id: id("source"), kind: "polling_event", event_key: "scheduled",
+      created_at: stamp, result_task_id: archived, task_title: tasks.get(id("source"))!.title,
+      result_task_title: tasks.get(archived)!.title, created_task_id: archived, created_column: "todo", payload: {} },
+  ];
   let refreshed = false;
   let createdCount = 0;
   const selectedID = id(release === "retry" ? "merged-inbox" : "review");
@@ -259,6 +274,12 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
       tasks.set(task.id, task);
       return task;
     },
+    history: (type: string) => ({ items: history.filter(event => {
+      if (!type) return true;
+      if (type === "created") return !!event.created_task_id;
+      if (type === "status") return event.kind === "moved";
+      return event.kind === type;
+    }) }),
     details: (taskID: string) => tasks.get(taskID),
     cards: (archive: boolean) => [...tasks.values()]
       .filter(task => (task.column === "done") === archive).map(exampleCard),

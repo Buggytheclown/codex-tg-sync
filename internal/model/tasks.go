@@ -113,6 +113,19 @@ type TaskEvent struct {
 	Payload      json.RawMessage `json:"payload"`
 	CreatedAt    TimeString      `json:"created_at"`
 }
+type BoardHistoryItem struct {
+	TaskEvent
+	TaskTitle       string `json:"task_title"`
+	ResultTaskTitle string `json:"result_task_title,omitempty"`
+	CreatedTaskID   string `json:"created_task_id,omitempty"`
+	CreatedColumn   string `json:"created_column,omitempty"`
+}
+
+type BoardHistoryPage struct {
+	Items      []BoardHistoryItem `json:"items"`
+	NextCursor string             `json:"next_cursor,omitempty"`
+}
+
 type CreateTaskInput struct {
 	LinkedPRID  string       `json:"linked_pr_id,omitempty"`
 	CardType    string       `json:"card_type"`

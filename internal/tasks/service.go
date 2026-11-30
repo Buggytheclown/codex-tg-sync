@@ -95,6 +95,10 @@ func (s *Service) AddChat(ctx context.Context, threadID, title string) (*model.T
 	return s.store.CreateTask(ctx, model.CreateTaskInput{Title: title, ThreadID: threadID, Column: model.TaskTODO})
 }
 
+func (s *Service) ListBoardHistory(ctx context.Context, kind, cursor string) (model.BoardHistoryPage, error) {
+	return s.store.ListBoardHistory(ctx, kind, cursor)
+}
+
 func (s *Service) ListTaskEvents(ctx context.Context, id string) ([]model.TaskEvent, error) {
 	return s.store.ListTaskEvents(ctx, id)
 }

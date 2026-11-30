@@ -33,6 +33,11 @@ For every production UI update, run the build and copy commands again, then
 refresh the browser. `npm run build` only changes the checkout's `dist`; the
 daemon serves the installed copy. UI asset updates do not require a Go rebuild.
 
+The **Board history** button opens the SQLite event feed for the whole board,
+including cards hidden by Show Done. Filter by event type, expand changes or
+open the card's History. For older entries the feed shows the facts saved at
+the time, including source and result when available.
+
 ## Development
 
 ```sh

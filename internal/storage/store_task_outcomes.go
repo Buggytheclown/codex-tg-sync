@@ -157,6 +157,7 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 		}
 		eventID := uuid.NewString()
 		resultID := ""
+		createdColumn := ""
 		var target *model.Task
 		switch p.Action.Type {
 		case model.PollingCreateTask:
@@ -206,6 +207,7 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 					target = &child
 				}
 				resultID = child.ID
+				createdColumn = child.Column
 			} else {
 				return false, err
 			}
@@ -221,12 +223,17 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 		default:
 			return false, ErrTaskInvalid
 		}
-		if p.Type == "pr_wait" && target != nil {
+		if createdColumn != "" || (p.Type == "pr_wait" && target != nil) {
 			var payload map[string]json.RawMessage
 			if err := json.Unmarshal(event.Payload, &payload); err != nil {
 				return false, err
 			}
-			payload["pr_polling_launch"] = json.RawMessage("true")
+			if p.Type == "pr_wait" && target != nil {
+				payload["pr_polling_launch"] = json.RawMessage("true")
+			}
+			if createdColumn != "" {
+				payload["created_column"] = settingJSON(createdColumn)
+			}
 			event.Payload = settingJSON(payload)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO task_events(id,task_id,kind,event_key,result_task_id,payload_json,created_at) VALUES(?,?,?,?,?,?,?)`, eventID, t.ID, "polling_event", event.Key, nullable(resultID), string(event.Payload), now)

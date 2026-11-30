@@ -30,6 +30,7 @@ func (s *Store) initializeTasks(ctx context.Context) error {
  CREATE TABLE IF NOT EXISTS task_events (
  id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), kind TEXT NOT NULL, event_key TEXT,
  result_task_id TEXT REFERENCES tasks(id), payload_json TEXT NOT NULL, created_at TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS idx_task_events_time ON task_events(`+boardEventTime+`);
  CREATE UNIQUE INDEX IF NOT EXISTS idx_task_events_key ON task_events(task_id,event_key) WHERE event_key IS NOT NULL AND event_key<>'';
  CREATE INDEX IF NOT EXISTS idx_tasks_column ON tasks(column,position);
  CREATE INDEX IF NOT EXISTS idx_task_polling_due ON task_polling(next_check_at);

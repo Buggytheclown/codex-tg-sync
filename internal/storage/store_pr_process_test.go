@@ -107,6 +107,12 @@ func TestManualPRProcessLaunch(t *testing.T) {
 	if err != nil || again.TaskID == first.TaskID || again.Existing {
 		t.Fatalf("again: %+v %v", again, err)
 	}
+	history, err := s.ListBoardHistory(ctx, "created", "")
+	if err != nil || len(history.Items) != 2 ||
+		history.Items[0].CreatedTaskID != again.TaskID || history.Items[1].CreatedTaskID != first.TaskID ||
+		history.Items[1].CreatedColumn != model.TaskTODO {
+		t.Fatalf("expected exactly two creations with their initial status: %+v %v", history, err)
+	}
 	req, err := s.GetExternalLaunchRequest(ctx, first.RequestID)
 	if err != nil || req.Status != model.ExternalLaunchStarting || req.Prompt != "Explain https://a.yandex-team.ru/review/42" {
 		t.Fatalf("request: %+v %v", req, err)

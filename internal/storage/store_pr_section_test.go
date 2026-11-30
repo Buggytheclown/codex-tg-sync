@@ -45,6 +45,22 @@ func TestPRSectionDiscoveryCreatesAllMissingCardsAndKeepsSourceSettings(t *testi
 			t.Fatalf("created %d, want %d: %v", got, want, err)
 		}
 	}
+	history, err := s.ListBoardHistory(ctx, "created", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	discovered := 0
+	for _, event := range history.Items {
+		if event.Kind == model.PRSectionEvent {
+			discovered++
+			if event.TaskID != source.ID || event.CreatedTaskID != event.ResultTaskID || event.CreatedColumn != model.TaskPollingColumn {
+				t.Fatalf("incorrect discovered card history: %+v", event)
+			}
+		}
+	}
+	if discovered != 8 {
+		t.Fatalf("history has %d discoveries, want 8", discovered)
+	}
 	cards, err := s.ListTasks(ctx)
 	if err != nil {
 		t.Fatal(err)

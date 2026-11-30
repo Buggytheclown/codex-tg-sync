@@ -68,6 +68,34 @@ func (b *fakeBoard) SetTaskPolling(context.Context, string, model.SetTaskPolling
 	return b.change()
 }
 func (b *fakeBoard) AddChat(context.Context, string, string) (*model.Task, error) { return b.change() }
+func (b *fakeBoard) ListBoardHistory(_ context.Context, kind, cursor string) (model.BoardHistoryPage, error) {
+	page := model.BoardHistoryPage{Items: []model.BoardHistoryItem{}}
+	if cursor == "missing" {
+		return page, tasks.ErrInvalid
+	}
+	if kind == "created" && cursor == "previous" {
+		page.NextCursor = "next"
+	}
+	return page, nil
+}
+
+func TestBoardHistoryRoute(t *testing.T) {
+	h := NewHandler("test", &fakeBackend{}, Options{Board: &fakeBoard{}, ListenAddress: "127.0.0.1:8099"})
+	for _, tc := range []struct {
+		query, body string
+		code        int
+	}{
+		{"", `"items":[]`, 200},
+		{"?type=created&cursor=previous", `"next_cursor":"next"`, 200},
+		{"?cursor=missing", "", 400},
+	} {
+		w := boardRequest(h, "GET", "/v1/board-history"+tc.query, "", "127.0.0.1:8099", "", "")
+		if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.body) {
+			t.Errorf("GET %s: %d %s", tc.query, w.Code, w.Body)
+		}
+	}
+}
+
 func (b *fakeBoard) ListTaskEvents(context.Context, string) ([]model.TaskEvent, error) {
 	return []model.TaskEvent{}, nil
 }

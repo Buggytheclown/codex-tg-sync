@@ -56,6 +56,7 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 		return nil, err
 	}
 	now := model.NowString()
+	sourcePayload := map[string]string{"key": in.Key}
 	if errors.Is(err, sql.ErrNoRows) {
 		d := in.Definition
 		if d.CardType == "" {
@@ -71,6 +72,7 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 		if err := insertTaskTx(ctx, tx, source); err != nil {
 			return nil, err
 		}
+		sourcePayload["created_column"] = source.Column
 		p := in.Polling
 		p.TaskID = sourceID
 		p.Action = model.TaskPollingAction{Type: model.PollingCreateTask, ChildDefinition: &d, InitialLaunch: in.Polling.Action.InitialLaunch}
@@ -114,6 +116,7 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 				threadID = request.ThreadID
 			}
 		}
+		eventPayload := map[string]any{"legacy_request_ids": legacy.RequestIDs}
 		var taskID string
 		err = findTaskIdentityTx(ctx, tx, legacy.SourceKey, threadID, &taskID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -159,6 +162,7 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 				return nil, err
 			}
 			taskID = child.ID
+			eventPayload["created_column"] = child.Column
 			p := child.Polling
 			if legacy.Polling != nil {
 				copy := *legacy.Polling
@@ -204,7 +208,7 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 			}
 		}
 		eventID := uuid.NewString()
-		payload, _ := json.Marshal(map[string]any{"legacy_request_ids": legacy.RequestIDs})
+		payload := settingJSON(eventPayload)
 		_, err = tx.ExecContext(ctx, `INSERT INTO task_events(id,task_id,kind,event_key,result_task_id,payload_json,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(task_id,event_key) WHERE event_key IS NOT NULL AND event_key<>'' DO NOTHING`, eventID, sourceID, "legacy_import", legacy.EventKey, taskID, string(payload), now)
 		if err != nil {
 			return nil, err
@@ -227,7 +231,7 @@ func (s *Store) BootstrapTaskSource(ctx context.Context, in model.TaskSourceImpo
 			return nil, err
 		}
 	}
-	if err := addTaskEventTx(ctx, tx, sourceID, "source_imported", map[string]string{"key": in.Key}); err != nil {
+	if err := addTaskEventTx(ctx, tx, sourceID, "source_imported", sourcePayload); err != nil {
 		return nil, err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at) VALUES(?,?,?)`, marker, sourceID, now)

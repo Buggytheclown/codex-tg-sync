@@ -655,3 +655,9 @@ body.board-dragging .board .card-with-link { transform: none; transition: border
 .release-group-heading h3 svg { flex: none; color: var(--muted); }
 .release-monitor { display: inline-flex; align-items: center; gap: var(--space-6); }
 .pr-release-links { display: flex; flex-wrap: wrap; gap: var(--space-8); font-size: var(--type-caption); }
+
+.board-history-cards { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); margin-block-start: var(--space-4); }
+.board-history-cards button { max-inline-size: 100%; }
+.board-history-cards button .g-button__text { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.board-history-long-fields { color: var(--secondary); font-size: var(--type-caption); padding-inline-start: var(--space-16); margin-block: var(--space-8); }
+.board-history-long-fields small { margin-inline-start: var(--space-4); }

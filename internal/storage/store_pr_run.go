@@ -119,7 +119,7 @@ func (s *Store) RunPRProcess(ctx context.Context, pr string, in model.RunPRProce
 		return r, err
 	}
 	eventID := uuid.NewString()
-	if _, err = tx.ExecContext(ctx, "INSERT INTO task_events(id,task_id,kind,payload_json,created_at) VALUES(?,?,'manual_pr_process','{}',?)", eventID, task.ID, now); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO task_events(id,task_id,kind,payload_json,created_at) VALUES(?,?,'manual_pr_process',?,?)", eventID, task.ID, string(settingJSON(map[string]string{"created_column": task.Column})), now); err != nil {
 		return r, err
 	}
 	e := cfg.Execution

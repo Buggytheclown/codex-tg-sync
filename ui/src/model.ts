@@ -171,6 +171,14 @@ export type TaskEvent = {
   result_task_id: string;
   payload: unknown;
 };
+export type BoardHistoryItem = TaskEvent & {
+  task_title: string;
+  result_task_title?: string;
+  created_task_id?: string;
+  created_column?: string;
+};
+export type BoardHistoryPage = { items: BoardHistoryItem[]; next_cursor?: string };
+
 export const emptyConfig = (): TaskConfig => ({
   initial_prompt: "",
   continuation_prompt: "",

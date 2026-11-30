@@ -22,9 +22,10 @@ type sectionCandidate struct {
 }
 
 type prSectionEvent struct {
-	PRID        string `json:"pr_id"`
-	PRTitle     string `json:"pr_title"`
-	InitialAuto bool   `json:"initial_auto"`
+	PRID          string `json:"pr_id"`
+	PRTitle       string `json:"pr_title"`
+	CreatedColumn string `json:"created_column,omitempty"`
+	InitialAuto   bool   `json:"initial_auto"`
 }
 
 var validSectionLogin = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
@@ -194,7 +195,7 @@ func (s *Store) createPRSectionCardTx(ctx context.Context, tx *sql.Tx, pr sectio
 		return err
 	}
 	eventID := uuid.NewString()
-	payload := settingJSON(prSectionEvent{PRID: pr.ID, PRTitle: pr.Title, InitialAuto: firstPollingAuto})
+	payload := settingJSON(prSectionEvent{PRID: pr.ID, PRTitle: pr.Title, CreatedColumn: child.Column, InitialAuto: firstPollingAuto})
 	if _, err := tx.ExecContext(ctx, `INSERT INTO task_events(id,task_id,kind,event_key,result_task_id,payload_json,created_at)
 		VALUES(?,?,?,?,?,?,?)`, eventID, source.ID, model.PRSectionEvent, "section:"+pr.ID, child.ID, string(payload), now); err != nil {
 		return err

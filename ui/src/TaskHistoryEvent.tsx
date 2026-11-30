@@ -1,5 +1,6 @@
+import { Button, Disclosure } from "@gravity-ui/uikit";
 import { formatTime } from "./model";
-import type { TaskEvent } from "./model";
+import type { BoardHistoryItem, TaskEvent } from "./model";
 
 type Change = { path: string[]; before?: unknown; after?: unknown };
 
@@ -19,7 +20,9 @@ const operationLabels: Record<string, string> = {
   polling_configured: "Polling settings updated", polling_event: "Polling event received", chat_linked: "Chat linked",
   pr_merged: "PR merged", polling_moved: "Polling triggered", polling_run_completed: "Polling run completed",
   thread_linked: "Chat attached by a launch", source_linked: "Source linked",
-  legacy_pr_unlinked: "Legacy PR reference removed",
+  legacy_pr_unlinked: "Legacy PR reference removed", legacy_tracker_unlinked: "Legacy Tracker reference removed",
+  pr_section_discovered: "PR discovered", manual_pr_process: "PR process started", legacy_import: "Legacy card imported",
+  source_imported: "Source imported", source_settings_updated: "Source settings updated",
 };
 
 function fieldLabel(key: string) {
@@ -77,13 +80,22 @@ function isBlockValue(value: unknown) {
   return (value !== null && typeof value === "object") || (typeof value === "string" && (value.length > 72 || /[\r\n]/.test(value)));
 }
 
-function HistoryChange({ path, before, after }: Change) {
+function isBlockChange({ before, after }: Change) {
+  return isBlockValue(before) || isBlockValue(after);
+}
+
+function ChangeLabel({ path }: { path: string[] }) {
   const field = path.at(-1)!;
   const label = fieldLabel(field);
   const context = path.slice(0, -1).filter(part => part !== "config" && part !== "rules").map(fieldLabel).join(" › ");
-  const block = isBlockValue(before) || isBlockValue(after);
+  return <>{label}{context && <small>{context}</small>}</>;
+}
+
+function HistoryChange({ path, before, after }: Change) {
+  const field = path.at(-1)!;
+  const block = isBlockChange({ path, before, after });
   return <div className={`history-change${block ? " history-change-wide" : ""}`}>
-    <dt>{label}{context && <small>{context}</small>}</dt>
+    <dt><ChangeLabel path={path} /></dt>
     {block ? <dd>
       <dl className="history-values">
         <div><dt>Before</dt><dd><HistoryValue value={before} field={field} /></dd></div>
@@ -97,16 +109,49 @@ function HistoryChange({ path, before, after }: Change) {
   </div>;
 }
 
-export function TaskHistoryEvent({ event }: { event: TaskEvent }) {
+export const historyOperationKinds = Object.keys(operationLabels);
+
+export function historyOperation(kind: string) {
+  return Object.hasOwn(operationLabels, kind) ? operationLabels[kind] : fieldLabel(kind);
+}
+
+export function TaskHistoryEvent({ event, boardItem, onOpenTask }: {
+  event: TaskEvent;
+  boardItem?: BoardHistoryItem;
+  onOpenTask?: (id: string) => void;
+}) {
   const changes = fieldChanges(event);
-  const operation = Object.hasOwn(operationLabels, event.kind) ? operationLabels[event.kind] : fieldLabel(event.kind);
+  const longChanges = boardItem ? changes.filter(isBlockChange) : [];
+  const visibleChanges = boardItem ? changes.filter(change => !isBlockChange(change)) : changes;
+  const hasResult = !!event.result_task_id && event.result_task_id !== event.task_id;
   return <li className="history-event">
     <div className="history-event-header">
-      <strong>{operation}</strong>
-      <time dateTime={event.created_at} title={event.created_at}>{formatTime(event.created_at)}</time>
+      <strong>{historyOperation(event.kind)}{boardItem?.created_task_id && event.kind !== "created" && " · Card created"}</strong>
+      {boardItem && !Number.isFinite(Date.parse(event.created_at))
+        ? <span className="note">Unknown time</span>
+        : <time dateTime={event.created_at} title={event.created_at}>{formatTime(event.created_at)}</time>}
     </div>
-    {changes.length > 0 && <dl className="history-fields">
-      {changes.map((change, i) => <HistoryChange key={i} {...change} />)}
+    {boardItem && <div className="board-history-cards">
+      <Button type="button" view="flat" size="s" onClick={() => onOpenTask?.(event.task_id)}>
+        {hasResult && "Source · "}{boardItem.task_title || event.task_id}
+      </Button>
+      {hasResult && <Button type="button" view="flat" size="s" onClick={() => onOpenTask?.(event.result_task_id)}>
+        Result · {boardItem.result_task_title || event.result_task_id}
+      </Button>}
+      {boardItem.created_column && <span className="note">Initial status · {valueText(boardItem.created_column, "column")}</span>}
+    </div>}
+    {visibleChanges.length > 0 && <dl className="history-fields">
+      {visibleChanges.map((change, i) => <HistoryChange key={i} {...change} />)}
     </dl>}
+    {longChanges.length > 0 && <>
+      <ul className="board-history-long-fields">
+        {longChanges.map((change, i) => <li key={i}><ChangeLabel path={change.path} /></li>)}
+      </ul>
+      <Disclosure summary="Show details">
+        <dl className="history-fields">
+          {longChanges.map((change, i) => <HistoryChange key={i} {...change} />)}
+        </dl>
+      </Disclosure>
+    </>}
   </li>;
 }

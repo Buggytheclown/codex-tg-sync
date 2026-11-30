@@ -297,3 +297,46 @@ export const ReleaseDoneInsidePR: Story = {
     await waitFor(() => expect(canvas.queryByRole("button", { name: /TASK Verify merged changes/i })).toBeNull());
   },
 };
+
+export const BoardHistory: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const trigger = await canvas.findByRole("button", { name: "Board history" });
+    const inspector = within(canvas.getByRole("complementary", { name: "Task details and settings" }));
+    await inspector.findByRole("tab", { name: "Overview", selected: true });
+    await userEvent.click(trigger);
+    const dialog = within(await screen.findByRole("dialog", { name: "Board history" }));
+    await dialog.findByText("Status changed");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await inspector.findByRole("tab", { name: "Overview", selected: true });
+
+    await userEvent.click(trigger);
+    const history = within(await screen.findByRole("dialog", { name: "Board history" }));
+    const reveal = await history.findByRole("button", { name: "Show details" });
+    reveal.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(await history.findByText("Old scope Include the payment flow.")).toBeVisible();
+
+    const filter = history.getByRole("combobox", { name: "Event type" });
+    filter.focus();
+    await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");
+    await expect(await history.findByRole("button", { name: "Source · Incoming review requests" })).toBeVisible();
+    await expect(history.queryByText("Status changed")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await inspector.findByRole("tab", { name: "Overview", selected: true });
+
+    await userEvent.click(trigger);
+    const sourceEvents = within(await screen.findByRole("dialog", { name: "Board history" }));
+    await userEvent.click(await sourceEvents.findByRole("button", { name: "Source · Incoming review requests" }));
+    await inspector.findByRole("heading", { name: "Incoming review requests" });
+    await inspector.findByRole("tab", { name: "History", selected: true });
+
+    await userEvent.click(trigger);
+    const allEvents = within(await screen.findByRole("dialog", { name: "Board history" }));
+    await userEvent.click(await allEvents.findByRole("button", { name: "Result · Record the previous rollout" }));
+    await inspector.findByRole("heading", { name: "Record the previous rollout" });
+    await inspector.findByRole("tab", { name: "History", selected: true });
+    await expect(canvas.getByRole("button", { name: "Show Done" })).toBeVisible();
+  },
+};

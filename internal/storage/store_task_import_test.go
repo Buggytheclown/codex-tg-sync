@@ -127,6 +127,17 @@ func TestTaskLegacyImportIsAtomicIdempotentAndPreservesPolicy(t *testing.T) {
 	if err != nil || again.ID != source.ID || again.Column != model.TaskTODO {
 		t.Fatalf("second import replaced edits: %#v %v", again, err)
 	}
+	history, err := s.ListBoardHistory(ctx, "created", "")
+	if err != nil || len(history.Items) != 2 {
+		t.Fatalf("expected two imported creations: %+v %v", history, err)
+	}
+	created := map[string]string{}
+	for _, event := range history.Items {
+		created[event.CreatedTaskID] = event.CreatedColumn
+	}
+	if created[source.ID] != model.TaskPollingColumn || created[child.ID] != child.Column {
+		t.Fatalf("unexpected source and child chronology: %+v", history)
+	}
 	tasks, _ = s.ListTasks(ctx)
 	if len(tasks) != 2 {
 		t.Fatalf("duplicate import: %d tasks", len(tasks))

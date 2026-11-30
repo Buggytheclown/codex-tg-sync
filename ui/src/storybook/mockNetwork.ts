@@ -205,6 +205,8 @@ export function createBoardSession(options: BoardOptions) {
       const task = board.details(params.id);
       return task ? HttpResponse.json(task) : failure(404, "Unknown demo task.");
     }),
+    http.get("/v1/board-history", ({ request }) =>
+      HttpResponse.json(board.history(new URL(request.url).searchParams.get("type") ?? ""))),
     http.get<{ id: string }>("/v1/tasks/:id/events", ({ params }) => HttpResponse.json(board.events(params.id))),
     http.get("/v1/tasks/:id/chat-name", () => HttpResponse.json({ name: "Review payment retries" })),
     http.put<{ id: string }, { expected_version: number; polling: Task["polling"] }>("/v1/tasks/:id/polling", async ({ params, request }) => {

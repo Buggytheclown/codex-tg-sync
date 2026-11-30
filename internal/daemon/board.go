@@ -161,6 +161,10 @@ func (s *Service) createManualCardWithChat(ctx context.Context, in model.CreateT
 	return task, err
 }
 
+func (s *Service) ListBoardHistory(ctx context.Context, kind, cursor string) (model.BoardHistoryPage, error) {
+	return s.taskBoard.ListBoardHistory(ctx, kind, cursor)
+}
+
 func (s *Service) ListTaskEvents(ctx context.Context, id string) ([]model.TaskEvent, error) {
 	return s.taskBoard.ListTaskEvents(ctx, id)
 }

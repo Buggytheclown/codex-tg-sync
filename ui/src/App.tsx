@@ -7,6 +7,7 @@ import { PRActionMenu } from "./PRActionMenu";
 import { listPRProcesses, PRProcessDialog, type PRProcessAction } from "./PRProcessDialog";
 import { ManualLaunchStatus, PollingLaunchStatus, manualLaunch } from "./ManualLaunchStatus";
 import { FixChatName } from "./CreateChat";
+import { BoardHistoryDialog } from "./BoardHistoryDialog";
 import { TaskHistoryEvent } from "./TaskHistoryEvent";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -423,6 +424,8 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
   }, []);
   const [personalPRs, setPersonalPRs] = useState<PersonalBoard>(loadingPersonalBoard);
   const [movingPR, setMovingPR] = useState("");
+  const [boardHistoryOpen, setBoardHistoryOpen] = useState(false);
+  const boardHistoryTrigger = useRef<HTMLButtonElement>(null);
   const [processDialog, setProcessDialog] = useState<{ pr: string; action: PRProcessAction }>();
   const { collapsedSections, collapsed: collapsedPRs, toggleSection, toggleLane } = usePRBoardPreferences(personalPRs, getViewStorage);
   const lastLinkedIDs = useRef<string[]>([]);
@@ -624,13 +627,13 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       window.removeEventListener("pointerdown", outsidePointerDown, true);
     };
   }, [dismissDetails, refresh]);
-  const select = (task: Card, settingsTrigger?: HTMLButtonElement) => {
+  const select = (task: Pick<Card, "id">, settingsTrigger?: HTMLButtonElement, initialTab?: Tab) => {
     sectionSettingsTrigger.current = settingsTrigger || null;
     setDetailActivation(value => value + 1);
     detailVersion.current = 0;
     setSelectedID(task.id);
     setPanel("details");
-    if (!detailDismissed || task.id !== selectedID) setTab("overview");
+    if (initialTab || !detailDismissed || task.id !== selectedID) setTab(initialTab ?? "overview");
     setDetailDismissed(false);
     setInfo("");
     setActivationRequested(false);
@@ -1120,6 +1123,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         <Button type="button" view="action" onClick={() => open("new-task")}>
           ＋ New task
         </Button>
+        <Button ref={boardHistoryTrigger} type="button" aria-haspopup="dialog" onClick={() => setBoardHistoryOpen(true)}>Board history</Button>
         <div className="header-board-tools">
           <span className="done-toggle-slot">
             <span className="done-toggle-size" aria-hidden="true">{showDone ? "Hide Done" : "Show Done"}</span>
@@ -1237,6 +1241,13 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         if (section && collapsedSections.has(section)) toggleSection(section);
         if (task.column === "done") setShowDone(true);
         setQuery(""); acceptCard(card); select(card); setProcessDialog(undefined); void refresh();
+      }} />}
+      {boardHistoryOpen && <BoardHistoryDialog onClose={() => {
+        setBoardHistoryOpen(false);
+        requestAnimationFrame(() => boardHistoryTrigger.current?.focus({ preventScroll: true }));
+      }} onOpenTask={id => {
+        setBoardHistoryOpen(false);
+        select({ id }, undefined, "history");
       }} />}
       {movingPR && <PRDoneDialog key={movingPR} id={movingPR} onClose={() => setMovingPR("")}
         onConflict={() => void refresh()} onMoved={cards => {
