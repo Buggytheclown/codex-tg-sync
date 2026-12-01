@@ -16,17 +16,21 @@ import (
 const prProcessSchema = `
 CREATE TABLE IF NOT EXISTS pr_processes (
  id TEXT PRIMARY KEY,version INTEGER NOT NULL,name TEXT NOT NULL,chat_name TEXT NOT NULL,prompt TEXT NOT NULL,kind TEXT NOT NULL,
- execution_cwd TEXT NOT NULL DEFAULT '',execution_model TEXT NOT NULL DEFAULT '');
+ execution_cwd TEXT NOT NULL DEFAULT '',execution_model TEXT NOT NULL DEFAULT '',execution_reasoning_effort TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS pr_process_runs (
  intent TEXT PRIMARY KEY,process_id TEXT NOT NULL,pr_id TEXT NOT NULL,task_id TEXT NOT NULL UNIQUE REFERENCES tasks(id),
  request_id TEXT NOT NULL UNIQUE REFERENCES external_launch_requests(id),chat_name TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_pr_process_runs ON pr_process_runs(process_id,pr_id);
 `
-const processFields = "id,version,name,chat_name,prompt,kind,execution_cwd,execution_model"
+const processFields = "id,version,name,chat_name,prompt,kind,execution_cwd,execution_model,execution_reasoning_effort"
 
 func scanPRProcess(row rowScanner) (p model.PRProcess, err error) {
 	var execution model.PRProcessExecutionOverrides
-	err = row.Scan(&p.ID, &p.Version, &p.Name, &p.ChatName, &p.Prompt, &p.Kind, &execution.CWD, &execution.Model)
+	var effort string
+	err = row.Scan(&p.ID, &p.Version, &p.Name, &p.ChatName, &p.Prompt, &p.Kind, &execution.CWD, &execution.Model, &effort)
+	if effort != "" {
+		execution.ReasoningEffort = &effort
+	}
 	if execution != (model.PRProcessExecutionOverrides{}) {
 		p.ExecutionOverrides = &execution
 	}
@@ -74,7 +78,7 @@ func (s *Store) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRP
 			return p, fmt.Errorf("%w: unsupported template variable", ErrTaskInvalid)
 		}
 	}
-	var cwd, modelID any
+	var cwd, modelID, reasoning any
 	if p.ExecutionOverrides != nil {
 		execution := model.PRProcessExecutionOverrides{
 			CWD:   strings.TrimSpace(p.ExecutionOverrides.CWD),
@@ -82,6 +86,18 @@ func (s *Store) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRP
 		}
 		if execution.CWD != "" && (!filepath.IsAbs(execution.CWD) || strings.ContainsRune(execution.CWD, 0)) {
 			return p, fmt.Errorf("%w: enter an absolute working directory", ErrTaskInvalid)
+		}
+		if p.ExecutionOverrides.ReasoningEffort != nil {
+			effort := strings.ToLower(strings.TrimSpace(*p.ExecutionOverrides.ReasoningEffort))
+			switch effort {
+			case "", "low", "medium", "high", "xhigh", "max":
+			default:
+				return p, fmt.Errorf("%w: invalid reasoning effort", ErrTaskInvalid)
+			}
+			reasoning = effort
+			if effort != "" {
+				execution.ReasoningEffort = &effort
+			}
 		}
 		cwd, modelID = execution.CWD, execution.Model
 		p.ExecutionOverrides = nil
@@ -96,7 +112,7 @@ func (s *Store) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRP
 			return p, ErrTaskInvalid
 		}
 		p.Version = 1
-		result, err := s.db.ExecContext(ctx, "INSERT INTO pr_processes("+processFields+") VALUES(?,?,?,?,?,?,coalesce(?,''),coalesce(?,'')) ON CONFLICT(id) DO NOTHING", p.ID, p.Version, p.Name, p.ChatName, p.Prompt, p.Kind, cwd, modelID)
+		result, err := s.db.ExecContext(ctx, "INSERT INTO pr_processes("+processFields+") VALUES(?,?,?,?,?,?,coalesce(?,''),coalesce(?,''),coalesce(?,'')) ON CONFLICT(id) DO NOTHING", p.ID, p.Version, p.Name, p.ChatName, p.Prompt, p.Kind, cwd, modelID, reasoning)
 		if err != nil {
 			return p, err
 		}
@@ -110,9 +126,10 @@ func (s *Store) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRP
 		return stored, err
 	}
 	saved, err := scanPRProcess(s.db.QueryRowContext(ctx, `UPDATE pr_processes SET name=?,chat_name=?,prompt=?,
-		execution_cwd=coalesce(?,execution_cwd),execution_model=coalesce(?,execution_model),version=version+1
+		execution_cwd=coalesce(?,execution_cwd),execution_model=coalesce(?,execution_model),
+		execution_reasoning_effort=coalesce(?,execution_reasoning_effort),version=version+1
 		WHERE id=? AND version=? AND kind=? RETURNING `+processFields,
-		p.Name, p.ChatName, p.Prompt, cwd, modelID, p.ID, p.Version, p.Kind))
+		p.Name, p.ChatName, p.Prompt, cwd, modelID, reasoning, p.ID, p.Version, p.Kind))
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrTaskConflict
 	}

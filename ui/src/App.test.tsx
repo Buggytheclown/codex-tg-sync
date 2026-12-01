@@ -1209,6 +1209,7 @@ describe("board operator flows", () => {
     expect((initialPrompt() as HTMLTextAreaElement).value).toBe(
       "Use $scan-internal-radar",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Execution settings" }));
     expect(
       (screen.getByLabelText("Working directory") as HTMLInputElement).value,
     ).toBe("/workspace/journalist");
@@ -1239,6 +1240,7 @@ describe("board operator flows", () => {
     fireEvent.change(initialPrompt(), {
       target: { value: "Check {{pr_url}}" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Execution settings" }));
     fireEvent.change(screen.getByLabelText("Working directory"), {
       target: { value: "/workspace/review" },
     });
@@ -1418,6 +1420,7 @@ it("copies optional waiting defaults inactive with one continuation instruction"
   expect(within(promptPanel).getByText('Execution settings')).toBeTruthy();
   expect(screen.queryByText(/Permissions/)).toBeNull();
   expect(screen.queryByLabelText('Approval policy')).toBeNull();
+  fireEvent.click(within(promptPanel).getByRole('button', { name: 'Execution settings' }));
   fireEvent.change(within(promptPanel).getByLabelText('Model'), { target: { value: 'child-model' } });
   fireEvent.click(screen.getByRole("button", { name: "Save source" }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
@@ -2107,6 +2110,7 @@ it('adopts normalized source settings while retaining fields typed during the sa
   fireEvent.click(screen.getByRole('button', { name: 'Save source' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   fireEvent.change(initialPrompt(), { target: { value: 'Typed while saving' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Execution settings' }));
   fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'new-model' } });
   const saved = { ...original, version: original.version + 1, polling: structuredClone(save.mock.calls[0][0]) };
   saved.polling!.action.child_definition!.config.execution.cwd = '/workspace/project';

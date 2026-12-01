@@ -128,6 +128,13 @@ export function createBoardFixture(visitID: string = crypto.randomUUID(), { dens
     exampleTask({ id: id("discarded-task"), linked_pr_id: demoPR.discarded, title: "Archive the abandoned experiment" }),
     exampleTask({ id: id("done"), title: "Record the previous rollout", column: "done", done_at: stamp }),
   ];
+  if (dense) {
+    const schedules = ["Morning reconciliation", "Weekly audit", "Check settlements", "Prepare a release",
+      "Refresh inventory", "Verify retries", "Review incidents", "Monthly report"];
+    schedules.forEach((title, index) => sample.push({
+      ...exampleSource("cron"), id: id(`dense-source-${index}`), title, column: index === 1 ? "inbox" : "polling",
+    }));
+  }
   if (longList) {
     backlogExamples().forEach((task, index) => sample.push(exampleTask({
       ...task, id: id(`backlog-${index}`), position: (index + 2) * 1024,

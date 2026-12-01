@@ -1,8 +1,9 @@
 import { withInspectorBody } from "./storybook/inspectorBody";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Button, Checkbox as GravityCheckbox, Disclosure, Link } from "@gravity-ui/uikit";
+import { Button, Checkbox as GravityCheckbox, Link } from "@gravity-ui/uikit";
 import { BoardInput } from "./controls";
-import { WorkingDirectoryField } from "./forms";
+import { ExecutionSettingsSection } from "./forms";
+import { expect, screen } from "storybook/test";
 import { useState } from "react";
 
 const meta = {
@@ -44,18 +45,39 @@ export const Checkbox: Story = {
   render: () => <GravityCheckbox defaultChecked>Source enabled</GravityCheckbox>,
 };
 
-function ExecutionDirectoryExample() {
-  const [cwd, setCWD] = useState("");
-  return <Disclosure className="form-section" summary="Execution settings" defaultExpanded>
-    <div className="section-content">
-      <WorkingDirectoryField value={cwd} onChange={setCWD}
-        hint="External launch default · /workspace/tools. Clear to inherit." />
-    </div>
-  </Disclosure>;
+function ExecutionSettingsExample() {
+  const [values, setValues] = useState({ cwd: "", model: "", reasoning_effort: "" });
+  return <ExecutionSettingsSection value={values} onChange={setValues}
+    hints={{
+      cwd: "External launch default · /workspace/tools. Clear to inherit.",
+      model: "External launch default · example-review-model. Clear to inherit.",
+      reasoning_effort: "PR review source · medium. Choose Default to inherit.",
+    }} />;
 }
 
-/** Edit the working directory or clear the field to inherit the displayed path. */
+/** The same execution settings used by PR processes, tasks and sources. */
 export const FormDisclosure: Story = {
   decorators: [withInspectorBody],
-  render: () => <ExecutionDirectoryExample />,
+  render: () => <ExecutionSettingsExample />,
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole("button", { name: "Execution settings" });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(trigger);
+    const cwd = canvas.getByRole("textbox", { name: "Working directory" });
+    await userEvent.type(cwd, "/workspace/project");
+    await expect(cwd).toHaveValue("/workspace/project");
+    await userEvent.clear(cwd);
+    await expect(cwd).toHaveValue("");
+    const reasoning = canvas.getByRole("combobox", { name: "Reasoning" });
+    const model = canvas.getByRole("textbox", { name: "Model" });
+    await expect(reasoning.getBoundingClientRect().height).toBeCloseTo(model.closest(".g-text-input__content")!.getBoundingClientRect().height);
+    const modelField = model.closest(".field")!.getBoundingClientRect();
+    const reasoningField = reasoning.closest(".field")!.getBoundingClientRect();
+    if (reasoningField.top > modelField.top) {
+      await expect(reasoningField.top - modelField.bottom).toBeCloseTo(16);
+    }
+    await userEvent.click(reasoning);
+    await userEvent.click(await screen.findByRole("option", { name: "high" }));
+    await expect(reasoning).toHaveTextContent("high");
+  },
 };

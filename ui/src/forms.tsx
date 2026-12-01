@@ -1,7 +1,7 @@
 import { ConnectionDialog } from "./ConnectionDialog";
-import { Button, Link } from "@gravity-ui/uikit";
+import { Button, Disclosure, Link } from "@gravity-ui/uikit";
 import { cloneElement, useEffect, useId, useRef, useState } from "react";
-import type { FormEvent, ReactElement } from "react";
+import type { FormEvent, ReactElement, ReactNode } from "react";
 import type { Polling, ExecutionSettings, Task, TaskCard } from "./model";
 import { defaultPolling, parseThreadID } from "./model";
 import { useCreateChat } from "./CreateChat";
@@ -50,46 +50,45 @@ export function SourceFields({ value, onChange }: { value: Polling; onChange: (p
     </> : <Field label="Arcanum refresh" className="polling-interval"><p>PR status: 30 seconds · comments and checks: 5 minutes when needed · metadata fallback: 10 minutes when needed.</p></Field>}
   </div>;
 }
-export function WorkingDirectoryField({ value, onChange, hint }: {
+function WorkingDirectoryField({ value, onChange, hint }: {
   value: string;
   onChange: (value: string) => void;
   hint?: string;
 }) {
-  return <Field label="Working directory" className="working-directory-field" hint={hint}>
+  return <Field label="Working directory" hint={hint}>
     <BoardInput value={value} onChange={event => onChange(event.target.value)} placeholder="Inherit working directory" />
   </Field>;
 }
 
-export function ExecutionFields({
-  value,
-  onChange,
-}: {
-  value: ExecutionSettings;
-  onChange: (value: ExecutionSettings) => void;
+export type ExecutionFieldValues = Pick<ExecutionSettings, "cwd" | "model" | "reasoning_effort">;
+
+const reasoningOptions = [
+  { value: "", label: "Default" },
+  ...["low", "medium", "high", "xhigh", "max"].map(value => ({ value, label: value })),
+];
+
+export function ExecutionSettingsSection<T extends ExecutionFieldValues>({ value, onChange, hints, children }: {
+  value: T;
+  onChange: (value: T) => void;
+  hints?: Partial<Record<keyof ExecutionFieldValues, string>>;
+  children?: ReactNode;
 }) {
-  const execution = (key: keyof ExecutionSettings, text: string) =>
-    onChange({ ...value, [key]: text });
-  return (
-    <div className="section-content">
-      <WorkingDirectoryField value={value.cwd} onChange={cwd => execution("cwd", cwd)} />
+  const update = (key: keyof ExecutionFieldValues, text: string) => onChange({ ...value, [key]: text });
+  return <Disclosure className="form-section" summary="Execution settings" keepMounted={false}>
+    <div className="section-content execution-settings-fields">
+      {children}
+      <WorkingDirectoryField value={value.cwd} onChange={cwd => update("cwd", cwd)} hint={hints?.cwd} />
       <div className="field-pair">
-        <Field label="Model">
-          <BoardInput
-            value={value.model}
-            onChange={(e) => execution("model", e.target.value)}
-            placeholder="Default"
-          />
+        <Field label="Model" hint={hints?.model}>
+          <BoardInput value={value.model} onChange={event => update("model", event.target.value)} placeholder="Default" />
         </Field>
-        <Field label="Reasoning">
-          <BoardSelect
-            value={value.reasoning_effort || ""}
-            onChange={next => execution("reasoning_effort", next)}
-            options={[{ value: "", label: "Default" }, ...["low", "medium", "high", "xhigh", "max"].map(value => ({ value, label: value }))]}
-          />
+        <Field label="Reasoning" hint={hints?.reasoning_effort}>
+          <BoardSelect size="m" value={value.reasoning_effort} onChange={effort => update("reasoning_effort", effort)}
+            options={reasoningOptions} />
         </Field>
       </div>
     </div>
-  );
+  </Disclosure>;
 }
 
 export function TaskChatDialog({ task, busy, onLink, onClose, submitLabel = "Link chat" }: {

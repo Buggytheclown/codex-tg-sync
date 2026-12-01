@@ -56,14 +56,15 @@ it("creates a custom process from the empty menu", async () => {
 });
 
 it.each([
-  { field: "cwd", cleared: { cwd: "", model: "review-model" } },
-  { field: "model", cleared: { cwd: "/workspace/default", model: "" } },
+  { field: "cwd", cleared: { cwd: "", model: "review-model", reasoning_effort: "high" } },
+  { field: "model", cleared: { cwd: "/workspace/default", model: "", reasoning_effort: "high" } },
+  { field: "reasoning_effort", cleared: { cwd: "/workspace/default", model: "review-model", reasoning_effort: "" } },
 ])("shows inherited settings and clears only the $field override", async ({ field, cleared }) => {
   const commands: PRProcess[] = [];
   const catalog = {
     processes: [explain],
     execution_defaults: {
-      custom: { cwd: { value: "/workspace/default", source: "external_default" }, model: { value: "", source: "codex_default" } },
+      custom: { cwd: { value: "/workspace/default", source: "external_default" }, model: { value: "", source: "codex_default" }, reasoning_effort: { value: "medium", source: "review_source" } },
     },
   };
   vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit) => {
@@ -83,19 +84,29 @@ it.each([
   expect(cwd().value).toBe("");
   expect(screen.getByText(/External launch default.*workspace/)).toBeTruthy();
   expect(screen.getByText(/Codex default/)).toBeTruthy();
+  expect(screen.getByText(/PR review source · medium/)).toBeTruthy();
   fireEvent.change(cwd(), { target: { value: "/workspace/default" } });
   fireEvent.change(model(), { target: { value: "review-model" } });
+  const reasoning = () => screen.getByRole("combobox", { name: "Reasoning" });
+  fireEvent.click(reasoning());
+  fireEvent.click(await screen.findByRole("option", { name: "high" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(await screen.findByRole("button", { name: "Explain" }));
   expect(settings().getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(settings());
   expect(cwd().value).toBe("/workspace/default");
   expect(model().value).toBe("review-model");
-  fireEvent.change(field === "cwd" ? cwd() : model(), { target: { value: "" } });
+  expect(reasoning().textContent).toContain("high");
+  if (field === "reasoning_effort") {
+    fireEvent.click(reasoning());
+    fireEvent.click(await screen.findByRole("option", { name: "Default" }));
+  } else {
+    fireEvent.change(field === "cwd" ? cwd() : model(), { target: { value: "" } });
+  }
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByRole("button", { name: "Explain" });
   expect(commands.map(p => p.execution_overrides)).toEqual([
-    { cwd: "/workspace/default", model: "review-model" },
+    { cwd: "/workspace/default", model: "review-model", reasoning_effort: "high" },
     cleared,
   ]);
 });

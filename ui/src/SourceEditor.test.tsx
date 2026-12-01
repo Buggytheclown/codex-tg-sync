@@ -132,6 +132,20 @@ it('preserves a failed source draft across panel switches and retries only on sa
   expect(save.mock.calls[1][0].action.child_definition!.config.initial_prompt).toBe('Keep failed draft');
 });
 
+it.each([
+  ['pr_review_source', 'Other authors require Start in Telegram.'],
+  ['pr_changes_source', 'Uses Fix prompt.'],
+])('keeps the %s launch hint with its creation actions', (type, hint) => {
+  const task = source(type);
+  task.polling!.config.on_discovery = 'immediate';
+  task.polling!.action.initial_launch = type === 'pr_review_source'
+    ? { mode: 'trusted_authors', authors: ['reviewer'] } : { mode: 'manual' };
+  render(<SourceEditor task={task} busy={false} onSave={vi.fn()} />);
+  const card = within(screen.getByRole('region', { name: 'Create PR card' }));
+  const action = card.getByRole('combobox', { name: 'Action when PR appears' });
+  expect(action.closest('.rule-card-row')?.contains(card.getByText(hint))).toBe(true);
+});
+
 it('closes only the creation subpanel on Escape and restores its trigger', () => {
   const t = source('pr_review_source');
   t.polling!.config.on_discovery = "immediate";

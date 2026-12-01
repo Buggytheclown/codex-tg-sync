@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Polling, Task } from './model';
 import { pollingProblem, asRules, promptRules, newRules } from './model';
-import { ExecutionFields, Field, TaskChatDialog } from './forms';
+import { ExecutionSettingsSection, Field, TaskChatDialog } from './forms';
 import { PollingDiagnostics } from './PollingDiagnostics';
 import { PollingRules } from './PollingRules';
 import { BoardInput, BoardTextArea, Feedback } from "./controls";
@@ -71,9 +71,8 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
     } catch (err) { fail((err as Error).message); }
     finally { submitting.current = false; setPending(false); }
   };
-  const executionSettings = <Disclosure className="form-section" summary="Execution settings">
-    <ExecutionFields value={config.execution} onChange={execution => setConfig({ ...config, execution })} />
-  </Disclosure>;
+  const executionSettings = <ExecutionSettingsSection value={config.execution}
+    onChange={execution => setConfig({ ...config, execution })} />;
   return <>
     <form className="workflow-editor" onSubmit={e => void save(e)}>
       {!waiting && <h2>Polling</h2>}

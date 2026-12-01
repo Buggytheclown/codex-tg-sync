@@ -24,11 +24,12 @@ Daemon must call MoveTask under its launch mutex, the same mutex spanning claim 
 
 The catalog includes computed `execution_defaults` for `custom` and `review`.
 Each field has a value and source. An unavailable preview does not block the
-list. The optional saved `execution_overrides` object accepts `cwd` and
-`model`. Sending this object replaces both values, with empty or omitted
-fields inheriting their defaults. Omitting the object preserves existing
-overrides on edit. New launches resolve current defaults and freeze both
-settings with the request.
+list. The optional saved `execution_overrides` object accepts `cwd`,
+`model` and `reasoning_effort`. For `cwd` and `model`, an empty or omitted
+field in a supplied object means inheritance. An empty `reasoning_effort`
+selects inheritance. Omitting that field preserves the saved override for
+older clients. Omitting the entire object preserves all overrides on edit.
+New launches resolve current defaults and freeze the settings with the request.
 
 `POST /v1/personal-prs/{id}/run-process` takes a saved process ID and version, a client intent UUID, and optionally the previous card ID for an explicit rerun. The response identifies the created or existing card. Acceptance journals a linked TODO task with a frozen prompt, permissions, chat name and launch request. A definite failure can be retried with `POST /v1/pr-process-runs/{task_id}/retry` and its original request ID. Sync admission and uncertain-outcome rules also apply to these launches.
 

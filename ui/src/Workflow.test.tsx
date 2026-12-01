@@ -130,6 +130,7 @@ it('edits shared execution inside prompt actions and preserves hidden permission
   fireEvent.click(screen.getByRole('option', { name: 'high' }));
   fireEvent.click(within(panel).getByRole('button', { name: 'Done' }));
   fireEvent.click(screen.getAllByRole('button', { description: 'Prompt action' })[1]);
+  fireEvent.click(screen.getByRole('button', { name: 'Execution settings' }));
   expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('chosen-model');
   fireEvent.click(screen.getByRole('combobox', { name: 'Prompt launch' }));
   fireEvent.click(screen.getByRole('option', { name: 'No launch' }));

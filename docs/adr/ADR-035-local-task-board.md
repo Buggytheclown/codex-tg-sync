@@ -278,12 +278,13 @@ are preserved when editing visible execution fields.
 
 ## Manual PR process execution settings
 
-Edit process shows where its working directory and model come from. Custom
+Edit process shares the execution settings section with task and source
+editors and shows where its directory, model and reasoning come from. Custom
 processes inherit external launch defaults. Review processes inherit the PR
 review child configuration and its existing fallbacks. Each field can
 store a separate override. A blank field preserves inheritance. Saving a
 process affects subsequent new requests. A previously accepted request
-uses its frozen working directory and model, including on retry.
+uses its frozen working directory, model and reasoning, including on retry.
 
 ## Source cards amendment
 

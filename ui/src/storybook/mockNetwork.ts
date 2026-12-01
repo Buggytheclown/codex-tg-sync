@@ -137,8 +137,8 @@ export function createBoardSession(options: BoardOptions) {
     { id: "explain", version: 1, name: "PR объяснить", kind: "custom", chat_name: "Разбор #{{pr_id}}", prompt: "Объясни {{pr_url}}" },
   ];
   const executionDefaults = {
-    custom: { cwd: { value: "/workspace/tools", source: "external_default" }, model: { value: "", source: "codex_default" } },
-    review: { cwd: { value: "/workspace/review", source: "review_source" }, model: { value: "example-review-model", source: "review_source" } },
+    custom: { cwd: { value: "/workspace/tools", source: "external_default" }, model: { value: "", source: "codex_default" }, reasoning_effort: { value: "", source: "codex_default" } },
+    review: { cwd: { value: "/workspace/review", source: "review_source" }, model: { value: "example-review-model", source: "review_source" }, reasoning_effort: { value: "medium", source: "review_source" } },
   };
   const latestRun = new Map<string, string>();
   const handlers = [

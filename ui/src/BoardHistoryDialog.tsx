@@ -60,7 +60,7 @@ function HistoryResults({ filter, onOpenTask }: { filter: string; onOpenTask: (i
 export function BoardHistoryDialog({ onClose, onOpenTask }: { onClose: () => void; onOpenTask: (id: string) => void }) {
   const titleID = useId();
   const [filter, setFilter] = useState("");
-  return <Dialog open aria-labelledby={titleID} modalClassName="board-modal" maxWidth="m"
+  return <Dialog open fullWidth aria-labelledby={titleID} modalClassName="board-modal" maxWidth="m"
     onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Header as="h2" id={titleID} caption="Board history" />
     <Dialog.Body>

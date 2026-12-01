@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, MouseEvent } from "react";
 import type { Definition, Polling, Task } from "./model";
 import { defaultPolling, emptyConfig, pollingProblem, asRules } from "./model";
-import { ExecutionFields, Field, SourceFields } from "./forms";
+import { ExecutionSettingsSection, Field, SourceFields } from "./forms";
 import { PollingDiagnostics } from "./PollingDiagnostics";
 import { PollingRules } from "./PollingRules";
 import { EventGroups, EventSummary } from "./EventGroups";
@@ -188,10 +188,10 @@ export function SourceEditor({
       fail((err as Error).message);
     } finally { setSaving(false); submitting.current = false; }
   };
-  const executionSettings = <Disclosure className="form-section" summary="Execution settings">
+  const executionSettings = <ExecutionSettingsSection value={config.execution}
+    onChange={execution => setDefinition({ ...definition, config: { ...config, execution } })}>
     <p className="note">Shared by the new task’s initial and continuation prompts.</p>
-    <ExecutionFields value={config.execution} onChange={execution => setDefinition({ ...definition, config: { ...config, execution } })} />
-  </Disclosure>;
+  </ExecutionSettingsSection>;
   const launch = polling.action.initial_launch?.mode || 'manual';
   const column = launch === 'none' ? polling.action.column === 'done' ? 'done' : 'inbox' : 'todo';
   const setLaunch = (mode: keyof typeof launchLabels) => setPolling({ ...polling, action: {
@@ -251,23 +251,27 @@ export function SourceEditor({
             <div className="rule-card-row"><span className="rule-row-label">When</span><div className="rule-blocks">
               <strong>PR appears</strong><span className="source-card-hint">{feedbackSection ? "Published PR you authored" : "Published PR assigned to you"}</span>
             </div></div>
-            <div className="rule-card-row"><span className="rule-row-label">Then</span><div className="rule-blocks">
-              <BoardSelect label="Action when PR appears" value={creation} options={creationOptions} onChange={setCreation}
-                selectedText={creation === "launch" && polling.action.column && polling.action.column !== "todo"
-                  ? `Create in ${polling.action.column === "done" ? "Done" : "Inbox"} and request launch` : undefined} />
-              {creation === "create" && <BoardSelect label="New card column" value={column === "done" ? "done" : "inbox"}
-                options={[{ value: "inbox", label: "Inbox" }, { value: "done", label: "Done" }]} onChange={setColumn} />}
-              {creation === "launch" && <Button type="button" view="outlined" size="s" className="rule-block"
-                aria-expanded={panel === "run"} aria-controls={panel === "run" ? editorID : undefined}
-                onClick={e => toggle("run", e)}>{launchDisplay}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>}
-              <Button type="button" view="outlined" size="s" className="rule-block" aria-expanded={panel === "template"}
-                aria-controls={panel === "template" ? editorID : undefined} onClick={e => toggle("template", e)}>Task template</Button>
-            </div></div>
+            <div className="rule-card-row">
+              <span className="rule-row-label">Then</span>
+              <div className="rule-blocks">
+                <BoardSelect label="Action when PR appears" value={creation} options={creationOptions} onChange={setCreation}
+                  selectedText={creation === "launch" && polling.action.column && polling.action.column !== "todo"
+                    ? `Create in ${polling.action.column === "done" ? "Done" : "Inbox"} and request launch` : undefined} />
+                {creation === "create" && <BoardSelect label="New card column" value={column === "done" ? "done" : "inbox"}
+                  options={[{ value: "inbox", label: "Inbox" }, { value: "done", label: "Done" }]} onChange={setColumn} />}
+                {creation === "launch" && <Button type="button" view="outlined" size="s" className="rule-block"
+                  aria-expanded={panel === "run"} aria-controls={panel === "run" ? editorID : undefined}
+                  onClick={e => toggle("run", e)}>{launchDisplay}<span className="rule-chevron" aria-hidden="true">⌄</span></Button>}
+                <Button type="button" view="outlined" size="s" className="rule-block" aria-expanded={panel === "template"}
+                  aria-controls={panel === "template" ? editorID : undefined} onClick={e => toggle("template", e)}>Task template</Button>
+              </div>
+              {creation === "launch" && (creationPolicy === "trusted_authors" || feedbackSection) &&
+                <div className="rule-card-notes">
+                  {creationPolicy === "trusted_authors" && <p className="note">Other authors require Start in Telegram.</p>}
+                  {feedbackSection && <p className="note">Uses Fix prompt.</p>}
+                </div>}
+            </div>
           </div>
-          {creation === "launch" && <>
-            {creationPolicy === "trusted_authors" && <p className="note">Other authors require Start in Telegram.</p>}
-            {feedbackSection && <p className="note">Uses Fix prompt.</p>}
-          </>}
           {panel === "template" && <div id={editorID} className="rule-editor">{taskTemplate}</div>}
           {panel === "run" && creation === "launch" && <div id={editorID} className="rule-editor">
             <Field label="Launch when PR appears"><BoardSelect label="Launch when PR appears" value={creationPolicy}

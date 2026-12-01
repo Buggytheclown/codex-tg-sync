@@ -713,6 +713,15 @@ changes, the full cleared text and rule settings on opening the real inspector.
   viewport sizes with identical synthetic responses. Check the shared card
   and inspector geometry, PR status colors, keyboard footer actions, search,
   and the pointer drop target in the header.
+- At 1440, 390 and 320 px, verify the launch hints in PR review and PR feedback
+  align with the Then controls and have the card inset. Check that Edit process
+  keeps Back and Save together and that the shared Execution settings fields
+  have matching control heights and a 16 px gap when stacked. Compare the
+  actual panel widths when the viewport is near 420 px.
+- At 320 px, check that Board history links grow to fit wrapped titles and remain
+  separate focus targets. Compare Before / After title blocks in Board history
+  and Task history. Check that collapsed Sources fits one row and that keyboard
+  focus reaches icons in a horizontally scrollable list.
 - In Storybook, verify a failed Overview save in Task Inspector followed by retry,
   a failed detail load followed by Retry details, Polling save and readback, and completion of a merged PR followed by archive readback.
   Change a card priority and ticket on the composed board and reopen its details
@@ -776,4 +785,5 @@ Desktop prefill and model choice. These last checks require an interactive host.
   with the original settings after the process was edited.
 - UI tests and the configured process Storybook scenario cover inherited
   values, saving and reopening overrides, and preserving drafts on failure.
-  The form disclosure story uses the shared working directory input.
+  The form disclosure story uses the shared execution settings section,
+  including reasoning, with the same initial collapsed state.

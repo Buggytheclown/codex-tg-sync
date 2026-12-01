@@ -82,6 +82,9 @@ func (s *Store) initializeTasks(ctx context.Context) error {
 	if err := s.ensureColumn(ctx, "pr_processes", "execution_model", `ALTER TABLE pr_processes ADD COLUMN execution_model TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
+	if err := s.ensureColumn(ctx, "pr_processes", "execution_reasoning_effort", `ALTER TABLE pr_processes ADD COLUMN execution_reasoning_effort TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	return s.migrateBoardOrder(ctx)
 }
 

@@ -29,6 +29,7 @@ func (s *Store) prProcessExecution(kind, reviewCWD string, raw []byte) (model.Ta
 	var execution model.TaskExecutionSettings
 	cwdSource := inherited
 	modelSource := inherited
+	reasoningSource := inherited
 	if kind == "review" {
 		// Track whether the template supplied cwd. An explicit empty string
 		// falls through to the external default; an absent field uses reviewCWD.
@@ -54,6 +55,9 @@ func (s *Store) prProcessExecution(kind, reviewCWD string, raw []byte) (model.Ta
 		if execution.Model != "" {
 			modelSource = reviewSource
 		}
+		if execution.ReasoningEffort != "" {
+			reasoningSource = reviewSource
+		}
 	}
 	execution = s.normalizeTaskConfig(model.TaskConfig{Execution: execution}).Execution
 	cwd, modelID := execution.CWD, strings.TrimSpace(execution.Model)
@@ -63,8 +67,13 @@ func (s *Store) prProcessExecution(kind, reviewCWD string, raw []byte) (model.Ta
 	if modelID == "" {
 		modelSource = codex
 	}
+	effort := strings.TrimSpace(execution.ReasoningEffort)
+	if effort == "" {
+		reasoningSource = codex
+	}
 	return execution, model.PRProcessExecutionDefaults{
-		CWD:   model.PRProcessExecutionValue{Value: cwd, Source: cwdSource},
-		Model: model.PRProcessExecutionValue{Value: modelID, Source: modelSource},
+		ReasoningEffort: model.PRProcessExecutionValue{Value: effort, Source: reasoningSource},
+		CWD:             model.PRProcessExecutionValue{Value: cwd, Source: cwdSource},
+		Model:           model.PRProcessExecutionValue{Value: modelID, Source: modelSource},
 	}, nil
 }

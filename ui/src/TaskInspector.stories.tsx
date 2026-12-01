@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { http, HttpResponse } from "msw";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { TaskInspector } from "./App";
 import { arcanumReviewLink, taskSourceKind } from "./model";
 import type { Task, TaskEvent } from "./model";
@@ -130,5 +130,12 @@ export const History: Story = {
     await expect(canvas.getByText("15", { exact: true })).toBeVisible();
     await expect(canvas.getByText("Polling › Rule 1 · Production check")).toBeVisible();
     await expect(canvas.getByText("Normal", { exact: true })).toBeVisible();
+    const comparison = canvas.getByText("Verify reconciliation", { exact: true }).closest(".history-values")!;
+    const [before, after] = Array.from(comparison.children, value => value.getBoundingClientRect());
+    await expect(within(comparison as HTMLElement).getByText("Before", { exact: true })).toBeVisible();
+    await expect(within(comparison as HTMLElement).getByText("After", { exact: true })).toBeVisible();
+    if (comparison.closest(".history-event")!.clientWidth <= 300) {
+      await expect(after.top).toBeGreaterThan(before.bottom);
+    }
   },
 };

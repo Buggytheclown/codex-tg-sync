@@ -101,6 +101,9 @@ func (s *Store) RunPRProcess(ctx context.Context, pr string, in model.RunPRProce
 		if overrides.Model != "" {
 			execution.Model = overrides.Model
 		}
+		if overrides.ReasoningEffort != nil {
+			execution.ReasoningEffort = *overrides.ReasoningEffort
+		}
 	}
 	name := strings.TrimSpace(renderTaskText(p.ChatName, vars))
 	prompt := renderTaskText(p.Prompt, vars)

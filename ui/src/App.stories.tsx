@@ -51,12 +51,16 @@ export const ConfigurePRAutomation: Story = {
       await userEvent.keyboard("{Enter}");
       const timing = await canvas.findByRole("combobox", { name: "Action when PR appears" });
       await expect(timing).toHaveTextContent(from);
+      if (section === "Assigned") {
+        await expect(canvas.getByText("Other authors require Start in Telegram.")).toBeVisible();
+      }
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await userEvent.click(timing);
       await userEvent.click(await screen.findByRole("option", { name: to }));
       const polling = canvas.getByRole("combobox", { name: "Action after polling event" });
       await expect(polling).toHaveTextContent("Move to TODO and request Start");
       if (section === "Outgoing") {
+        await expect(canvas.getByText("Uses Fix prompt.")).toBeVisible();
         await userEvent.click(polling);
         await userEvent.click(await screen.findByRole("option", { name: "Move to Done without launch" }));
       }
@@ -71,6 +75,25 @@ export const ConfigurePRAutomation: Story = {
       );
       await userEvent.keyboard("{Escape}");
     }
+  },
+};
+
+export const PRLaunchHints: Story = {
+  parameters: ConfigurePRAutomation.parameters,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Configure PR review" }));
+    const card = within(await canvas.findByRole("region", { name: "Create PR card" }));
+    const hint = card.getByText("Other authors require Start in Telegram.");
+    const actions = card.getByText("Task template").closest(".rule-blocks")!;
+    const verifySpacing = async () => {
+      await expect(hint).toBeVisible();
+      await expect(hint.getBoundingClientRect().left).toBeCloseTo(actions.getBoundingClientRect().left);
+      await expect(hint.getBoundingClientRect().top - actions.getBoundingClientRect().bottom).toBeCloseTo(8);
+    };
+    await verifySpacing();
+    await userEvent.click(card.getByRole("button", { name: /Automatic.*trusted PR authors/ }));
+    await expect(card.getByRole("textbox", { name: "Initial review prompt" })).toBeVisible();
+    await verifySpacing();
   },
 };
 
@@ -109,13 +132,19 @@ export const ConfigurePRProcesses: Story = {
     await screen.findByText(/External launch default.*workspace\/tools/);
     await userEvent.type(cwd, "/workspace/rollouts");
     await userEvent.type(screen.getByRole("textbox", { name: "Model" }), "example-model");
+    await userEvent.click(screen.getByRole("combobox", { name: "Reasoning" }));
+    await userEvent.click(await screen.findByRole("option", { name: "high" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await userEvent.click(await screen.findByRole("button", { name: "Verify rollout" }));
     await expect(settings()).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(settings());
     await expect(screen.getByRole("textbox", { name: "Working directory" })).toHaveValue("/workspace/rollouts");
     await expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("example-model");
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await expect(screen.getByRole("combobox", { name: "Reasoning" })).toHaveTextContent("high");
+    const back = screen.getByRole("button", { name: "Back" });
+    const save = screen.getByRole("button", { name: "Save" });
+    await expect(back.getBoundingClientRect().top).toBeCloseTo(save.getBoundingClientRect().top);
+    await userEvent.click(back);
     await userEvent.keyboard("{Escape}");
     await expect(await canvas.findByRole("textbox", { name: "Title" })).toHaveValue(selected);
     await userEvent.click(trigger);
@@ -130,7 +159,31 @@ export const AlignedRows: Story = {
 };
 
 /** Use the same long titles and section hierarchy at desktop widths. Expand Assigned to compare its rows. */
-export const DenseBoard: Story = { parameters: { board: { dense: true } } };
+export const DenseBoard: Story = {
+  parameters: { board: { dense: true } },
+  play: async ({ canvas, userEvent }) => {
+    if (window.innerWidth > 420) return;
+    const expand = await canvas.findByRole("button", { name: "Expand sources" });
+    const add = canvas.getByRole("button", { name: "Add source" });
+    const source = canvas.getByRole("button", { name: "Incoming review requests · Polling" });
+    const list = source.closest<HTMLElement>(".source-list")!;
+    await expect(list.scrollWidth).toBeGreaterThan(list.clientWidth);
+    const middle = (button: HTMLElement) => {
+      const { top, height } = button.getBoundingClientRect();
+      return top + height / 2;
+    };
+    await expect(middle(expand)).toBeCloseTo(middle(add));
+    await expect(middle(expand)).toBeCloseTo(middle(source));
+    await expect(middle(expand.querySelector<HTMLElement>(".g-button__text")!)).toBeCloseTo(middle(expand));
+    await expect(middle(add.querySelector<HTMLElement>(".g-button__text")!)).toBeCloseTo(middle(add));
+    expand.focus();
+    await userEvent.tab();
+    await expect(add).toHaveFocus();
+    await userEvent.tab();
+    await expect(list.contains(document.activeElement)).toBe(true);
+    document.activeElement instanceof HTMLElement && document.activeElement.blur();
+  },
+};
 
 const incompletePRLists = "PR auto-linking paused while the personal PR lists are incomplete.";
 export const SyncAttention: Story = {
@@ -320,6 +373,15 @@ export const BoardHistory: Story = {
     reveal.focus();
     await userEvent.keyboard("{Enter}");
     await expect(await history.findByText("Old scope Include the payment flow.")).toBeVisible();
+    const cardLinks = history.getAllByRole("button", { name: /^(Source|Result) · / });
+    for (const link of cardLinks) {
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      const text = range.getBoundingClientRect();
+      const bounds = link.getBoundingClientRect();
+      await expect(text.top).toBeGreaterThanOrEqual(bounds.top);
+      await expect(text.bottom).toBeLessThanOrEqual(bounds.bottom);
+    }
 
     const filter = history.getByRole("combobox", { name: "Event type" });
     filter.focus();

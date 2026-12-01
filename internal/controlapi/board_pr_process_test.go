@@ -63,7 +63,7 @@ func TestPRProcessExecutionContract(t *testing.T) {
 		code int
 	}{
 		{`{"version":1}`, `"version":2`, 200},
-		{`{"version":1,"execution_overrides":{"cwd":"","model":"example-model"}}`, `"execution_overrides":{"cwd":"","model":"example-model"}`, 200},
+		{`{"version":1,"execution_overrides":{"cwd":"","model":"example-model","reasoning_effort":"high"}}`, `"execution_overrides":{"cwd":"","model":"example-model","reasoning_effort":"high"}`, 200},
 		{`{"version":1,"execution_overrides":{"sandbox_mode":"danger-full-access"}}`, "", 400},
 	} {
 		w := boardRequest(h, "POST", "/v1/pr-processes", tc.body, "127.0.0.1:8099", "", "application/json")

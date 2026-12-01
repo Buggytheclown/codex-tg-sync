@@ -58,3 +58,21 @@ it("retains filtered rows when the previous request completes late", async () =>
   expect(screen.queryByRole("button", { name: "Release checklist" })).toBeNull();
   expect(screen.getByRole("button", { name: "New task" })).toBeDefined();
 });
+
+it("shows title comparisons in the event alongside compact status changes", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: [{
+    ...event,
+    payload: { changes: [
+      { path: ["title"], before: "Verify reconciliation", after: "Verify reconciliation after a duplicate payment retry" },
+      { path: ["column"], before: "todo", after: "done" },
+    ] },
+  }] })));
+  render(<BoardHistoryDialog onClose={vi.fn()} onOpenTask={vi.fn()} />);
+  const history = within(await screen.findByRole("list", { name: "Board events" }));
+  expect(history.getByText("Before", { selector: "dt" })).toBeDefined();
+  expect(history.getByText("After", { selector: "dt" })).toBeDefined();
+  expect(history.getByText("Verify reconciliation after a duplicate payment retry")).toBeDefined();
+  expect(history.queryByRole("button", { name: "Show details" })).toBeNull();
+  expect(history.getByText("TODO").tagName).toBe("DEL");
+  expect(history.getByText("Done").tagName).toBe("INS");
+});

@@ -10,8 +10,9 @@ type PRProcess struct {
 	ExecutionOverrides *PRProcessExecutionOverrides `json:"execution_overrides,omitempty"`
 }
 type PRProcessExecutionOverrides struct {
-	CWD   string `json:"cwd"`
-	Model string `json:"model"`
+	CWD             string  `json:"cwd"`
+	Model           string  `json:"model"`
+	ReasoningEffort *string `json:"reasoning_effort,omitempty"`
 }
 
 type PRProcessExecutionValue struct {
@@ -20,9 +21,10 @@ type PRProcessExecutionValue struct {
 }
 
 type PRProcessExecutionDefaults struct {
-	CWD         PRProcessExecutionValue `json:"cwd"`
-	Model       PRProcessExecutionValue `json:"model"`
-	Unavailable bool                    `json:"unavailable,omitempty"`
+	CWD             PRProcessExecutionValue `json:"cwd"`
+	Model           PRProcessExecutionValue `json:"model"`
+	ReasoningEffort PRProcessExecutionValue `json:"reasoning_effort"`
+	Unavailable     bool                    `json:"unavailable,omitempty"`
 }
 
 type PRProcessMenu struct {

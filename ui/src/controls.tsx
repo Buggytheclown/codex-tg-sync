@@ -44,16 +44,17 @@ type BoardSelectProps<T extends string> = {
   filterable?: boolean;
   onOpenChange?: (open: boolean) => void;
   view?: "normal" | "clear";
+  size?: "s" | "m";
   align?: "start" | "end";
   selectedText?: ReactNode;
   renderValue?: (value: T) => ReactElement;
 };
 
 export function BoardSelect<T extends string>({
-  value, options, onChange, label, "aria-label": ariaLabel, align, selectedText, renderValue, ...props
+  value, options, onChange, label, "aria-label": ariaLabel, align, size = "s", selectedText, renderValue, ...props
 }: BoardSelectProps<T>) {
   const selected = selectedText ?? renderValue?.(value);
-  return <Select<unknown, T> {...props} size="s" aria-label={ariaLabel ?? label}
+  return <Select<unknown, T> {...props} size={size} aria-label={ariaLabel ?? label}
     value={options.some(option => option.value === value) ? [value] : []}
     options={options.map(option => ({ value: option.value, content: option.icon ? `${option.icon} ${option.label}` : option.label }))}
     renderOption={renderValue && (option => renderValue(option.value))}

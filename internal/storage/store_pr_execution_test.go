@@ -24,7 +24,8 @@ func TestPRProcessExecutionOverridesMigrationAndSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := store.db.Exec(`ALTER TABLE pr_processes DROP COLUMN execution_cwd;
-		ALTER TABLE pr_processes DROP COLUMN execution_model`); err != nil {
+		ALTER TABLE pr_processes DROP COLUMN execution_model;
+		ALTER TABLE pr_processes DROP COLUMN execution_reasoning_effort`); err != nil {
 		t.Fatal(err)
 	}
 	store.Close()
@@ -38,22 +39,31 @@ func TestPRProcessExecutionOverridesMigrationAndSave(t *testing.T) {
 	if err != nil || len(menu.Processes) != 1 || !reflect.DeepEqual(menu.Processes[0], previous) {
 		t.Fatalf("migrated catalog: %+v, %v", menu, err)
 	}
-	overrides := model.PRProcessExecutionOverrides{CWD: t.TempDir(), Model: "review-model"}
+	effort := "high"
+	overrides := model.PRProcessExecutionOverrides{CWD: t.TempDir(), Model: "review-model", ReasoningEffort: &effort}
 	previous.ExecutionOverrides = &overrides
 	saved, err := store.SavePRProcess(ctx, previous)
-	if err != nil || saved.ExecutionOverrides == nil || *saved.ExecutionOverrides != overrides {
+	if err != nil || saved.ExecutionOverrides == nil || !reflect.DeepEqual(*saved.ExecutionOverrides, overrides) {
 		t.Fatalf("saved overrides: %+v, %v", saved, err)
 	}
 	saved.ExecutionOverrides = nil // An older UI updates only existing fields.
 	saved.Prompt = "New prompt"
 	saved, err = store.SavePRProcess(ctx, saved)
-	if err != nil || saved.Version != 3 || saved.ExecutionOverrides == nil || *saved.ExecutionOverrides != overrides {
+	if err != nil || saved.Version != 3 || saved.ExecutionOverrides == nil || !reflect.DeepEqual(*saved.ExecutionOverrides, overrides) {
 		t.Fatalf("old client save: %+v, %v", saved, err)
 	}
 	saved.ExecutionOverrides = &model.PRProcessExecutionOverrides{Model: overrides.Model}
 	saved, err = store.SavePRProcess(ctx, saved)
-	if err != nil || saved.ExecutionOverrides == nil || saved.ExecutionOverrides.CWD != "" || saved.ExecutionOverrides.Model != overrides.Model {
+	if err != nil || saved.ExecutionOverrides == nil || saved.ExecutionOverrides.CWD != "" || saved.ExecutionOverrides.Model != overrides.Model || saved.ExecutionOverrides.ReasoningEffort == nil || *saved.ExecutionOverrides.ReasoningEffort != effort {
 		t.Fatalf("clear cwd only: %+v, %v", saved, err)
+	}
+	// Clearing the third field is distinct from an older client omitting it.
+	clearEffort := ""
+	saved.ExecutionOverrides.ReasoningEffort = &clearEffort
+	saved, err = store.SavePRProcess(ctx, saved)
+	if err != nil || saved.ExecutionOverrides == nil ||
+		saved.ExecutionOverrides.Model != overrides.Model || saved.ExecutionOverrides.ReasoningEffort != nil {
+		t.Fatalf("clear reasoning: %+v, %v", saved, err)
 	}
 	saved.ExecutionOverrides = &model.PRProcessExecutionOverrides{CWD: "relative"}
 	if _, err = store.SavePRProcess(ctx, saved); err == nil {
@@ -129,14 +139,15 @@ func TestPRProcessExecutionPreviewMatchesLaunch(t *testing.T) {
 			}
 			rerunCWD := tc.cwd
 			if tc.kind == "review" {
-				nextExecution := settingJSON(map[string]string{"cwd": newCWD, "model": "new-source-model"})
+				nextExecution := settingJSON(map[string]string{"cwd": newCWD, "model": "new-source-model", "reasoning_effort": "medium"})
 				nextAction := `{"child_definition":{"config":{"execution":` + string(nextExecution) + `}}}`
 				if _, err := store.db.Exec(`UPDATE task_polling SET action_json=? WHERE task_id=?`, nextAction, source.ID); err != nil {
 					t.Fatal(err)
 				}
 				rerunCWD = newCWD
 			}
-			process.ExecutionOverrides = &model.PRProcessExecutionOverrides{Model: "explicit-model"}
+			effort := "high"
+			process.ExecutionOverrides = &model.PRProcessExecutionOverrides{Model: "explicit-model", ReasoningEffort: &effort}
 			process, err = store.SavePRProcess(ctx, process)
 			if err != nil {
 				t.Fatal(err)
@@ -146,7 +157,7 @@ func TestPRProcessExecutionPreviewMatchesLaunch(t *testing.T) {
 				t.Fatal(err)
 			}
 			updated, err := store.GetExternalLaunchRequest(ctx, rerun.RequestID)
-			if err != nil || updated == nil || updated.CWD != rerunCWD || updated.Model != "explicit-model" {
+			if err != nil || updated == nil || updated.CWD != rerunCWD || updated.Model != "explicit-model" || updated.ReasoningEffort != effort {
 				t.Fatalf("new accepted request: %+v, %v", updated, err)
 			}
 			process.ExecutionOverrides = &model.PRProcessExecutionOverrides{CWD: sourceCWD, Model: "explicit-model"}
@@ -154,7 +165,8 @@ func TestPRProcessExecutionPreviewMatchesLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			process.ExecutionOverrides = &model.PRProcessExecutionOverrides{CWD: sourceCWD}
+			clearEffort := ""
+			process.ExecutionOverrides = &model.PRProcessExecutionOverrides{CWD: sourceCWD, ReasoningEffort: &clearEffort}
 			process, err = store.SavePRProcess(ctx, process)
 			if err != nil {
 				t.Fatal(err)
@@ -165,12 +177,12 @@ func TestPRProcessExecutionPreviewMatchesLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantModel := ""
+			wantModel, wantEffort := "", ""
 			if tc.kind == "review" {
-				wantModel = "new-source-model"
+				wantModel, wantEffort = "new-source-model", "medium"
 			}
 			cleared, err := store.GetExternalLaunchRequest(ctx, withInheritedModel.RequestID)
-			if err != nil || cleared == nil || cleared.CWD != sourceCWD || cleared.Model != wantModel {
+			if err != nil || cleared == nil || cleared.CWD != sourceCWD || cleared.Model != wantModel || cleared.ReasoningEffort != wantEffort {
 				t.Fatalf("explicit CWD with inherited model: %+v, %v", cleared, err)
 			}
 			replay, err := store.RunPRProcess(ctx, "42", in, reviewCWD, 1, "alice")

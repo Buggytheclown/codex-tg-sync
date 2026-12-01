@@ -19,9 +19,10 @@ func TestManualProcessNamesChatBeforeTurnAndRetriesInSameThread(t *testing.T) {
 			t.Fatal(err)
 		}
 		launchCWD := t.TempDir()
+		effort := "high"
 		process, err := s.SavePRProcess(ctx, model.PRProcess{
 			Kind: "review", Name: "Review", ChatName: "Ревью {{review_title}}", Prompt: "review {{pr_url}}",
-			ExecutionOverrides: &model.PRProcessExecutionOverrides{CWD: launchCWD, Model: "review-model"},
+			ExecutionOverrides: &model.PRProcessExecutionOverrides{CWD: launchCWD, Model: "review-model", ReasoningEffort: &effort},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -43,7 +44,7 @@ func TestManualProcessNamesChatBeforeTurnAndRetriesInSameThread(t *testing.T) {
 				t.Fatalf("failed: %+v %v", request, err)
 			}
 			writer.failName = false
-			process.ExecutionOverrides = &model.PRProcessExecutionOverrides{CWD: t.TempDir(), Model: "different-model"}
+			process.ExecutionOverrides = &model.PRProcessExecutionOverrides{CWD: t.TempDir(), Model: "different-model", ReasoningEffort: nil}
 			if _, err := s.SavePRProcess(ctx, process); err != nil {
 				t.Fatal(err)
 			}
@@ -60,7 +61,7 @@ func TestManualProcessNamesChatBeforeTurnAndRetriesInSameThread(t *testing.T) {
 			t.Fatalf("operations=%v names=%v turns=%v", writer.operations, writer.threadSetNameCalls, writer.turnStartCalls)
 		}
 		if !reflect.DeepEqual(writer.threadStartCalls, []string{launchCWD}) ||
-			writer.turnStartCalls[0].cwd != launchCWD || writer.turnStartCalls[0].model != "review-model" {
+			writer.turnStartCalls[0].cwd != launchCWD || writer.turnStartCalls[0].model != "review-model" || writer.turnStartCalls[0].reasoningEffort != effort {
 			t.Fatalf("settings forwarded to App Server: starts=%v turns=%v", writer.threadStartCalls, writer.turnStartCalls)
 		}
 		task, err := s.GetTask(ctx, result.TaskID)

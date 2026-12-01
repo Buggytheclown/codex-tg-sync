@@ -1,11 +1,12 @@
-import { Button, Dialog, Disclosure } from "@gravity-ui/uikit";
+import { Button, Dialog } from "@gravity-ui/uikit";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { api, APIError } from "./api";
 import { BoardInput, BoardTextArea, Feedback } from "./controls";
-import { Field, WorkingDirectoryField } from "./forms";
+import { ExecutionSettingsSection, Field } from "./forms";
+import type { ExecutionFieldValues } from "./forms";
 
-type ExecutionOverrides = { cwd: string; model: string };
+type ExecutionOverrides = Pick<ExecutionFieldValues, "cwd" | "model"> & Partial<Pick<ExecutionFieldValues, "reasoning_effort">>;
 type InheritedValue = { value: string; source: string };
 
 export type PRProcess = {
@@ -17,6 +18,7 @@ export type PRProcessCatalog = {
   execution_defaults?: Partial<Record<PRProcess["kind"], {
     cwd?: InheritedValue;
     model?: InheritedValue;
+    reasoning_effort?: InheritedValue;
     unavailable?: boolean;
   }>>;
 };
@@ -27,12 +29,12 @@ const executionSources: Record<string, string> = {
   review_default: "Review default",
   codex_default: "Codex default",
 };
-const blankOverrides = { cwd: "", model: "" };
+const blankOverrides: ExecutionFieldValues = { cwd: "", model: "", reasoning_effort: "" };
 
-function inheritedHint(setting?: InheritedValue) {
+function inheritedHint(setting?: InheritedValue, instruction = "Clear to inherit.") {
   const origin = setting && executionSources[setting.source];
-  if (!origin) return "Clear to inherit.";
-  return setting.value ? `${origin} · ${setting.value}. Clear to inherit.` : `${origin}. Clear to inherit.`;
+  if (!origin) return instruction;
+  return setting.value ? `${origin} · ${setting.value}. ${instruction}` : `${origin}. ${instruction}`;
 }
 
 type Result = { existing: boolean; task_id: string; retryable?: boolean; request_id?: string; problem?: string };
@@ -91,12 +93,7 @@ export function PRProcessDialog({ pr, action, onClose, onOpenTask }: {
       chat_name: "{{pr_title}}", prompt: "" });
   }
   const defaults = draft && catalog?.execution_defaults?.[draft.kind];
-  const overrides = draft?.execution_overrides ?? blankOverrides;
-  function setOverride(key: keyof ExecutionOverrides, value: string) {
-    setDraft(current => current && ({
-      ...current, execution_overrides: { ...blankOverrides, ...current.execution_overrides, [key]: value },
-    }));
-  }
+  const overrides = { ...blankOverrides, ...draft?.execution_overrides };
   return <Dialog open fullWidth maxWidth="s" modalClassName="board-modal" aria-labelledby={heading}
     hasCloseButton={!busy} disableOutsideClick={busy} disableEscapeKeyDown={busy}
     onOpenChange={open => { if (!open && !locked.current) onClose(); }}>
@@ -113,24 +110,24 @@ export function PRProcessDialog({ pr, action, onClose, onOpenTask }: {
         <Field label="First prompt" hint="Variables: {{pr_id}}, {{pr_title}}, {{pr_url}}, {{review_title}}, {{author}}, {{login}}">
           <BoardTextArea required rows={4} value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
         </Field>
-        <Disclosure className="form-section" summary="Execution settings" keepMounted={false}>
-          <div className="section-content pr-process-execution">
-            {(!defaults || defaults.unavailable) && <p className="note" role="status">Inherited settings unavailable.</p>}
-            <WorkingDirectoryField value={overrides.cwd} onChange={value => setOverride("cwd", value)}
-              hint={inheritedHint(defaults?.cwd)} />
-            <Field label="Model" hint={inheritedHint(defaults?.model)}>
-              <BoardInput value={overrides.model} onChange={event => setOverride("model", event.target.value)}
-                placeholder="Inherit model" />
-            </Field>
-          </div>
-        </Disclosure>
-        <div className="connection-actions">
-          {draft.version > 0 && <Button disabled={busy} view="flat-danger" onClick={() => void act(async () => {
+        <ExecutionSettingsSection value={overrides}
+          onChange={execution_overrides => setDraft(current => current && ({ ...current, execution_overrides }))}
+          hints={{
+            cwd: inheritedHint(defaults?.cwd),
+            model: inheritedHint(defaults?.model),
+            reasoning_effort: inheritedHint(defaults?.reasoning_effort, "Choose Default to inherit."),
+          }}>
+          {(!defaults || defaults.unavailable) && <p className="note" role="status">Inherited settings unavailable.</p>}
+        </ExecutionSettingsSection>
+        <div className="connection-actions pr-process-form-actions">
+          {draft.version > 0 && <Button type="button" disabled={busy} view="flat-danger" onClick={() => void act(async () => {
             await api(`/v1/pr-processes/${draft.id}`, "DELETE", { version: draft.version });
             setCatalog({ ...catalog, processes: catalog.processes.filter(p => p.id !== draft.id) }); setDraft(undefined);
           })}>Remove from menu</Button>}
-          <Button disabled={busy} onClick={() => { setDraft(undefined); setError(undefined); }}>Back</Button>
-          <Button view="action" type="submit" disabled={busy}>Save</Button>
+          <div className="pr-process-primary-actions">
+            <Button type="button" disabled={busy} onClick={() => { setDraft(undefined); setError(undefined); }}>Back</Button>
+            <Button view="action" type="submit" disabled={busy}>Save</Button>
+          </div>
         </div>
       </form> : <>
         {!catalog.processes.length && <p className="note">Add a process to run it on a PR.</p>}

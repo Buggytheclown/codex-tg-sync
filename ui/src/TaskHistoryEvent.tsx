@@ -94,9 +94,10 @@ function ChangeLabel({ path }: { path: string[] }) {
 function HistoryChange({ path, before, after }: Change) {
   const field = path.at(-1)!;
   const block = isBlockChange({ path, before, after });
-  return <div className={`history-change${block ? " history-change-wide" : ""}`}>
+  const longTitle = field === "title" && [before, after].some(value => typeof value === "string" && value.length > 24);
+  return <div className={`history-change${block ? " history-change-wide" : longTitle ? " history-change-title" : ""}`}>
     <dt><ChangeLabel path={path} /></dt>
-    {block ? <dd>
+    {block || longTitle ? <dd>
       <dl className="history-values">
         <div><dt>Before</dt><dd><HistoryValue value={before} field={field} /></dd></div>
         <div><dt>After</dt><dd><HistoryValue value={after} field={field} /></dd></div>

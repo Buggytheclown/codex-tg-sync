@@ -121,6 +121,13 @@ Use [tokens.css](src/tokens.css) for board appearance. The Gravity mappings, Sto
 | Shape and size | Small corners for chips, standard corners for controls and panels, card corners for larger groups. Buttons and search inputs use the Gravity radius for their size. Reserve pills for badges and use 50% for circles. Use the shared dot, icon, control and focus sizes when the role matches. |
 | Motion | Fast for control feedback, standard for movement and expanded duration for disclosure. CSS transitions and Web Animations read the same timings. |
 
+Let the form or card container set spacing between its groups. Use `Field`
+for label, control and hint spacing. Keep mode hints inside their padded
+action group, as shown in [PR launch hints](http://127.0.0.1:6006/?path=/story/board-task-board--pr-launch-hints).
+Stack paired fields with the form spacing token when their container narrows.
+For actions with wrapping titles, use a minimum control height and let the
+row grow with its text. Keep related footer actions together when the footer wraps.
+
 Keep component geometry local when it describes a specific constraint. Examples include the space for the priority selector, the shell's track minima and the rule label column. PR headings align participants in a shared column from 670 px and place them below the title on narrower lanes. Card widths 230/210 px change poller and priority layout. CSS query conditions require literal thresholds. Logo artwork, skeleton text lengths and drag landing keyframes describe individual shapes or gestures. For a new shared value, identify the role or layout threshold an existing step cannot cover.
 
 ## Operator behavior
@@ -187,9 +194,10 @@ cached PR metadata for an archived card without creating Arcanum polling demand.
 
 Use **+** beside the PR number to run a configured process, add a task linked to the PR, or configure the process list. Under **Configure processes**, choose **Add process** and enter its name, chat name and first prompt. The first prompt and chat name can include `{{pr_url}}`, `{{pr_id}}` and `{{pr_title}}`. Use `{{review_title}}` for the leading ticket or PR number plus the summary. Choosing an existing run offers its card and an explicit new run. The inspector shows launch errors and safe retry actions. See the [PR actions example](http://127.0.0.1:6006/?path=/story/elements-pr-actions-and-polling--actions) and the [process launch example](http://127.0.0.1:6006/?path=/story/board-task-board--run-pr-process).
 In **Edit process**, expand **Execution settings** to see the inherited
-working directory and model. Enter either value to override it for new launches. Clear the field
+working directory, model and reasoning. Set any field to override it for new
+launches. Clear the directory or model, or select **Default** for reasoning,
 to inherit again. The [process editor story](http://127.0.0.1:6006/?path=/story/board-task-board--configure-pr-processes)
-uses the same [working directory input](http://127.0.0.1:6006/?path=/story/elements-board-controls--form-disclosure)
+uses the same [execution settings section](http://127.0.0.1:6006/?path=/story/elements-board-controls--form-disclosure)
 as the task and source editors.
 
 
