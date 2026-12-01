@@ -72,7 +72,6 @@ export function WorkflowForm({ task, busy, onSave, onActivate, onLink, configure
     finally { submitting.current = false; setPending(false); }
   };
   const executionSettings = <Disclosure className="form-section" summary="Execution settings">
-    <p className="note">Shared by this task’s prompts.</p>
     <ExecutionFields value={config.execution} onChange={execution => setConfig({ ...config, execution })} />
   </Disclosure>;
   return <>

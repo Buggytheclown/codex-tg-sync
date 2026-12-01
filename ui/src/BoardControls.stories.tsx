@@ -2,6 +2,8 @@ import { withInspectorBody } from "./storybook/inspectorBody";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button, Checkbox as GravityCheckbox, Disclosure, Link } from "@gravity-ui/uikit";
 import { BoardInput } from "./controls";
+import { WorkingDirectoryField } from "./forms";
+import { useState } from "react";
 
 const meta = {
   title: "Elements/Board controls",
@@ -42,10 +44,18 @@ export const Checkbox: Story = {
   render: () => <GravityCheckbox defaultChecked>Source enabled</GravityCheckbox>,
 };
 
-/** Use a disclosure to keep advanced settings available inside a form. */
+function ExecutionDirectoryExample() {
+  const [cwd, setCWD] = useState("");
+  return <Disclosure className="form-section" summary="Execution settings" defaultExpanded>
+    <div className="section-content">
+      <WorkingDirectoryField value={cwd} onChange={setCWD}
+        hint="External launch default · /workspace/tools. Clear to inherit." />
+    </div>
+  </Disclosure>;
+}
+
+/** Edit the working directory or clear the field to inherit the displayed path. */
 export const FormDisclosure: Story = {
   decorators: [withInspectorBody],
-  render: () => <Disclosure className="form-section" summary="Execution settings">
-    <p className="note section-content">Shared by this task’s prompts.</p>
-  </Disclosure>,
+  render: () => <ExecutionDirectoryExample />,
 };

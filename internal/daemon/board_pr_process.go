@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Service) PRProcesses(ctx context.Context) (model.PRProcessMenu, error) {
-	return s.store.PRProcesses(ctx)
+	return s.store.PRProcesses(ctx, s.cfg.ArcanumReviewCWD)
 }
 func (s *Service) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRProcess, error) {
 	return s.store.SavePRProcess(ctx, p)

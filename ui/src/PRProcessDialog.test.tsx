@@ -43,7 +43,7 @@ it("creates a custom process from the empty menu", async () => {
     if(options.method==="POST"){saved.push(JSON.parse(options.body as string));return Response.json(saved[0]);}
     return Response.json({processes:saved,review_prompt:"Review {{pr_url}} thoroughly"});
   }));
-  render(<PRProcessDialog pr="42" action={{ kind: "configure", processes: Promise.resolve([]) }} onClose={vi.fn()} onOpenTask={vi.fn()} />);
+  render(<PRProcessDialog pr="42" action={{ kind: "configure", catalog: Promise.resolve({ processes: [] }) }} onClose={vi.fn()} onOpenTask={vi.fn()} />);
   expect(screen.queryByRole("button",{name:"Use PR review template"})).toBeNull();
   fireEvent.click(await screen.findByRole("button",{name:"Add process"}));
   fireEvent.change(screen.getByLabelText("Menu name"),{target:{value:"My review"}});
@@ -53,4 +53,59 @@ it("creates a custom process from the empty menu", async () => {
   fireEvent.click(screen.getByRole("button",{name:"Save"}));
   await screen.findByRole("button",{name:"My review"});
   expect(saved[0]).toMatchObject({kind:"custom",chat_name:"{{pr_title}}",prompt:"Only summarize {{pr_url}}"});
+});
+
+it.each([
+  { field: "cwd", cleared: { cwd: "", model: "review-model" } },
+  { field: "model", cleared: { cwd: "/workspace/default", model: "" } },
+])("shows inherited settings and clears only the $field override", async ({ field, cleared }) => {
+  const commands: PRProcess[] = [];
+  const catalog = {
+    processes: [explain],
+    execution_defaults: {
+      custom: { cwd: { value: "/workspace/default", source: "external_default" }, model: { value: "", source: "codex_default" } },
+    },
+  };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit) => {
+    const saved = JSON.parse(String(options.body)) as PRProcess;
+    commands.push(saved);
+    return Response.json({ ...saved, version: saved.version + 1 });
+  }));
+  render(<PRProcessDialog pr="42" action={{ kind: "configure", catalog: Promise.resolve(catalog) }}
+    onClose={vi.fn()} onOpenTask={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Explain" }));
+  const cwd = () => screen.getByLabelText<HTMLInputElement>("Working directory");
+  const model = () => screen.getByLabelText<HTMLInputElement>("Model");
+  expect(cwd().value).toBe("");
+  expect(screen.getByText(/External launch default.*workspace/)).toBeTruthy();
+  expect(screen.getByText(/Codex default/)).toBeTruthy();
+  fireEvent.change(cwd(), { target: { value: "/workspace/default" } });
+  fireEvent.change(model(), { target: { value: "review-model" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Explain" }));
+  expect(cwd().value).toBe("/workspace/default");
+  expect(model().value).toBe("review-model");
+  fireEvent.change(field === "cwd" ? cwd() : model(), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByRole("button", { name: "Explain" });
+  expect(commands.map(p => p.execution_overrides)).toEqual([
+    { cwd: "/workspace/default", model: "review-model" },
+    cleared,
+  ]);
+});
+
+it("keeps a review draft after a save conflict when its inherited settings are unavailable", async () => {
+  const review = { ...explain, kind: "review" as const, name: "Review" };
+  const catalog = { processes: [review], execution_defaults: { review: { unavailable: true } } };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Process changed" }, { status: 409 })));
+  render(<PRProcessDialog pr="42" action={{ kind: "configure", catalog: Promise.resolve(catalog) }}
+    onClose={vi.fn()} onOpenTask={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+  const cwd = screen.getByLabelText<HTMLInputElement>("Working directory");
+  expect(screen.getByRole("status").textContent).toContain("Inherited settings unavailable");
+  fireEvent.change(cwd, { target: { value: "/workspace/mine" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("Process changed");
+  expect(cwd.value).toBe("/workspace/mine");
+  expect(screen.getByRole("button", { name: "Discard draft and refresh" })).toBeTruthy();
 });

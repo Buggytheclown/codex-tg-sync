@@ -101,8 +101,16 @@ export const ConfigurePRProcesses: Story = {
     await userEvent.click(await screen.findByRole("button", { name: "Add process" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Menu name" }), "Verify rollout");
     await userEvent.type(screen.getByRole("textbox", { name: "First prompt" }), "Check the latest rollout.");
+    const cwd = screen.getByRole("textbox", { name: "Working directory" });
+    await expect(cwd).toHaveValue("");
+    await screen.findByText(/External launch default.*workspace\/tools/);
+    await userEvent.type(cwd, "/workspace/rollouts");
+    await userEvent.type(screen.getByRole("textbox", { name: "Model" }), "example-model");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByRole("button", { name: "Verify rollout" });
+    await userEvent.click(await screen.findByRole("button", { name: "Verify rollout" }));
+    await expect(screen.getByRole("textbox", { name: "Working directory" })).toHaveValue("/workspace/rollouts");
+    await expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("example-model");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
     await userEvent.keyboard("{Escape}");
     await expect(await canvas.findByRole("textbox", { name: "Title" })).toHaveValue(selected);
     await userEvent.click(trigger);

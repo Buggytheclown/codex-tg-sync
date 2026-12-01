@@ -1064,7 +1064,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
         polled={layout.polledPRs.has(pr.id)} onMoveDone={onMoveDone} busy={busy || !!drag}
         actions={<PRActionMenu pr={pr.id} disabled={busy || !!drag} loadProcesses={listPRProcesses}
           onRun={process => setProcessDialog({ pr: pr.id, action: { kind: "run", process } })}
-          onConfigure={processes => setProcessDialog({ pr: pr.id, action: { kind: "configure", processes } })}
+          onConfigure={catalog => setProcessDialog({ pr: pr.id, action: { kind: "configure", catalog } })}
           onAddTask={() => open("new-task", pr.id)} />} />
       {disclosure && <div className="pr-lane-disclosure" id={bodyID} inert={folded} aria-hidden={folded || undefined}>
         <div className="pr-lane-body">

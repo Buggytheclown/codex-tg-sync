@@ -271,10 +271,19 @@ execution and frozen requests are unchanged.
 
 Execution fields (working directory, model and reasoning) live inside the prompt
 launch panel, including copied child rules. They still edit the existing shared
-task configuration, also used by initial launch; the UI states this scope.
+task configuration, also used by initial launch.
 Without waiting, initial-launch settings retain these fields. Permission controls
 are omitted from all board forms; existing permission values and server defaults
 are preserved when editing visible execution fields.
+
+## Manual PR process execution settings
+
+Edit process shows where its working directory and model come from. Custom
+processes inherit external launch defaults. Review processes inherit the PR
+review child configuration and its existing fallbacks. Each field can
+store a separate override. A blank field preserves inheritance. Saving a
+process affects subsequent new requests. A previously accepted request
+uses its frozen working directory and model, including on retry.
 
 ## Source cards amendment
 

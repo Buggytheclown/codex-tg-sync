@@ -138,7 +138,7 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
               })} />
             </Field>}
           {promptSettings}
-          <p className="note">{launch === 'auto' ? 'Starts automatically when the chat is idle.' : 'Starts after Telegram approval.'} {!needsChat && 'Uses the linked chat or creates one at launch.'} The task moves to TODO.</p>
+          {launch === 'auto' && <p className="note">Starts automatically when the chat is idle. {!needsChat && 'Uses the linked chat or creates one at launch.'} The task moves to TODO.</p>}
         </>}
       </>}
     </div>}

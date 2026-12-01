@@ -66,7 +66,7 @@ func TestPRProcessDraftReplay(t *testing.T) {
 	if err != nil || updated.Version != 2 {
 		t.Fatalf("update=%v %v", updated, err)
 	}
-	menu, err := s.PRProcesses(ctx)
+	menu, err := s.PRProcesses(ctx, "")
 	if err != nil || len(menu.Processes) != 1 || menu.Processes[0] != updated {
 		t.Fatalf("menu=%v %v", menu, err)
 	}

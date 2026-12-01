@@ -22,6 +22,14 @@ Daemon must call MoveTask under its launch mutex, the same mutex spanning claim 
 
 `GET /v1/pr-processes` returns the personal process list and the suggested review prompt. `POST /v1/pr-processes` saves one process. Edits and `DELETE /v1/pr-processes/{id}` require its current version. The user opens the editor from the PR header. A custom process needs a menu name, chat name template and first prompt.
 
+The catalog includes computed `execution_defaults` for `custom` and `review`.
+Each field has a value and source. An unavailable preview does not block the
+list. The optional saved `execution_overrides` object accepts `cwd` and
+`model`. Sending this object replaces both values, with empty or omitted
+fields inheriting their defaults. Omitting the object preserves existing
+overrides on edit. New launches resolve current defaults and freeze both
+settings with the request.
+
 `POST /v1/personal-prs/{id}/run-process` takes a saved process ID and version, a client intent UUID, and optionally the previous card ID for an explicit rerun. The response identifies the created or existing card. Acceptance journals a linked TODO task with a frozen prompt, permissions, chat name and launch request. A definite failure can be retried with `POST /v1/pr-process-runs/{task_id}/retry` and its original request ID. Sync admission and uncertain-outcome rules also apply to these launches.
 
 ## Integration details

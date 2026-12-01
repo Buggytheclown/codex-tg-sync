@@ -4,27 +4,28 @@ import Play from "@gravity-ui/icons/Play";
 import Plus from "@gravity-ui/icons/Plus";
 import { Button, Menu } from "@gravity-ui/uikit";
 import { useRef, useState } from "react";
-import type { PRProcess } from "./PRProcessDialog";
+import type { PRProcess, PRProcessCatalog } from "./PRProcessDialog";
 
 export function PRActionMenu({ pr, disabled, loadProcesses, onRun, onConfigure, onAddTask }: {
   pr: string;
   disabled?: boolean;
-  loadProcesses: () => Promise<PRProcess[]>;
+  loadProcesses: () => Promise<PRProcessCatalog>;
   onRun: (process: PRProcess) => void;
-  onConfigure: (processes?: Promise<PRProcess[]>) => void;
+  onConfigure: (processes?: Promise<PRProcessCatalog>) => void;
   onAddTask: () => void;
 }) {
-  const [processes, setProcesses] = useState<PRProcess[]>();
+  const [catalog, setCatalog] = useState<PRProcessCatalog>();
+  const processes = catalog?.processes;
   const [error, setError] = useState("");
-  const pending = useRef<Promise<PRProcess[]> | null>(null);
+  const pending = useRef<Promise<PRProcessCatalog> | null>(null);
 
   function load() {
     if (pending.current) return;
-    setProcesses(undefined);
+    setCatalog(undefined);
     setError("");
     const request = loadProcesses();
     pending.current = request;
-    void request.then(setProcesses, error => setError((error as Error).message)).finally(() => { pending.current = null; });
+    void request.then(setCatalog, error => setError((error as Error).message)).finally(() => { pending.current = null; });
   }
 
   return <Menu size="l" className="pr-action-menu" disabled={disabled} aria-label={`Actions for PR #${pr}`}
@@ -41,7 +42,7 @@ export function PRActionMenu({ pr, disabled, loadProcesses, onRun, onConfigure, 
     </Menu.Item>}
     <Menu.Divider />
     <Menu.Item icon={<FilePlus />} onClick={onAddTask}>Add task</Menu.Item>
-    <Menu.Item icon={<Gear />} onClick={() => onConfigure(pending.current ?? (processes && Promise.resolve(processes)))}>
+    <Menu.Item icon={<Gear />} onClick={() => onConfigure(pending.current ?? (catalog && Promise.resolve(catalog)))}>
       Configure processes
     </Menu.Item>
   </Menu>;

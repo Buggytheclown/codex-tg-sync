@@ -767,3 +767,13 @@ Desktop prefill and model choice. These last checks require an interactive host.
   survive a restart and run independently.
 - The dispatch test covers PR waits with or without a chat, the frozen rule
   prompt, Start and Dismiss, and rejection of Retry before approval.
+
+### Manual PR process execution settings
+
+- Storage and HTTP tests cover legacy process rows, versioned and older-client
+  saves, independent overrides, source fallback and isolated preview errors.
+- Daemon tests check the actual thread and turn parameters, including retry
+  with the original settings after the process was edited.
+- UI tests and the configured process Storybook scenario cover inherited
+  values, saving and reopening overrides, and preserving drafts on failure.
+  The form disclosure story uses the shared working directory input.

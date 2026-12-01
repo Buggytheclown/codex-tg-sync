@@ -2,8 +2,10 @@ package controlapi
 
 import (
 	"context"
-	"github.com/mideco-tech/codex-tg/internal/model"
+	"strings"
 	"testing"
+
+	"github.com/mideco-tech/codex-tg/internal/model"
 )
 
 type processTestBackend struct {
@@ -35,5 +37,38 @@ func TestRunProcessLoopbackCommand(t *testing.T) {
 	}
 	if b.calls != 1 {
 		t.Fatalf("calls=%d", b.calls)
+	}
+}
+
+func (b *processTestBackend) PRProcesses(context.Context) (model.PRProcessMenu, error) {
+	return model.PRProcessMenu{ExecutionDefaults: map[string]model.PRProcessExecutionDefaults{
+		"custom": {CWD: model.PRProcessExecutionValue{Value: "/workspace/tools", Source: "external_default"}},
+	}}, nil
+}
+
+func (b *processTestBackend) SavePRProcess(_ context.Context, p model.PRProcess) (model.PRProcess, error) {
+	p.Version++
+	return p, nil
+}
+
+func TestPRProcessExecutionContract(t *testing.T) {
+	h := NewHandler("test", &fakeBackend{}, Options{Board: &processTestBackend{}, ListenAddress: "127.0.0.1:8099"})
+	w := boardRequest(h, "GET", "/v1/pr-processes", "", "127.0.0.1:8099", "", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"execution_defaults":{"custom":{"cwd":{"value":"/workspace/tools","source":"external_default"}`) {
+		t.Fatalf("catalog: %d %s", w.Code, w.Body)
+	}
+	for _, tc := range []struct {
+		body string
+		want string
+		code int
+	}{
+		{`{"version":1}`, `"version":2`, 200},
+		{`{"version":1,"execution_overrides":{"cwd":"","model":"example-model"}}`, `"execution_overrides":{"cwd":"","model":"example-model"}`, 200},
+		{`{"version":1,"execution_overrides":{"sandbox_mode":"danger-full-access"}}`, "", 400},
+	} {
+		w := boardRequest(h, "POST", "/v1/pr-processes", tc.body, "127.0.0.1:8099", "", "application/json")
+		if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.want) {
+			t.Errorf("save %s: %d %s", tc.body, w.Code, w.Body)
+		}
 	}
 }

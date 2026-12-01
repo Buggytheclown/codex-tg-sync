@@ -16,7 +16,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Actions: Story = {
-  args: { pr: "9101", loadProcesses: async () => processes, onRun: fn(), onConfigure: fn(), onAddTask: fn() },
+  args: { pr: "9101", loadProcesses: async () => ({ processes }), onRun: fn(), onConfigure: fn(), onAddTask: fn() },
   render: args => <div className="pr-lane-heading">
     <div className="pr-lane-leading"><span className="pr-lane-id">#9101</span><PRActionMenu {...args} /></div>
     <div className="pr-lane-title"><strong>Check payment retries</strong></div>

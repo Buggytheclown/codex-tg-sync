@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/google/uuid"
@@ -13,28 +15,39 @@ import (
 
 const prProcessSchema = `
 CREATE TABLE IF NOT EXISTS pr_processes (
- id TEXT PRIMARY KEY,version INTEGER NOT NULL,name TEXT NOT NULL,chat_name TEXT NOT NULL,prompt TEXT NOT NULL,kind TEXT NOT NULL);
+ id TEXT PRIMARY KEY,version INTEGER NOT NULL,name TEXT NOT NULL,chat_name TEXT NOT NULL,prompt TEXT NOT NULL,kind TEXT NOT NULL,
+ execution_cwd TEXT NOT NULL DEFAULT '',execution_model TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS pr_process_runs (
  intent TEXT PRIMARY KEY,process_id TEXT NOT NULL,pr_id TEXT NOT NULL,task_id TEXT NOT NULL UNIQUE REFERENCES tasks(id),
  request_id TEXT NOT NULL UNIQUE REFERENCES external_launch_requests(id),chat_name TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_pr_process_runs ON pr_process_runs(process_id,pr_id);
 `
-const processFields = "id,version,name,chat_name,prompt,kind"
+const processFields = "id,version,name,chat_name,prompt,kind,execution_cwd,execution_model"
 
 func scanPRProcess(row rowScanner) (p model.PRProcess, err error) {
-	err = row.Scan(&p.ID, &p.Version, &p.Name, &p.ChatName, &p.Prompt, &p.Kind)
+	var execution model.PRProcessExecutionOverrides
+	err = row.Scan(&p.ID, &p.Version, &p.Name, &p.ChatName, &p.Prompt, &p.Kind, &execution.CWD, &execution.Model)
+	if execution != (model.PRProcessExecutionOverrides{}) {
+		p.ExecutionOverrides = &execution
+	}
 	return
 }
-func (s *Store) PRProcesses(ctx context.Context) (model.PRProcessMenu, error) {
+
+func (s *Store) PRProcesses(ctx context.Context, reviewCWD string) (model.PRProcessMenu, error) {
 	menu := model.PRProcessMenu{Processes: []model.PRProcess{}, ReviewPrompt: "$arc-pr-review-stefania {{pr_url}}"}
-	var configured string
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(json_extract(p.action_json,'$.child_definition.config.initial_prompt'),'') FROM task_polling p JOIN tasks t ON t.id=p.task_id WHERE t.source_key='source:arcanum_review'`).Scan(&configured)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return menu, err
+	prompt, source, sourceErr := readPRReviewSource(ctx, s.db)
+	if strings.TrimSpace(prompt) != "" {
+		menu.ReviewPrompt = prompt
 	}
-	if strings.TrimSpace(configured) != "" {
-		menu.ReviewPrompt = configured
+	_, custom, _ := s.prProcessExecution("custom", reviewCWD, nil)
+	review := model.PRProcessExecutionDefaults{Unavailable: true}
+	if sourceErr == nil {
+		_, defaults, err := s.prProcessExecution("review", reviewCWD, source)
+		if err == nil {
+			review = defaults
+		}
 	}
+	menu.ExecutionDefaults = map[string]model.PRProcessExecutionDefaults{"custom": custom, "review": review}
 	rows, err := s.db.QueryContext(ctx, "SELECT "+processFields+" FROM pr_processes ORDER BY name COLLATE NOCASE,id")
 	if err != nil {
 		return menu, err
@@ -61,6 +74,21 @@ func (s *Store) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRP
 			return p, fmt.Errorf("%w: unsupported template variable", ErrTaskInvalid)
 		}
 	}
+	var cwd, modelID any
+	if p.ExecutionOverrides != nil {
+		execution := model.PRProcessExecutionOverrides{
+			CWD:   strings.TrimSpace(p.ExecutionOverrides.CWD),
+			Model: strings.TrimSpace(p.ExecutionOverrides.Model),
+		}
+		if execution.CWD != "" && (!filepath.IsAbs(execution.CWD) || strings.ContainsRune(execution.CWD, 0)) {
+			return p, fmt.Errorf("%w: enter an absolute working directory", ErrTaskInvalid)
+		}
+		cwd, modelID = execution.CWD, execution.Model
+		p.ExecutionOverrides = nil
+		if execution != (model.PRProcessExecutionOverrides{}) {
+			p.ExecutionOverrides = &execution
+		}
+	}
 	if p.Version == 0 {
 		if p.ID == "" {
 			p.ID = uuid.NewString()
@@ -68,7 +96,7 @@ func (s *Store) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRP
 			return p, ErrTaskInvalid
 		}
 		p.Version = 1
-		result, err := s.db.ExecContext(ctx, "INSERT INTO pr_processes("+processFields+") VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", p.ID, p.Version, p.Name, p.ChatName, p.Prompt, p.Kind)
+		result, err := s.db.ExecContext(ctx, "INSERT INTO pr_processes("+processFields+") VALUES(?,?,?,?,?,?,coalesce(?,''),coalesce(?,'')) ON CONFLICT(id) DO NOTHING", p.ID, p.Version, p.Name, p.ChatName, p.Prompt, p.Kind, cwd, modelID)
 		if err != nil {
 			return p, err
 		}
@@ -76,18 +104,21 @@ func (s *Store) SavePRProcess(ctx context.Context, p model.PRProcess) (model.PRP
 			return p, err
 		}
 		stored, err := scanPRProcess(s.db.QueryRowContext(ctx, "SELECT "+processFields+" FROM pr_processes WHERE id=?", p.ID))
-		if err == nil && stored != p {
+		if err == nil && !reflect.DeepEqual(stored, p) {
 			return p, ErrTaskConflict
 		}
 		return stored, err
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE pr_processes SET name=?,chat_name=?,prompt=?,version=version+1 WHERE id=? AND version=? AND kind=?", p.Name, p.ChatName, p.Prompt, p.ID, p.Version, p.Kind)
-	if err == nil {
-		err = processChanged(res)
+	saved, err := scanPRProcess(s.db.QueryRowContext(ctx, `UPDATE pr_processes SET name=?,chat_name=?,prompt=?,
+		execution_cwd=coalesce(?,execution_cwd),execution_model=coalesce(?,execution_model),version=version+1
+		WHERE id=? AND version=? AND kind=? RETURNING `+processFields,
+		p.Name, p.ChatName, p.Prompt, cwd, modelID, p.ID, p.Version, p.Kind))
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrTaskConflict
 	}
-	p.Version++
-	return p, err
+	return saved, err
 }
+
 func processChanged(res sql.Result) error {
 	n, err := res.RowsAffected()
 	if err == nil && n != 1 {

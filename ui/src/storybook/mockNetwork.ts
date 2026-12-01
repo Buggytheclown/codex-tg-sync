@@ -136,9 +136,13 @@ export function createBoardSession(options: BoardOptions) {
     { id: "review", version: 1, name: "PR review", kind: "review", chat_name: "Ревью {{review_title}}", prompt: reviewPrompt },
     { id: "explain", version: 1, name: "PR объяснить", kind: "custom", chat_name: "Разбор #{{pr_id}}", prompt: "Объясни {{pr_url}}" },
   ];
+  const executionDefaults = {
+    custom: { cwd: { value: "/workspace/tools", source: "external_default" }, model: { value: "", source: "codex_default" } },
+    review: { cwd: { value: "/workspace/review", source: "review_source" }, model: { value: "example-review-model", source: "review_source" } },
+  };
   const latestRun = new Map<string, string>();
   const handlers = [
-    http.get("/v1/pr-processes", () => HttpResponse.json({ processes, review_prompt: reviewPrompt })),
+    http.get("/v1/pr-processes", () => HttpResponse.json({ processes, review_prompt: reviewPrompt, execution_defaults: executionDefaults })),
     http.post<never, PRProcess>("/v1/pr-processes", async ({ request }) => {
       const draft = await request.json();
       const saved = { ...draft, id: draft.id || crypto.randomUUID(), version: draft.version + 1 };

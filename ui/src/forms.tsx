@@ -50,6 +50,16 @@ export function SourceFields({ value, onChange }: { value: Polling; onChange: (p
     </> : <Field label="Arcanum refresh" className="polling-interval"><p>PR status: 30 seconds · comments and checks: 5 minutes when needed · metadata fallback: 10 minutes when needed.</p></Field>}
   </div>;
 }
+export function WorkingDirectoryField({ value, onChange, hint }: {
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+}) {
+  return <Field label="Working directory" className="working-directory-field" hint={hint}>
+    <BoardInput value={value} onChange={event => onChange(event.target.value)} placeholder="Inherit working directory" />
+  </Field>;
+}
+
 export function ExecutionFields({
   value,
   onChange,
@@ -61,14 +71,7 @@ export function ExecutionFields({
     onChange({ ...value, [key]: text });
   return (
     <div className="section-content">
-      {" "}
-      <Field label="Working directory">
-        <BoardInput
-          value={value.cwd}
-          onChange={(e) => execution("cwd", e.target.value)}
-          placeholder="Use daemon default"
-        />
-      </Field>
+      <WorkingDirectoryField value={value.cwd} onChange={cwd => execution("cwd", cwd)} />
       <div className="field-pair">
         <Field label="Model">
           <BoardInput

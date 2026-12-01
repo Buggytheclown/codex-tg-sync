@@ -44,7 +44,7 @@ it('arms PR polling without a chat and can switch to a return action', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Activate waiting' }));
   await waitFor(() => expect(activate).toHaveBeenCalledOnce());
   rulePrompt();
-  expect(screen.getByText(/Uses the linked chat or creates one at launch/)).toBeTruthy();
+  expect(screen.queryByText(/Starts after Telegram approval|Uses the linked chat or creates one at launch/)).toBeNull();
   fireEvent.click(screen.getByRole('combobox', { name: 'Prompt launch' }));
   fireEvent.click(screen.getByRole('option', { name: 'No launch' }));
   expect(screen.queryByText('Codex chat required')).toBeNull();
@@ -121,6 +121,7 @@ it('edits shared execution inside prompt actions and preserves hidden permission
   rulePrompt();
   const panel = screen.getByRole('region', { name: 'Prompt action' });
   expect(within(panel).getByText('Execution settings')).toBeTruthy();
+  expect(within(panel).queryByText('Shared by this task’s prompts.')).toBeNull();
   expect(screen.queryByText('Permissions')).toBeNull();
   for (const label of ['Approval policy', 'Approval reviewer', 'Sandbox']) expect(screen.queryByLabelText(label)).toBeNull();
   fireEvent.click(within(panel).getByRole('button', { name: 'Execution settings' }));

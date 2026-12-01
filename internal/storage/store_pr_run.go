@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -85,17 +84,22 @@ func (s *Store) RunPRProcess(ctx context.Context, pr string, in model.RunPRProce
 		return r, err
 	}
 	vars["login"] = login
-	var execution model.TaskExecutionSettings
+	var source []byte
 	if p.Kind == "review" {
-		execution.CWD = reviewCWD
-		var raw []byte
-		err = tx.QueryRowContext(ctx, `SELECT json_extract(action_json,'$.child_definition.config.execution') FROM task_polling JOIN tasks ON tasks.id=task_id WHERE tasks.source_key='source:arcanum_review'`).Scan(&raw)
-		if err == nil && len(raw) > 0 {
-			if err = json.Unmarshal(raw, &execution); err != nil {
-				return r, err
-			}
-		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if _, source, err = readPRReviewSource(ctx, tx); err != nil {
 			return r, err
+		}
+	}
+	execution, _, err := s.prProcessExecution(p.Kind, reviewCWD, source)
+	if err != nil {
+		return r, err
+	}
+	if overrides := p.ExecutionOverrides; overrides != nil {
+		if overrides.CWD != "" {
+			execution.CWD = overrides.CWD
+		}
+		if overrides.Model != "" {
+			execution.Model = overrides.Model
 		}
 	}
 	name := strings.TrimSpace(renderTaskText(p.ChatName, vars))
@@ -103,7 +107,7 @@ func (s *Store) RunPRProcess(ctx context.Context, pr string, in model.RunPRProce
 	if name == "" || strings.TrimSpace(prompt) == "" {
 		return r, fmt.Errorf("%w: rendered chat name or prompt is empty", ErrTaskInvalid)
 	}
-	cfg := s.normalizeTaskConfig(model.TaskConfig{InitialPrompt: prompt, Execution: execution})
+	cfg := model.TaskConfig{InitialPrompt: prompt, Execution: execution}
 	now := model.NowString()
 	r.TaskID = uuid.NewString()
 	r.RequestID = uuid.NewString()
