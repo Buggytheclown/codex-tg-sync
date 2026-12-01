@@ -1,4 +1,4 @@
-import { Button, Dialog } from "@gravity-ui/uikit";
+import { Button, Dialog, Disclosure } from "@gravity-ui/uikit";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { api, APIError } from "./api";
@@ -113,16 +113,17 @@ export function PRProcessDialog({ pr, action, onClose, onOpenTask }: {
         <Field label="First prompt" hint="Variables: {{pr_id}}, {{pr_title}}, {{pr_url}}, {{review_title}}, {{author}}, {{login}}">
           <BoardTextArea required rows={4} value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
         </Field>
-        <fieldset className="pr-process-execution">
-          <legend>Execution settings</legend>
-          {(!defaults || defaults.unavailable) && <p className="note" role="status">Inherited settings unavailable.</p>}
-          <WorkingDirectoryField value={overrides.cwd} onChange={value => setOverride("cwd", value)}
-            hint={inheritedHint(defaults?.cwd)} />
-          <Field label="Model" hint={inheritedHint(defaults?.model)}>
-            <BoardInput value={overrides.model} onChange={event => setOverride("model", event.target.value)}
-              placeholder="Inherit model" />
-          </Field>
-        </fieldset>
+        <Disclosure className="form-section" summary="Execution settings" keepMounted={false}>
+          <div className="section-content pr-process-execution">
+            {(!defaults || defaults.unavailable) && <p className="note" role="status">Inherited settings unavailable.</p>}
+            <WorkingDirectoryField value={overrides.cwd} onChange={value => setOverride("cwd", value)}
+              hint={inheritedHint(defaults?.cwd)} />
+            <Field label="Model" hint={inheritedHint(defaults?.model)}>
+              <BoardInput value={overrides.model} onChange={event => setOverride("model", event.target.value)}
+                placeholder="Inherit model" />
+            </Field>
+          </div>
+        </Disclosure>
         <div className="connection-actions">
           {draft.version > 0 && <Button disabled={busy} view="flat-danger" onClick={() => void act(async () => {
             await api(`/v1/pr-processes/${draft.id}`, "DELETE", { version: draft.version });

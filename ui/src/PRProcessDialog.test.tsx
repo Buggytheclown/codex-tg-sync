@@ -74,6 +74,10 @@ it.each([
   render(<PRProcessDialog pr="42" action={{ kind: "configure", catalog: Promise.resolve(catalog) }}
     onClose={vi.fn()} onOpenTask={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "Explain" }));
+  const settings = () => screen.getByRole("button", { name: "Execution settings" });
+  expect(settings().getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("textbox", { name: "Working directory" })).toBeNull();
+  fireEvent.click(settings());
   const cwd = () => screen.getByLabelText<HTMLInputElement>("Working directory");
   const model = () => screen.getByLabelText<HTMLInputElement>("Model");
   expect(cwd().value).toBe("");
@@ -83,6 +87,8 @@ it.each([
   fireEvent.change(model(), { target: { value: "review-model" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(await screen.findByRole("button", { name: "Explain" }));
+  expect(settings().getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(settings());
   expect(cwd().value).toBe("/workspace/default");
   expect(model().value).toBe("review-model");
   fireEvent.change(field === "cwd" ? cwd() : model(), { target: { value: "" } });
@@ -101,6 +107,7 @@ it("keeps a review draft after a save conflict when its inherited settings are u
   render(<PRProcessDialog pr="42" action={{ kind: "configure", catalog: Promise.resolve(catalog) }}
     onClose={vi.fn()} onOpenTask={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+  fireEvent.click(screen.getByRole("button", { name: "Execution settings" }));
   const cwd = screen.getByLabelText<HTMLInputElement>("Working directory");
   expect(screen.getByRole("status").textContent).toContain("Inherited settings unavailable");
   fireEvent.change(cwd, { target: { value: "/workspace/mine" } });

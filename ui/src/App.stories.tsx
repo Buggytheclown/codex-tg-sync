@@ -101,6 +101,9 @@ export const ConfigurePRProcesses: Story = {
     await userEvent.click(await screen.findByRole("button", { name: "Add process" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Menu name" }), "Verify rollout");
     await userEvent.type(screen.getByRole("textbox", { name: "First prompt" }), "Check the latest rollout.");
+    const settings = () => screen.getByRole("button", { name: "Execution settings" });
+    await expect(settings()).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(settings());
     const cwd = screen.getByRole("textbox", { name: "Working directory" });
     await expect(cwd).toHaveValue("");
     await screen.findByText(/External launch default.*workspace\/tools/);
@@ -108,6 +111,8 @@ export const ConfigurePRProcesses: Story = {
     await userEvent.type(screen.getByRole("textbox", { name: "Model" }), "example-model");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await userEvent.click(await screen.findByRole("button", { name: "Verify rollout" }));
+    await expect(settings()).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(settings());
     await expect(screen.getByRole("textbox", { name: "Working directory" })).toHaveValue("/workspace/rollouts");
     await expect(screen.getByRole("textbox", { name: "Model" })).toHaveValue("example-model");
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
