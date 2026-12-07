@@ -675,9 +675,40 @@ func TestTrustedBoardInitialRequestRendersThenAutomaticallyDispatches(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Creating the source wakes reconciliation independently of the poll result.
+	select {
+	case <-s.syncReconcileWake:
+	default:
+	}
+	wait := model.TaskPollingOutcome{TaskID: source.ID, Generation: source.Polling.Generation,
+		Waiting: true, ReleaseCursor: true, Cursor: json.RawMessage(`{"seen":[]}`), NextCheckAt: model.NowString()}
+	if accepted, err := s.AcceptTaskPollingOutcome(ctx, wait, 77); err != nil || !accepted {
+		t.Fatalf("waiting result: accepted=%t err=%v", accepted, err)
+	}
+	saved, err := s.store.GetTask(ctx, source.ID)
+	if err != nil || saved.Polling.NextCheckAt != wait.NextCheckAt || string(saved.Polling.Cursor) != string(wait.Cursor) {
+		t.Fatalf("waiting schedule and cursor: %+v, %v", saved, err)
+	}
+	if len(s.syncReconcileWake) != 0 || len(s.externalLaunchWake) != 0 {
+		t.Fatal("waiting alone woke background workers")
+	}
+	failed := wait
+	failed.Error = "source unavailable"
+	if ok, err := s.AcceptTaskPollingOutcome(ctx, failed, 77); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	saved, err = s.store.GetTask(ctx, source.ID)
+	if err != nil || saved.Polling.LastError != failed.Error || len(s.syncReconcileWake) != 1 || len(s.externalLaunchWake) != 1 {
+		t.Fatal("polling failure was treated as a scheduling update", saved, err)
+	}
+	<-s.syncReconcileWake
+	<-s.externalLaunchWake
 	out := model.TaskPollingOutcome{TaskID: source.ID, Generation: source.Polling.Generation, Events: []model.PollingEvent{{Key: "pr:42", SourceKey: "pr:42", Variables: map[string]string{"pr_id": "42", "author": "alice"}, Payload: []byte(`{"pr_id":"42","author":"alice"}`)}}}
 	if _, err := s.AcceptTaskPollingOutcome(ctx, out, 77); err != nil {
 		t.Fatal(err)
+	}
+	if len(s.syncReconcileWake) != 1 || len(s.externalLaunchWake) != 1 {
+		t.Fatal("new request did not wake both workers")
 	}
 	requests, _ := s.store.ListExternalLaunchRequestsByStatus(ctx, nil, 100)
 	if len(requests) != 1 {

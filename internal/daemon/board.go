@@ -185,7 +185,7 @@ func (s *Service) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPo
 	defer s.taskLaunchMu.Unlock()
 	out.Error = sanitizeDiagnosticString(out.Error)
 	accepted, err := s.store.AcceptTaskPollingOutcome(ctx, out, topicID)
-	if err == nil && accepted {
+	if err == nil && accepted && !out.ScheduleOnly() {
 		s.wakeExternalLaunchRenderer()
 		s.wakeSyncReconcile()
 	}

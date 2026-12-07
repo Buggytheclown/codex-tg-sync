@@ -61,6 +61,9 @@ func TestBotUnchangedMessageEditIsDelivered(t *testing.T) {
 				if (err == nil) != unchanged {
 					t.Fatalf("edit error=%v, unchanged=%t", err, unchanged)
 				}
+				if !rendered && !unchanged && !errors.Is(err, daemon.ErrTelegramEditMessageNotFound) {
+					t.Fatalf("missing edit target: %v", err)
+				}
 				if unchanged && calls != 1 {
 					t.Fatalf("unchanged edit made %d API calls", calls)
 				}

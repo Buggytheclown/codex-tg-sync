@@ -93,7 +93,7 @@ func TestManualTelegramPrioritySurvivesReopenAndLateRender(t *testing.T) {
 		t.Fatal("priority never acknowledged", got)
 	}
 	// An actual old schema opens without treating historical cards as new intent.
-	for _, col := range []string{"telegram_priority_version", "telegram_rendered_priority_version"} {
+	for _, col := range []string{"telegram_priority_version", "telegram_rendered_priority_version", "telegram_missing_message_id"} {
 		if _, err = s.db.Exec("ALTER TABLE external_launch_requests DROP COLUMN " + col); err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +105,7 @@ func TestManualTelegramPrioritySurvivesReopenAndLateRender(t *testing.T) {
 	}
 	defer s.Close()
 	got, _ = s.GetExternalLaunchRequest(ctx, r.ID)
-	if got.TelegramForeground() || got.TelegramRenderedStatus != model.ExternalLaunchSessionCompleted {
+	if got.TelegramForeground() || got.TelegramMissingMessageID != 0 || got.TelegramRenderedStatus != model.ExternalLaunchSessionCompleted {
 		t.Fatal("upgrade fabricated manual intent", got)
 	}
 }
@@ -244,5 +244,38 @@ func TestManualTopicOutcomePriorityIsAtomicAcrossRestart(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMissingTelegramMessageOnlySuppressesItsOwnAddress(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	r := testExternalLaunchRequest("terminal-address")
+	if _, err := s.IngestExternalLaunchRequests(ctx, "test", 1, []model.ExternalLaunchRequest{r}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE external_launch_requests SET status='session_completed',telegram_rendered_status='session_completed',telegram_message_id=21,thread_id='linked' WHERE id=?`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	current, err := s.GetExternalLaunchRequest(ctx, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkExternalTelegramMessageMissing(ctx, *current); err != nil {
+		t.Fatal(err)
+	}
+	due, err := s.ListExternalTelegramPriority(ctx, 1, true)
+	if err != nil || len(due) != 0 {
+		t.Fatal(due, err)
+	}
+	if _, err := s.db.Exec(`UPDATE external_launch_requests SET telegram_message_id=22 WHERE id=?`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkExternalTelegramMessageMissing(ctx, *current); err != nil {
+		t.Fatal(err)
+	}
+	due, err = s.ListExternalTelegramPriority(ctx, 1, true)
+	if err != nil || len(due) != 1 || due[0].TelegramMessageID != 22 {
+		t.Fatal(due, err)
 	}
 }

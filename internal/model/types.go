@@ -148,6 +148,7 @@ const (
 )
 
 type ExternalLaunchRequest struct {
+	TelegramMissingMessageID        int64 `json:"-"`
 	TelegramPriorityVersion         int64
 	TelegramRenderedPriorityVersion int64
 	DispatchPhase                   string

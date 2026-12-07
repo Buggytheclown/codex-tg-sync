@@ -158,7 +158,7 @@ func (s *Store) listExternalTelegram(ctx context.Context, limit int, filter stri
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+externalLaunchRequestColumns+`
 	FROM external_launch_requests
-	WHERE telegram_topic_id != 0 AND (
+	WHERE telegram_topic_id != 0 AND (telegram_message_id=0 OR telegram_message_id<>telegram_missing_message_id) AND (
 		(auto_start=0 AND (telegram_message_id=0 OR coalesce(telegram_rendered_status,'') != status OR ((coalesce(thread_id,'')<>'' OR status IN ('failed','outcome_unknown')) AND (telegram_rendered_fp='' OR telegram_priority_version>telegram_rendered_priority_version) AND status!='dismissed')))
 		OR
 		(auto_start=1 AND (
@@ -214,7 +214,7 @@ const externalLaunchRequestColumns = `
 	coalesce(ack_status,''), coalesce(ack_text,''), ack_message_id, ack_attempts, coalesce(ack_available_at,''), coalesce(ack_error,''),
 	coalesce(reply_status,''), coalesce(reply_text,''), reply_message_id, reply_attempts, coalesce(reply_available_at,''), coalesce(reply_error,''),
 	coalesce(error_type,''), coalesce(error_summary,''), created_at, updated_at,
- coalesce(task_id,''), coalesce(trigger_event_id,''), coalesce(target_thread_id,''), approval_policy, approvals_reviewer, sandbox_mode, coalesce(dispatch_phase,''), coalesce(telegram_rendered_fp,''), telegram_priority_version, telegram_rendered_priority_version`
+ coalesce(task_id,''), coalesce(trigger_event_id,''), coalesce(target_thread_id,''), approval_policy, approvals_reviewer, sandbox_mode, coalesce(dispatch_phase,''), coalesce(telegram_rendered_fp,''), telegram_priority_version, telegram_rendered_priority_version, telegram_missing_message_id`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -229,7 +229,7 @@ func scanExternalLaunchRequest(scanner rowScanner, request *model.ExternalLaunch
 		&request.AckStatus, &request.AckText, &request.AckMessageID, &request.AckAttempts, &request.AckAvailableAt, &request.AckError,
 		&request.ReplyStatus, &request.ReplyText, &request.ReplyMessageID,
 		&request.ReplyAttempts, &request.ReplyAvailableAt, &request.ReplyError, &request.ErrorType, &request.ErrorSummary,
-		&request.CreatedAt, &request.UpdatedAt, &request.TaskID, &request.TriggerEventID, &request.TargetThreadID, &request.ApprovalPolicy, &request.ApprovalsReviewer, &request.SandboxMode, &request.DispatchPhase, &request.TelegramRenderedFP, &request.TelegramPriorityVersion, &request.TelegramRenderedPriorityVersion)
+		&request.CreatedAt, &request.UpdatedAt, &request.TaskID, &request.TriggerEventID, &request.TargetThreadID, &request.ApprovalPolicy, &request.ApprovalsReviewer, &request.SandboxMode, &request.DispatchPhase, &request.TelegramRenderedFP, &request.TelegramPriorityVersion, &request.TelegramRenderedPriorityVersion, &request.TelegramMissingMessageID)
 	request.AutoStart = autoStart != 0
 	return err
 }
@@ -253,6 +253,13 @@ func (s *Store) MarkExternalLaunchRequestTelegramSent(ctx context.Context, id st
 		return errors.New("external launch request changed before Telegram send was recorded")
 	}
 	return nil
+}
+
+func (s *Store) MarkExternalTelegramMessageMissing(ctx context.Context, request model.ExternalLaunchRequest) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET telegram_missing_message_id=telegram_message_id
+	WHERE id=? AND status=? AND telegram_topic_id=? AND telegram_message_id=? AND telegram_message_id<>0`,
+		request.ID, request.Status, request.TelegramTopicID, request.TelegramMessageID)
+	return err
 }
 
 func (s *Store) MarkExternalLaunchRequestTelegramRendered(ctx context.Context, id string, messageID int64, status string) error {

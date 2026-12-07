@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/mideco-tech/codex-tg/internal/model"
 	"github.com/mideco-tech/codex-tg/internal/storage"
 )
+
+var ErrTelegramEditMessageNotFound = errors.New("Telegram edit target is missing")
 
 const externalTerminalDeliveryKind = "external_terminal"
 
@@ -345,6 +348,12 @@ func (s *Service) renderOwnedExternalLaunchRequest(ctx context.Context, sender S
 		}
 	}
 	if err := sender.EditMessage(ctx, s.cfg.SyncGroupID, request.TelegramTopicID, request.TelegramMessageID, text, buttons, model.SendOptions{Background: !request.TelegramForeground()}); err != nil {
+		if errors.Is(err, ErrTelegramEditMessageNotFound) {
+			switch request.Status {
+			case model.ExternalLaunchSessionCompleted, model.ExternalLaunchSessionFailed, model.ExternalLaunchSessionInterrupted:
+				return s.store.MarkExternalTelegramMessageMissing(ctx, request)
+			}
+		}
 		return err
 	}
 	if !request.TelegramForeground() {

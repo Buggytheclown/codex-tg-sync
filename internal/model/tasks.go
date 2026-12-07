@@ -192,6 +192,11 @@ type TaskPollingOutcome struct {
 	Events          []PollingEvent
 }
 
+// ScheduleOnly reports that accepting this check only persists the next poll and cursor.
+func (o TaskPollingOutcome) ScheduleOnly() bool {
+	return o.Waiting && len(o.Events) == 0 && o.PRStatus == "" && !o.DiagnosticNew && o.Error == ""
+}
+
 // TaskSourceImport is a once-only bridge from a retired source owner. Keys are
 // durable source-cycle/occurrence identities selected by the source adapter.
 type TaskSourceImport struct {

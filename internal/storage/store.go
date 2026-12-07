@@ -324,6 +324,7 @@ func (s *Store) initialize(ctx context.Context) error {
 		name string
 		sql  string
 	}{
+		{"telegram_missing_message_id", `ALTER TABLE external_launch_requests ADD COLUMN telegram_missing_message_id INTEGER NOT NULL DEFAULT 0`},
 		{"telegram_priority_version", `ALTER TABLE external_launch_requests ADD COLUMN telegram_priority_version INTEGER NOT NULL DEFAULT 0`},
 		{"telegram_rendered_priority_version", `ALTER TABLE external_launch_requests ADD COLUMN telegram_rendered_priority_version INTEGER NOT NULL DEFAULT 0`},
 		{"dispatch_phase", `ALTER TABLE external_launch_requests ADD COLUMN dispatch_phase TEXT NOT NULL DEFAULT ''`},

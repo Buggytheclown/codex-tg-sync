@@ -813,3 +813,67 @@ func daemonExternalRequest(id, prompt string) model.ExternalLaunchRequest {
 		TelegramTopicID: 77, CreatedAt: now, UpdatedAt: now,
 	}
 }
+
+type missingCardSender struct {
+	recordingSender
+	attempts map[int64]int
+}
+
+func (s *missingCardSender) EditMessage(ctx context.Context, chatID, topicID, messageID int64, text string, buttons [][]model.ButtonSpec, opts model.SendOptions) error {
+	s.attempts[messageID]++
+	if messageID == 11 {
+		return ErrTelegramEditMessageNotFound
+	}
+	if s.attempts[messageID] == 1 {
+		return context.DeadlineExceeded
+	}
+	return s.recordingSender.EditMessage(ctx, chatID, topicID, messageID, text, buttons, opts)
+}
+
+func TestMissingTerminalCardStopsAfterRestartAndTransientEditRetries(t *testing.T) {
+	s := newTestService(t)
+	ctx := context.Background()
+	sender := &missingCardSender{attempts: make(map[int64]int)}
+	s.SetSender(sender)
+	for i, id := range []string{"gone", "available"} {
+		r := daemonExternalRequest(id, "work")
+		if _, err := s.IngestExternalRequests(ctx, "test", int64(i+1), []model.ExternalLaunchRequest{r}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, id, int64(11+i), r.Status); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.store.ClaimExternalLaunchRequest(ctx, id); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		if ok, err := s.store.CompleteExternalLaunchRequest(ctx, id, model.ExternalLaunchSessionStarted, id, "turn", "", ""); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		if ok, err := s.store.CompleteExternalTurn(ctx, id, "turn", model.ExternalLaunchSessionCompleted, "done"); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	s.processExternalLaunchRequests(ctx)
+	s.processExternalLaunchRequests(ctx)
+	if sender.attempts[11] != 1 || sender.attempts[12] != 2 || len(sender.edits) != 1 {
+		t.Fatalf("edit attempts %v, successful edits %d", sender.attempts, len(sender.edits))
+	}
+	cfg := s.cfg
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	restarted.SetSender(sender)
+	if _, err := restarted.store.RefreshExternalLaunchActionCards(ctx); err != nil {
+		t.Fatal(err)
+	}
+	restarted.processExternalLaunchRequests(ctx)
+	restarted.processDeliveryBatch(ctx)
+	if sender.attempts[11] != 1 || len(sender.messages) != 2 {
+		t.Fatalf("after restart: edit attempts %v, terminal notices %d", sender.attempts, len(sender.messages))
+	}
+}

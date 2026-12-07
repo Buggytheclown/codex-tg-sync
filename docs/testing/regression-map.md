@@ -792,3 +792,8 @@ Desktop prefill and model choice. These last checks require an interactive host.
 
 - `internal/daemon/done_chat_polling_test.go` checks that settled Done chats stop periodic reads, events still reach them with Sync off, failed reads get retried, and active external launches reach their terminal outcome.
 - The same suite exercises durable grace expiry across storage failure, restart, recovery and a subsequent turn.
+
+### Background requests
+
+- `TestMissingTerminalCardStopsAfterRestartAndTransientEditRetries` exercises missing and available Telegram messages in the same queue, startup invalidation and terminal notice delivery.
+- `TestTrustedBoardInitialRequestRendersThenAutomaticallyDispatches` checks the worker signals for a waiting schedule, a failed check and a newly accepted launch.

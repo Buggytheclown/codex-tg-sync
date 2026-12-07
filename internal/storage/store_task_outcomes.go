@@ -54,7 +54,7 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 		}
 		return true, tx.Commit()
 	}
-	if out.Waiting && len(out.Events) == 0 && out.PRStatus == "" {
+	if out.ScheduleOnly() {
 		// Waiting is a scheduling update, not a fabricated attempt or successful IO.
 		_, err = tx.ExecContext(ctx, `UPDATE task_polling SET next_check_at=?,cursor_json=CASE WHEN ? THEN ? ELSE cursor_json END WHERE task_id=?`, out.NextCheckAt, out.ReleaseCursor, string(out.Cursor), t.ID)
 		if err != nil {

@@ -372,6 +372,10 @@ func (b *Bot) EditMessage(ctx context.Context, chatID, topicID, messageID int64,
 		if IsMessageNotModified(err) {
 			return nil
 		}
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.Code == 400 && strings.EqualFold(apiErr.Description, "Bad Request: message to edit not found") {
+			return errors.Join(daemon.ErrTelegramEditMessageNotFound, err)
+		}
 		return err
 	})
 }

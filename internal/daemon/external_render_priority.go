@@ -15,12 +15,17 @@ type externalRenderAttempt struct {
 // worker share per-request ownership. A parked maintenance edit cannot own the
 // only path to the transport's foreground queue.
 func (s *Service) renderExternalLaunchRequest(ctx context.Context, sender Sender, request model.ExternalLaunchRequest) error {
+	s.externalRenderMu.Lock()
 	current, err := s.store.GetExternalLaunchRequest(ctx, request.ID)
 	if err != nil || current == nil {
+		s.externalRenderMu.Unlock()
 		return err
 	}
 	request = *current
-	s.externalRenderMu.Lock()
+	if request.TelegramMessageID != 0 && request.TelegramMessageID == request.TelegramMissingMessageID {
+		s.externalRenderMu.Unlock()
+		return nil
+	}
 	if active := s.externalRenderInFlight[request.ID]; active != nil {
 		if active.background && request.TelegramForeground() {
 			active.cancel()
