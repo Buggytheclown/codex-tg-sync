@@ -3,13 +3,19 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/mideco-tech/codex-tg/internal/appserver"
 	"github.com/mideco-tech/codex-tg/internal/model"
+	"github.com/mideco-tech/codex-tg/internal/storage"
 )
 
 func (s *Service) boardTracksThreadLocked(ctx context.Context, threadID string) bool {
-	ids, err := s.executionThreadIDs(ctx)
+	ids, err := s.store.ListTrackedTaskThreadIDs(ctx)
+	if err != nil {
+		return false
+	}
+	ids, err = s.withActiveExecutions(ctx, ids)
 	if err != nil {
 		return false
 	}
@@ -24,7 +30,18 @@ func (s *Service) boardTracksThreadLocked(ctx context.Context, threadID string) 
 // This is the board part of the existing periodic producer, never a second
 // polling loop. Connected topics were already read by reconcileSyncLocked.
 func (s *Service) reconcileBoardThreadsLocked(ctx context.Context) {
-	ids, err := s.executionThreadIDs(ctx)
+	s.persistBoardEventGap(ctx)
+	candidates, err := s.store.ListBoardPollCandidates(ctx)
+	if err != nil {
+		return
+	}
+	var ids []string
+	for _, candidate := range candidates {
+		if !settledDoneChat(candidate) {
+			ids = append(ids, candidate.ThreadID)
+		}
+	}
+	ids, err = s.withActiveExecutions(ctx, ids)
 	if err != nil || len(ids) == 0 {
 		return
 	}
@@ -136,11 +153,18 @@ func (s *Service) boardDiscoveryActivityRecent(ctx context.Context, thread model
 	return observedTerminalAt.Unix() >= cutoffUnix, nil
 }
 
-func (s *Service) executionThreadIDs(ctx context.Context) ([]string, error) {
-	ids, err := s.store.ListTrackedTaskThreadIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
+func settledDoneChat(c storage.BoardPollCandidate) bool {
+	return c.Column == model.TaskDone && strings.TrimSpace(c.LastTurnID) != "" && isTerminalStatus(c.LastTurnStatus) &&
+		c.ActiveTurnID == "" && c.NextPollAfter == "" &&
+		(c.ExpectedTurnID == "" || c.LastTurnID == c.ExpectedTurnID || turnIDAfter(c.LastTurnID, c.ExpectedTurnID)) &&
+		settledThreadStatus(c.ThreadStatus) && settledThreadStatus(c.SnapshotThreadStatus)
+}
+
+func settledThreadStatus(status string) bool {
+	return strings.EqualFold(strings.TrimSpace(status), "idle") || isTerminalStatus(status)
+}
+
+func (s *Service) withActiveExecutions(ctx context.Context, ids []string) ([]string, error) {
 	external, err := s.store.ListExternalExecutionThreadIDs(ctx)
 	if err != nil {
 		return nil, err

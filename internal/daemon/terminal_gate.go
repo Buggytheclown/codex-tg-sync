@@ -221,9 +221,21 @@ func (s *Service) decideTelegramOriginEmptyInterruptedTerminal(ctx context.Conte
 	if err != nil {
 		return decision, err
 	}
+	// Accepted expiry is the durable fact for this exact turn. Recovery and
+	// explicit stop still process the current observation without erasing it.
+	if hasExisting && existing.LastDecision == string(terminalGateAccept) && existing.LastReason == "grace_expired" {
+		if explicit {
+			decision.Reason = "explicit_interrupt"
+		} else if deferrableInterrupted {
+			decision.Reason = "already_expired"
+		}
+		return decision, nil
+	}
 	if !deferrableInterrupted {
 		if hasExisting {
-			_ = s.clearTelegramOriginEmptyInterruptedDefer(ctx, threadID, turnID)
+			if err := s.clearTelegramOriginEmptyInterruptedDefer(ctx, threadID, turnID); err != nil {
+				return decision, err
+			}
 			decision.Action = terminalGateRecover
 			decision.Reason = "snapshot_recovered"
 			decision.FirstSeenAt = parseTime(existing.FirstSeenAt)
@@ -239,12 +251,20 @@ func (s *Service) decideTelegramOriginEmptyInterruptedTerminal(ctx context.Conte
 	}
 
 	if explicit {
-		_ = s.clearTelegramOriginEmptyInterruptedDefer(ctx, threadID, turnID)
+		if hasExisting {
+			if err := s.clearTelegramOriginEmptyInterruptedDefer(ctx, threadID, turnID); err != nil {
+				return decision, err
+			}
+		}
 		decision.Reason = "explicit_interrupt"
 		return decision, nil
 	}
 
-	if !s.isTelegramOriginTurn(ctx, threadID, turnID) {
+	origin, err := s.isTelegramOriginTurn(ctx, threadID, turnID)
+	if err != nil {
+		return decision, err
+	}
+	if !origin {
 		decision.Reason = "not_telegram_origin"
 		return decision, nil
 	}
@@ -320,7 +340,7 @@ func (s *Service) applyTelegramOriginTerminalGate(ctx context.Context, operation
 			"turn_id":   decision.TurnID,
 			"error":     err,
 		})
-		return false
+		return true
 	}
 	switch decision.Action {
 	case terminalGateDefer:
@@ -353,7 +373,7 @@ func (s *Service) applyTelegramOriginTerminalGate(ctx context.Context, operation
 			fields["reason"] = decision.Reason
 			fields["first_seen_at"] = decision.FirstSeenAt
 			fields["defer_until"] = decision.ExpiresAt
-			s.logLifecycle("telegram_origin_terminal_defer_expired", fields)
+			s.writeLifecycle("telegram_origin_terminal_defer_expired", fields)
 		}
 	}
 	return false
@@ -387,17 +407,6 @@ func (s *Service) threadHasDeferredEmptyInterrupted(ctx context.Context, thread 
 		}
 	}
 	return false
-}
-
-func (s *Service) clearTelegramOriginTerminalGate(ctx context.Context, threadID, turnID string) error {
-	if err := s.clearTelegramOriginEmptyInterruptedDefer(ctx, threadID, turnID); err != nil {
-		return err
-	}
-	key := terminalGateExplicitInterruptKey(threadID, turnID)
-	if key == "" {
-		return nil
-	}
-	return s.store.SetState(ctx, key, "")
 }
 
 func (s *Service) clearTelegramOriginEmptyInterruptedDefer(ctx context.Context, threadID, turnID string) error {

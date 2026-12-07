@@ -142,7 +142,7 @@ func TestTelegramEmptyInterruptedGateExplicitInterruptBypassesDefer(t *testing.T
 	}
 }
 
-func TestTelegramEmptyInterruptedGateKeepsExplicitInterruptAfterTerminalLog(t *testing.T) {
+func TestTelegramEmptyInterruptedGateKeepsExplicitInterruptAfterObservation(t *testing.T) {
 	t.Parallel()
 
 	service := newTerminalGateTestService(t)
@@ -157,7 +157,9 @@ func TestTelegramEmptyInterruptedGateKeepsExplicitInterruptAfterTerminalLog(t *t
 	}
 	snapshot := terminalGateTestSnapshot(threadID, turnID, "interrupted")
 
-	service.maybeLogTelegramOriginTerminal(ctx, snapshot)
+	if service.applyTelegramOriginTerminalGate(ctx, "sync_poll", &snapshot, nil) {
+		t.Fatal("explicit interrupt deferred")
+	}
 
 	explicitState, err := service.store.GetState(ctx, terminalGateExplicitInterruptKey(threadID, turnID))
 	if err != nil {

@@ -163,7 +163,7 @@ func TestBackgroundReadCannotCompleteNewManualTurn(t *testing.T) {
 	r.TargetThreadID = "thread-1"
 	r = prepareStartingExternalRequestRecord(t, s, r)
 	bgDone := make(chan struct{})
-	go func() { s.reconcileSyncThread(ctx, "thread-1"); close(bgDone) }()
+	go func() { s.reconcileSyncThread(ctx, "thread-1", ""); close(bgDone) }()
 	<-reader.entered
 	done := make(chan struct{})
 	go func() { s.dispatchExternalLaunchRequest(ctx, r.ID); close(done) }()
@@ -305,7 +305,7 @@ func TestBackgroundObservationRejectsChangedSessionOrTransport(t *testing.T) {
 			s.poll = reader
 			s.pollConnected = true
 			done := make(chan struct{})
-			go func() { s.reconcileSyncThread(ctx, "thread-1"); close(done) }()
+			go func() { s.reconcileSyncThread(ctx, "thread-1", ""); close(done) }()
 			<-reader.entered
 			s.syncMu.Lock()
 			if change == "session" {

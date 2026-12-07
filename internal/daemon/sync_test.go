@@ -2327,7 +2327,7 @@ func TestSyncTransientInterruptedEventKeepsWriterAndRecoversProgress(t *testing.
 	if _, err := service.HandleMessageWithID(ctx, -1001, 11, 501, 123456789, "one", 0); err != nil {
 		t.Fatal(err)
 	}
-	if !service.isTelegramOriginTurn(ctx, "thread-1", "started-turn") {
+	if telegram, err := service.isTelegramOriginTurn(ctx, "thread-1", "started-turn"); err != nil || !telegram {
 		t.Fatal("Sync turn was not marked as Telegram-origin")
 	}
 

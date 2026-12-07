@@ -561,8 +561,8 @@ func (s *Store) UpsertSnapshot(ctx context.Context, threadID string, snapshot mo
 		var existing model.ThreadSnapshotState
 		if json.Unmarshal([]byte(existingPayload), &existing) == nil && snapshotsEqualIgnoringPoll(existing, snapshot) {
 			_, updateErr := s.db.ExecContext(ctx, `
-			UPDATE thread_snapshots SET last_poll_at = ?, updated_at = ? WHERE thread_id = ?`,
-				nullable(string(snapshot.LastPollAt)), string(model.NowString()), threadID)
+			UPDATE thread_snapshots SET last_poll_at = ?, next_poll_after = ?, updated_at = ? WHERE thread_id = ?`,
+				nullable(string(snapshot.LastPollAt)), nullable(string(snapshot.NextPollAfter)), string(model.NowString()), threadID)
 			return updateErr
 		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
@@ -619,10 +619,10 @@ func snapshotsEqualIgnoringPoll(left, right model.ThreadSnapshotState) bool {
 }
 
 func (s *Store) GetSnapshot(ctx context.Context, threadID string) (*model.ThreadSnapshotState, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT snapshot_json, last_poll_at FROM thread_snapshots WHERE thread_id = ?`, threadID)
+	row := s.db.QueryRowContext(ctx, `SELECT snapshot_json, last_poll_at, next_poll_after FROM thread_snapshots WHERE thread_id = ?`, threadID)
 	var payload string
-	var lastPollAt sql.NullString
-	if err := row.Scan(&payload, &lastPollAt); err != nil {
+	var lastPollAt, nextPollAfter sql.NullString
+	if err := row.Scan(&payload, &lastPollAt, &nextPollAfter); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -633,6 +633,7 @@ func (s *Store) GetSnapshot(ctx context.Context, threadID string) (*model.Thread
 		return nil, err
 	}
 	snapshot.LastPollAt = model.TimeString(lastPollAt.String)
+	snapshot.NextPollAfter = model.TimeString(nextPollAfter.String)
 	return &snapshot, nil
 }
 

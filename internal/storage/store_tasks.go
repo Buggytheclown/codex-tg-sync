@@ -329,6 +329,68 @@ func (s *Store) ListTrackedTaskThreadIDs(ctx context.Context) ([]string, error) 
 	return ids, rows.Err()
 }
 
+// BoardPollCandidate contains only the scalar state needed by the periodic
+// board sweep. Event routing and discovery use the full list of bindings.
+type BoardPollCandidate struct {
+	ThreadID, Column                                                 string
+	LastTurnID, LastTurnStatus, SnapshotThreadStatus, ExpectedTurnID string
+	ThreadStatus, ActiveTurnID, NextPollAfter                        string
+}
+
+func (s *Store) ListBoardPollCandidates(ctx context.Context) ([]BoardPollCandidate, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.thread_id,t.column,
+ coalesce(x.last_seen_turn_id,''),coalesce(x.last_seen_turn_status,''),coalesce(x.last_seen_thread_status,''),
+ coalesce(h.status,''),coalesce(h.active_turn_id,''),coalesce(x.next_poll_after,''),coalesce(start.value,'')
+ FROM tasks t LEFT JOIN thread_snapshots x ON x.thread_id=t.thread_id
+ LEFT JOIN threads h ON h.thread_id=t.thread_id
+ LEFT JOIN daemon_state start ON start.key=?||t.thread_id
+ WHERE t.thread_id IS NOT NULL AND t.thread_id<>'' ORDER BY t.id`, boardStartedTurnPrefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var candidates []BoardPollCandidate
+	for rows.Next() {
+		var c BoardPollCandidate
+		if err := rows.Scan(&c.ThreadID, &c.Column, &c.LastTurnID, &c.LastTurnStatus, &c.SnapshotThreadStatus, &c.ThreadStatus, &c.ActiveTurnID, &c.NextPollAfter, &c.ExpectedTurnID); err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, c)
+	}
+	return candidates, rows.Err()
+}
+
+const boardStartedTurnPrefix = "board.last_started_turn."
+
+// Only one start watermark is retained per linked chat. Older events may
+// arrive after a later turn has already been announced.
+func (s *Store) BoardStartedTurn(ctx context.Context, threadID string) (string, error) {
+	return s.GetState(ctx, boardStartedTurnPrefix+threadID)
+}
+
+func (s *Store) RecordBoardStartedTurn(ctx context.Context, threadID, turnID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at)
+ SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM tasks WHERE thread_id=?)
+ ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`,
+		boardStartedTurnPrefix+threadID, turnID, model.NowString(), threadID)
+	return err
+}
+
+func (s *Store) MarkDoneChatsAfterEventGap(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE thread_snapshots SET next_poll_after=?
+ WHERE thread_id IN (SELECT thread_id FROM tasks WHERE column='done' AND thread_id IS NOT NULL AND thread_id<>'') AND coalesce(next_poll_after,'')=''`, model.NowString())
+	return err
+}
+
+// An event can be the only indication that an archived chat needs another
+// read. Keep the retry across disconnects and restarts until a snapshot lands.
+func (s *Store) MarkDoneChatForPoll(ctx context.Context, threadID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE thread_snapshots SET next_poll_after=?
+ WHERE thread_id=? AND coalesce(next_poll_after,'')=''
+ AND EXISTS (SELECT 1 FROM tasks WHERE thread_id=? AND column='done')`, model.NowString(), threadID, threadID)
+	return err
+}
+
 func insertTaskTx(ctx context.Context, tx *sql.Tx, t model.Task) error {
 	if err := normalizeCard(&t); err != nil {
 		return err

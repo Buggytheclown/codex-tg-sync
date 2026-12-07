@@ -787,3 +787,8 @@ Desktop prefill and model choice. These last checks require an interactive host.
   values, saving and reopening overrides, and preserving drafts on failure.
   The form disclosure story uses the shared execution settings section,
   including reasoning, with the same initial collapsed state.
+
+### Archived task chat polling
+
+- `internal/daemon/done_chat_polling_test.go` checks that settled Done chats stop periodic reads, events still reach them with Sync off, failed reads get retried, and active external launches reach their terminal outcome.
+- The same suite exercises durable grace expiry across storage failure, restart, recovery and a subsequent turn.

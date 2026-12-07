@@ -23,6 +23,7 @@ type syncObservationOwner struct {
 	topicState, turn, turnState  string
 	writerGeneration             uint64
 	snapshotTurn, snapshotStatus string
+	nextPollAfter                model.TimeString
 }
 
 func (s *Service) syncObservationOwnerLocked(ctx context.Context, thread string) (syncObservationOwner, error) {
@@ -52,6 +53,7 @@ func (s *Service) syncObservationOwnerLocked(ctx context.Context, thread string)
 	}
 	if snapshot != nil {
 		o.snapshotTurn, o.snapshotStatus = snapshot.LastSeenTurnID, snapshot.LastSeenTurnStatus
+		o.nextPollAfter = snapshot.NextPollAfter
 	}
 	return o, nil
 }

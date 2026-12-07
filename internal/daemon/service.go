@@ -101,8 +101,9 @@ type Service struct {
 	syncPollEventCancel          context.CancelFunc
 	syncReconcileWake            chan struct{}
 	syncDirtyMu                  sync.Mutex
+	boardEventGapPending         bool // guarded by syncMu
 	syncDirtyWake                chan struct{}
-	syncDirtyThreads             map[string]struct{}
+	syncDirtyThreads             map[string]string
 	syncDeliveryMu               sync.Mutex
 	syncDeliveryJobs             chan string
 	syncDeliveryPending          map[string]bool
@@ -162,7 +163,7 @@ func New(cfg config.Config) (*Service, error) {
 		externalLaunchWake:  make(chan struct{}, 1),
 		syncReconcileWake:   make(chan struct{}, 1),
 		syncDirtyWake:       make(chan struct{}, 1),
-		syncDirtyThreads:    map[string]struct{}{},
+		syncDirtyThreads:    map[string]string{},
 		syncDeliveryJobs:    make(chan string, 256),
 		syncDeliveryPending: map[string]bool{},
 		syncDeliveryQueued:  map[string]bool{},

@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -58,6 +57,11 @@ func (s *Service) logLifecycle(event string, fields lifecycleFields) {
 	if !s.allowLifecycleLog(event) {
 		return
 	}
+	s.writeLifecycle(event, fields)
+}
+
+// A durable once-per-turn transition already has its own admission check.
+func (s *Service) writeLifecycle(event string, fields lifecycleFields) {
 	s.mu.RLock()
 	logger := s.logger
 	s.mu.RUnlock()
@@ -247,30 +251,6 @@ func (s *Service) logAppServerCall(method string, started time.Time, err error, 
 	s.logLifecycle("appserver_call", fields)
 }
 
-func (s *Service) maybeLogTelegramOriginTerminal(ctx context.Context, snapshot appserver.ThreadReadSnapshot) {
-	threadID := strings.TrimSpace(snapshot.Thread.ID)
-	turnID := strings.TrimSpace(snapshot.LatestTurnID)
-	status := strings.TrimSpace(snapshot.LatestTurnStatus)
-	if threadID == "" || turnID == "" || !isTerminalTurnStatus(status) || !s.isTelegramOriginTurn(ctx, threadID, turnID) {
-		return
-	}
-	if decision, err := s.decideTelegramOriginEmptyInterruptedTerminal(ctx, &snapshot, time.Now().UTC()); err == nil && decision.Action == terminalGateDefer {
-		return
-	}
-	key := telegramOriginTerminalLoggedKey(threadID, turnID)
-	if key == "" {
-		return
-	}
-	if value, err := s.store.GetState(ctx, key); err == nil && strings.TrimSpace(value) != "" {
-		return
-	}
-	fields := snapshotDiagnosticFields(snapshot)
-	fields["chat_source"] = model.TurnOriginTelegram
-	s.logLifecycle("telegram_origin_turn_terminal", fields)
-	_ = s.store.SetState(ctx, key, string(model.NowString()))
-	_ = s.clearTelegramOriginEmptyInterruptedDefer(ctx, threadID, turnID)
-}
-
 func snapshotDiagnosticFields(snapshot appserver.ThreadReadSnapshot) lifecycleFields {
 	counts := map[string]int{}
 	for _, item := range snapshot.DetailItems {
@@ -294,24 +274,6 @@ func snapshotDiagnosticFields(snapshot appserver.ThreadReadSnapshot) lifecycleFi
 		"waiting_approval":    snapshot.WaitingOnApproval,
 		"waiting_reply":       snapshot.WaitingOnReply,
 	}
-}
-
-func isTerminalTurnStatus(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "completed", "failed", "interrupted", "canceled", "cancelled":
-		return true
-	default:
-		return false
-	}
-}
-
-func telegramOriginTerminalLoggedKey(threadID, turnID string) string {
-	threadID = strings.TrimSpace(threadID)
-	turnID = strings.TrimSpace(turnID)
-	if threadID == "" || turnID == "" {
-		return ""
-	}
-	return "turn_origin.telegram_terminal_logged." + threadID + "." + turnID
 }
 
 func shortTextHash(text string) string {

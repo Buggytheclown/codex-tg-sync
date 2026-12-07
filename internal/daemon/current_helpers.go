@@ -26,13 +26,13 @@ func (s *Service) markTelegramOriginTurnFromTelegram(ctx context.Context, thread
 	return err
 }
 
-func (s *Service) isTelegramOriginTurn(ctx context.Context, threadID, turnID string) bool {
+func (s *Service) isTelegramOriginTurn(ctx context.Context, threadID, turnID string) (bool, error) {
 	key := telegramOriginTurnKey(threadID, turnID)
 	if key == "" {
-		return false
+		return false, nil
 	}
 	value, err := s.store.GetState(ctx, key)
-	return err == nil && strings.TrimSpace(value) == model.TurnOriginTelegram
+	return strings.TrimSpace(value) == model.TurnOriginTelegram, err
 }
 
 func telegramOriginTurnKey(threadID, turnID string) string {

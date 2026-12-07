@@ -1178,7 +1178,11 @@ func (s *Service) syncWriterEventLoop(ctx context.Context, process Session, even
 				return
 			}
 			if event.Channel == "event_gap" {
-				s.wakeSyncReconcile()
+				s.syncMu.Lock()
+				if s.syncEventProcess == process && s.syncEventGeneration == generation {
+					s.reconcileBoardEventGap(ctx)
+				}
+				s.syncMu.Unlock()
 				continue
 			}
 			s.handleSyncWriterEvent(ctx, process, event, generation)
@@ -1228,12 +1232,33 @@ func (s *Service) syncPollEventLoop(ctx context.Context, process Session, events
 				return
 			}
 			if event.Channel == "event_gap" {
-				s.wakeSyncReconcile()
+				s.syncMu.Lock()
+				if s.syncPollEventProcess == process && s.syncPollEventGeneration == generation {
+					s.reconcileBoardEventGap(ctx)
+				}
+				s.syncMu.Unlock()
 				continue
 			}
 			s.handleSyncPollEvent(ctx, process, event, generation)
 		}
 	}
+}
+
+func (s *Service) reconcileBoardEventGap(ctx context.Context) {
+	s.boardEventGapPending = true
+	s.persistBoardEventGap(ctx)
+	s.wakeSyncReconcile()
+}
+
+func (s *Service) persistBoardEventGap(ctx context.Context) {
+	if !s.boardEventGapPending {
+		return
+	}
+	if err := s.store.MarkDoneChatsAfterEventGap(ctx); err != nil {
+		s.logLifecycle("board_event_gap_retry_failed", lifecycleFields{"error": err})
+		return
+	}
+	s.boardEventGapPending = false
 }
 
 func (s *Service) handleSyncPollEvent(ctx context.Context, process Session, event appserver.Event, generation uint64) {
@@ -1260,7 +1285,7 @@ func (s *Service) handleSyncPollEvent(ctx context.Context, process Session, even
 		tracked := s.boardTracksThreadLocked(ctx, threadID)
 		s.syncMu.Unlock()
 		if tracked && syncEventInvalidatesSnapshot(event) {
-			s.markSyncThreadDirty(threadID)
+			s.markSyncEventDirty(threadID, event)
 		}
 		if state.State == model.SyncStateActive && syncEventMayDiscoverThread(event) {
 			s.wakeSyncReconcile()
@@ -1270,7 +1295,7 @@ func (s *Service) handleSyncPollEvent(ctx context.Context, process Session, even
 	if approval, ok := appserver.PendingApprovalFromServerRequest(event); ok {
 		s.handleSyncPendingRequestLocked(ctx, *topic, *approval)
 		s.syncMu.Unlock()
-		s.markSyncThreadDirty(threadID)
+		s.markSyncEventDirty(threadID, event)
 		return
 	}
 	if strings.EqualFold(event.Method, "serverRequest/resolved") {
@@ -1278,13 +1303,13 @@ func (s *Service) handleSyncPollEvent(ctx context.Context, process Session, even
 			_ = s.store.ExpireSyncCallbackRoutesByRequest(ctx, requestID)
 		}
 		s.syncMu.Unlock()
-		s.markSyncThreadDirty(threadID)
+		s.markSyncEventDirty(threadID, event)
 		return
 	}
 	invalidates := syncEventInvalidatesSnapshot(event)
 	s.syncMu.Unlock()
 	if invalidates {
-		s.markSyncThreadDirty(threadID)
+		s.markSyncEventDirty(threadID, event)
 	}
 }
 
@@ -1314,11 +1339,11 @@ func (s *Service) handleSyncWriterEvent(ctx context.Context, process Session, ev
 		return
 	}
 	if topic == nil || topic.WriterGeneration != generation || (state.State != model.SyncStateActive && state.State != model.SyncStateDraining) {
-		s.markSyncThreadDirty(threadID)
+		s.markSyncEventDirty(threadID, event)
 		tracked := s.boardTracksThreadLocked(ctx, threadID)
 		s.syncMu.Unlock()
 		if tracked && syncEventInvalidatesSnapshot(event) {
-			s.markSyncThreadDirty(threadID)
+			s.markSyncEventDirty(threadID, event)
 		}
 		return
 	}
@@ -1329,7 +1354,7 @@ func (s *Service) handleSyncWriterEvent(ctx context.Context, process Session, ev
 	if approval, ok := appserver.PendingApprovalFromServerRequest(event); ok {
 		s.handleSyncPendingRequestLocked(ctx, *topic, *approval)
 		s.syncMu.Unlock()
-		s.markSyncThreadDirty(threadID)
+		s.markSyncEventDirty(threadID, event)
 		return
 	}
 	if strings.EqualFold(event.Method, "serverRequest/resolved") {
@@ -1337,13 +1362,13 @@ func (s *Service) handleSyncWriterEvent(ctx context.Context, process Session, ev
 			_ = s.store.ExpireSyncCallbackRoutesByRequest(ctx, requestID)
 		}
 		s.syncMu.Unlock()
-		s.markSyncThreadDirty(threadID)
+		s.markSyncEventDirty(threadID, event)
 		return
 	}
 	invalidates := syncEventInvalidatesSnapshot(event)
 	s.syncMu.Unlock()
 	if invalidates {
-		s.markSyncThreadDirty(threadID)
+		s.markSyncEventDirty(threadID, event)
 	}
 }
 
@@ -1369,13 +1394,29 @@ func syncEventMayDiscoverThread(event appserver.Event) bool {
 		strings.Contains(method, "task_started")
 }
 
+func (s *Service) markSyncEventDirty(threadID string, event appserver.Event) {
+	method := strings.ToLower(event.Method)
+	var turnID string
+	if method == "turn/started" || strings.Contains(method, "task_started") {
+		turnID = syncEventTurnID(event)
+	}
+	s.queueSyncThreadRead(threadID, turnID)
+}
+
 func (s *Service) markSyncThreadDirty(threadID string) {
+	s.queueSyncThreadRead(threadID, "")
+}
+
+func (s *Service) queueSyncThreadRead(threadID, startedTurnID string) {
 	threadID = strings.TrimSpace(threadID)
 	if threadID == "" {
 		return
 	}
 	s.syncDirtyMu.Lock()
-	s.syncDirtyThreads[threadID] = struct{}{}
+	previous, queued := s.syncDirtyThreads[threadID]
+	if !queued || (startedTurnID != "" && !turnIDAfter(previous, startedTurnID)) {
+		s.syncDirtyThreads[threadID] = startedTurnID
+	}
 	s.syncDirtyMu.Unlock()
 	select {
 	case s.syncDirtyWake <- struct{}{}:
@@ -1405,21 +1446,37 @@ func (s *Service) syncDirtyLoop(ctx context.Context) {
 
 func (s *Service) reconcileDirtySyncThreads(ctx context.Context) {
 	s.syncDirtyMu.Lock()
-	threadIDs := make([]string, 0, len(s.syncDirtyThreads))
+	dirty := s.syncDirtyThreads
+	threadIDs := make([]string, 0, len(dirty))
 	for threadID := range s.syncDirtyThreads {
 		threadIDs = append(threadIDs, threadID)
 	}
-	s.syncDirtyThreads = map[string]struct{}{}
+	s.syncDirtyThreads = map[string]string{}
 	s.syncDirtyMu.Unlock()
 	sort.Strings(threadIDs)
 	for _, threadID := range threadIDs {
-		s.reconcileSyncThread(ctx, threadID)
+		s.reconcileSyncThread(ctx, threadID, dirty[threadID])
 	}
 }
 
-func (s *Service) reconcileSyncThread(ctx context.Context, threadID string) {
+func (s *Service) reconcileSyncThread(ctx context.Context, threadID, startedTurnID string) {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
+	if startedTurnID != "" {
+		prior, err := s.store.BoardStartedTurn(ctx, threadID)
+		if err == nil && prior != startedTurnID && !turnIDAfter(prior, startedTurnID) {
+			err = s.store.RecordBoardStartedTurn(ctx, threadID, startedTurnID)
+		}
+		if err != nil {
+			s.queueSyncThreadRead(threadID, startedTurnID)
+			return
+		}
+	}
+	if err := s.store.MarkDoneChatForPoll(ctx, threadID); err != nil {
+		s.logLifecycle("board_poll_retry_mark_failed", lifecycleFields{"thread_id": threadID, "error": err})
+		s.markSyncThreadDirty(threadID)
+		return
+	}
 	s.reconcileDetachedSyncWorkLocked(ctx)
 	state, err := s.store.GetSyncState(ctx)
 	if err != nil {
@@ -1490,8 +1547,6 @@ func (s *Service) processSyncSnapshotLocked(ctx context.Context, state model.Syn
 			return
 		}
 	}
-	current = monotonicSyncSnapshot(previous, current)
-
 	observed, observedAt, err := s.persistSyncSnapshot(ctx, topic, current)
 	if err != nil {
 		return
@@ -1513,8 +1568,8 @@ func (s *Service) processSyncSnapshotLocked(ctx context.Context, state model.Syn
 			s.deliverSyncSnapshot(ctx, forum, topic, observed, observedAt)
 		}
 	}
-	s.completeSyncTurnLocked(ctx, state, topic, current)
-	s.releaseBoardContinuationLeaseLocked(ctx, current)
+	s.completeSyncTurnLocked(ctx, state, topic, observed)
+	s.releaseBoardContinuationLeaseLocked(ctx, observed)
 	_ = s.updateSyncPollSubscriptionLocked(ctx, topic, subscriptionSnapshot)
 }
 
@@ -1555,9 +1610,16 @@ func (s *Service) persistSyncSnapshot(ctx context.Context, topic model.SyncTopic
 	if err != nil {
 		return current, time.Time{}, err
 	}
+	rawActive := terminalGateSnapshotNeedsHotPolling(&current)
+	rawTurnID := current.LatestTurnID
 	current = monotonicSyncSnapshot(previous, current)
 	observedAt := s.now().UTC()
 	compact := appserver.CompactSnapshot(previous, current, observedAt)
+	// A late active observation cannot roll back a terminal projection. Keep
+	// reading the same turn until the source also reports it settled.
+	if rawActive && rawTurnID == current.LatestTurnID && isTerminalStatus(current.LatestTurnStatus) {
+		compact.NextPollAfter = terminalGateNextPollAfter(observedAt, syncTerminalPollInterval(s.cfg.SyncPollInterval))
+	}
 	observed := current
 	_ = json.Unmarshal(compact.CompactJSON, &observed)
 	if err = s.store.UpsertThread(ctx, current.Thread); err == nil {
