@@ -7,8 +7,8 @@ import (
 
 // ParseConfig is the one-time board importer boundary. Execution no longer
 // rereads this file after the source has been imported into SQLite.
-func ParseConfig(data []byte, approvalTopicID int64) (File, error) {
-	file, _, _, err := parseFile(data, approvalTopicID)
+func ParseConfig(data []byte) (File, error) {
+	file, _, _, err := parseFile(data)
 	return file, err
 }
 
@@ -41,7 +41,7 @@ func NextOccurrence(spec, timezone, maxLateness string, now time.Time) (time.Tim
 
 func parseOccurrenceSchedule(spec, timezone, maxLateness string) (taskSchedule, *time.Location, error) {
 	raw, _ := json.Marshal(File{Version: 1, Timezone: timezone, Tasks: []Task{{ID: "board", Cron: spec, CWD: "/", Prompt: "schedule", LaunchPolicy: "telegram", Enabled: true, MaxLateness: maxLateness}}})
-	_, location, schedules, err := parseFile(raw, 1)
+	_, location, schedules, err := parseFile(raw)
 	if err != nil {
 		return taskSchedule{}, nil, err
 	}

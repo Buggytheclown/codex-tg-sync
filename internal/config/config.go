@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -89,9 +90,12 @@ type Config struct {
 	IndexRefreshInterval      time.Duration
 	DeliveryRetryBase         time.Duration
 	DeliveryMaxAttempts       int
+	telegramConfigErr         error
 }
 
 const DefaultSyncInitialTopicLimit = 5
+
+var telegramTokenPattern = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 
 var runtimeEnvPassthroughKeys = []string{
 	"HTTP_PROXY",
@@ -116,6 +120,17 @@ func Load() (Config, error) {
 	}
 	applyRuntimeEnv(values)
 	return fromSource(envSource{lookup: os.LookupEnv, file: values}), nil
+}
+
+// FromSetupValues validates values selected for the new file, using environment
+// values as defaults. The installed service reads the file in its own environment.
+func FromSetupValues(values map[string]string) Config {
+	return fromSource(envSource{file: values, lookup: func(key string) (string, bool) {
+		if strings.TrimSpace(values[key]) != "" {
+			return "", false
+		}
+		return os.LookupEnv(key)
+	}})
 }
 
 func applyRuntimeEnv(values map[string]string) {
@@ -207,6 +222,7 @@ func fromSource(source envSource) Config {
 		IndexRefreshInterval:      source.durationSeconds("CTR_GO_INDEX_REFRESH_SECONDS", 45*time.Second),
 		DeliveryRetryBase:         source.durationSeconds("CTR_GO_DELIVERY_RETRY_SECONDS", 5*time.Second),
 		DeliveryMaxAttempts:       source.int("CTR_GO_DELIVERY_MAX_ATTEMPTS", 5),
+		telegramConfigErr:         validateTelegramValues(source),
 	}
 }
 
@@ -267,7 +283,7 @@ func (c Config) MarshalJSON() ([]byte, error) {
 		ExternalApprovalPolicy:    c.ExternalApprovalPolicy,
 		ExternalApprovalsReviewer: c.ExternalApprovalsReviewer,
 		ExternalSandboxMode:       c.ExternalSandboxMode,
-		HasTelegramToken:          c.TelegramBotToken != "",
+		HasTelegramToken:          c.TelegramEnabled() && c.ValidateTelegram() == nil,
 		AllowedUserIDs:            c.AllowedUserIDs,
 		SyncGroupID:               c.SyncGroupID,
 		SyncInitialTopicLimit:     positiveOrDefault(c.SyncInitialTopicLimit, DefaultSyncInitialTopicLimit),
@@ -280,6 +296,60 @@ func (c Config) MarshalJSON() ([]byte, error) {
 		GoOS:                      runtime.GOOS,
 		GoArch:                    runtime.GOARCH,
 	})
+}
+
+func (c Config) TelegramEnabled() bool {
+	return c.SyncGroupID != 0
+}
+
+func validateTelegramValues(source envSource) error {
+	token := source.first("CTR_GO_TELEGRAM_BOT_TOKEN", "CTR_TELEGRAM_BOT_TOKEN")
+	user := source.first("CTR_GO_ALLOWED_USER_IDS", "CTR_ALLOWED_USER_IDS")
+	group := source.get("CTR_GO_SYNC_GROUP_ID")
+	topic := source.get("CTR_GO_EXTERNAL_REQUESTS_TOPIC_ID")
+	limit := source.get("CTR_GO_SYNC_INITIAL_TOPIC_LIMIT")
+	if token == "" && user == "" && group == "" && topic == "" && limit == "" {
+		return nil
+	}
+	var invalid []string
+	botID, _, _ := strings.Cut(token, ":")
+	botNumber, botErr := strconv.ParseInt(botID, 10, 64)
+	if !telegramTokenPattern.MatchString(token) || botErr != nil || botNumber <= 0 {
+		invalid = append(invalid, "CTR_GO_TELEGRAM_BOT_TOKEN")
+	}
+	if id, err := strconv.ParseInt(user, 10, 64); err != nil || id <= 0 {
+		invalid = append(invalid, "CTR_GO_ALLOWED_USER_IDS")
+	}
+	if id, err := strconv.ParseInt(group, 10, 64); err != nil || id >= 0 {
+		invalid = append(invalid, "CTR_GO_SYNC_GROUP_ID")
+	}
+	if topic != "" {
+		if id, err := strconv.ParseInt(topic, 10, 64); err != nil || id <= 0 {
+			invalid = append(invalid, "CTR_GO_EXTERNAL_REQUESTS_TOPIC_ID")
+		}
+	}
+	if limit != "" {
+		if count, err := strconv.Atoi(limit); err != nil || count <= 0 {
+			invalid = append(invalid, "CTR_GO_SYNC_INITIAL_TOPIC_LIMIT")
+		}
+	}
+	if len(invalid) != 0 {
+		return fmt.Errorf("incomplete or invalid Telegram configuration (%s): set the bot token, one user ID and the Sync group ID, or remove all Telegram settings", strings.Join(invalid, ", "))
+	}
+	return nil
+}
+
+func (c Config) ValidateTelegram() error {
+	if c.telegramConfigErr != nil {
+		return c.telegramConfigErr
+	}
+	if c.TelegramBotToken == "" && len(c.AllowedUserIDs) == 0 && !c.TelegramEnabled() && c.ExternalRequestsTopicID == 0 {
+		return nil
+	}
+	if strings.TrimSpace(c.TelegramBotToken) == "" {
+		return fmt.Errorf("CTR_GO_TELEGRAM_BOT_TOKEN is required for Telegram")
+	}
+	return c.ValidateTelegramSurface()
 }
 
 func (c Config) ValidateTelegramSurface() error {
@@ -298,6 +368,9 @@ func (c Config) ValidateTelegramSurface() error {
 func (c Config) ValidateYMessenger() error {
 	if !c.YMessengerEnabled {
 		return nil
+	}
+	if !c.TelegramEnabled() && c.YMessengerRequireApproval {
+		return fmt.Errorf("Yandex Messenger requires Telegram for manual approval. Disable CTR_GO_YMESSENGER_ENABLED for standalone board use or configure Telegram")
 	}
 	required := []struct {
 		name  string
@@ -318,10 +391,7 @@ func (c Config) ValidateYMessenger() error {
 	if c.YMessengerPollInterval <= 0 {
 		return fmt.Errorf("CTR_GO_YMESSENGER_POLL_SECONDS must be positive")
 	}
-	if c.SyncGroupID == 0 {
-		return fmt.Errorf("CTR_GO_SYNC_GROUP_ID is required when YMessenger is enabled")
-	}
-	if c.ExternalRequestsTopicID == 0 {
+	if c.TelegramEnabled() && c.ExternalRequestsTopicID == 0 {
 		return fmt.Errorf("CTR_GO_EXTERNAL_REQUESTS_TOPIC_ID is required when YMessenger is enabled")
 	}
 	return c.validateExternalRequestPermissions()
@@ -360,10 +430,7 @@ func (c Config) ValidateArcanumReview() error {
 	if c.ArcanumReviewPollInterval <= 0 {
 		return fmt.Errorf("CTR_GO_ARCANUM_REVIEW_POLL_SECONDS must be positive")
 	}
-	if c.SyncGroupID == 0 {
-		return fmt.Errorf("CTR_GO_SYNC_GROUP_ID is required when Arcanum review polling is enabled")
-	}
-	if c.ExternalRequestsTopicID == 0 {
+	if c.TelegramEnabled() && c.ExternalRequestsTopicID == 0 {
 		return fmt.Errorf("CTR_GO_EXTERNAL_REQUESTS_TOPIC_ID is required when Arcanum review polling is enabled")
 	}
 	if !filepath.IsAbs(c.ArcanumReviewCWD) {

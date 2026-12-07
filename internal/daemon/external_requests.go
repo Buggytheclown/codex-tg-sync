@@ -48,14 +48,19 @@ func (s *Service) finishExternalRequestIngest(ctx context.Context, requests []mo
 
 func (s *Service) processExternalLaunchRequests(ctx context.Context) {
 	s.externalRequestMu.Lock()
-	s.reconcileDurableExternalLaunchReceipts(ctx)
-	requestIDs := make([]string, 0)
-	state, stateErr := s.store.GetSyncState(ctx)
-	if stateErr != nil {
-		s.logLifecycle("external_launch_state_read_failed", lifecycleFields{"error": stateErr})
+	telegramEnabled := s.cfg.TelegramEnabled()
+	autoAdmission := !telegramEnabled
+	if telegramEnabled {
+		s.reconcileDurableExternalLaunchReceipts(ctx)
+		state, err := s.store.GetSyncState(ctx)
+		if err != nil {
+			s.logLifecycle("external_launch_state_read_failed", lifecycleFields{"error": err})
+		}
+		autoAdmission = state.State == model.SyncStateActive
 	}
-	if state.State == model.SyncStateActive {
-		autoRequests, listErr := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 20)
+	requestIDs := make([]string, 0)
+	if autoAdmission {
+		autoRequests, listErr := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 20, telegramEnabled)
 		if listErr != nil {
 			s.logLifecycle("external_launch_auto_list_failed", lifecycleFields{"error": listErr})
 		}
@@ -77,6 +82,9 @@ func (s *Service) processExternalLaunchRequests(ctx context.Context) {
 	s.externalRequestMu.Unlock()
 	for _, requestID := range requestIDs {
 		s.startExternalLaunchDispatch(requestID)
+	}
+	if !telegramEnabled {
+		return
 	}
 	s.externalRequestMu.Lock()
 	s.renderExternalLaunchRequestsLocked(ctx, sender)

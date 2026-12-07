@@ -239,6 +239,9 @@ export function taskSourceKind(task: Task | TaskCard, source?: Task | TaskCard):
 }
 export const executionLabel = (task: Pick<Task, "execution">): string => {
   const status = task.execution?.last_seen_turn_status?.toLowerCase();
+  const threadStatus = task.execution?.last_seen_thread_status?.toLowerCase() || "";
+  if ([threadStatus, status].some(value => value?.includes("waitingonapproval"))) return "Waiting for permission";
+  if ([threadStatus, status].some(value => value?.includes("waitingonuserinput") || value?.includes("waitingoninput"))) return "Waiting for input";
   if (
     status === "inprogress" ||
     status === "in_progress" ||

@@ -48,20 +48,24 @@ var errLaunchSyncInactive = errors.New("Sync is inactive")
 // Both approval surfaces enter here with taskLaunchMu held. Dispatch repeats
 // the Sync and request checks under its own gates before contacting Codex.
 func (s *Service) acceptExternalLaunchStartLocked(ctx context.Context, requestID string) (bool, error) {
-	state, err := s.store.GetSyncState(ctx)
-	if err != nil {
-		return false, err
-	}
-	if state.State != model.SyncStateActive {
-		_ = s.store.NoteExternalLaunchRequestPendingError(ctx, requestID, "sync_inactive", "Sync is inactive; enable Sync and press Start again.")
-		s.wakeExternalLaunchRenderer()
-		return false, errLaunchSyncInactive
+	if s.cfg.TelegramEnabled() {
+		state, err := s.store.GetSyncState(ctx)
+		if err != nil {
+			return false, err
+		}
+		if state.State != model.SyncStateActive {
+			_ = s.store.NoteExternalLaunchRequestPendingError(ctx, requestID, "sync_inactive", "Sync is inactive; enable Sync and press Start again.")
+			s.wakeExternalLaunchRenderer()
+			return false, errLaunchSyncInactive
+		}
 	}
 	claimed, err := s.store.ClaimExternalLaunchRequest(ctx, requestID)
 	if err != nil || !claimed {
 		return claimed, err
 	}
-	_ = s.store.ExpireExternalLaunchCallbackRoutes(ctx, requestID)
+	if s.cfg.TelegramEnabled() {
+		_ = s.store.ExpireExternalLaunchCallbackRoutes(ctx, requestID)
+	}
 	s.wakeExternalLaunchRenderer()
 	s.startExternalLaunchDispatch(requestID)
 	return true, nil

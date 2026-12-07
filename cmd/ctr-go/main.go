@@ -101,10 +101,7 @@ func runDaemon(cfg config.Config) error {
 		return err
 	}
 
-	if strings.TrimSpace(cfg.TelegramBotToken) == "" {
-		return errors.New("CTR_GO_TELEGRAM_BOT_TOKEN or CTR_TELEGRAM_BOT_TOKEN must be set")
-	}
-	if err := cfg.ValidateTelegramSurface(); err != nil {
+	if err := cfg.ValidateTelegram(); err != nil {
 		return err
 	}
 	if err := cfg.ValidateYMessenger(); err != nil {
@@ -141,13 +138,16 @@ func runDaemon(cfg config.Config) error {
 		service.SetExternalReplySender(ymessenger.NewClient(cfg.YMessengerOAuthTeamToken))
 	}
 
-	bot, err := telegram.NewBot(cfg, service, logger)
-	if err != nil {
-		return err
-	}
-	service.SetSender(bot)
-	if err := bot.Start(ctx); err != nil {
-		return err
+	var bot *telegram.Bot
+	if cfg.TelegramEnabled() {
+		bot, err = telegram.NewBot(cfg, service, logger)
+		if err != nil {
+			return err
+		}
+		service.SetSender(bot)
+		if err := bot.Start(ctx); err != nil {
+			return err
+		}
 	}
 	if err := service.Start(ctx); err != nil {
 		return err
@@ -221,6 +221,11 @@ func runDaemon(cfg config.Config) error {
 		}
 	})
 	service.FinishStartup(ctx)
+	if bot == nil {
+		logger.Print("ctr-go daemon running without Telegram")
+		<-ctx.Done()
+		return nil
+	}
 	logger.Printf("ctr-go daemon running with %s", bot.String())
 	return bot.Run(ctx)
 }
@@ -385,7 +390,8 @@ func runStatus(cfg config.Config, out io.Writer) error {
 		fmt.Sprintf("DB: %s", cfg.Paths.DBPath),
 		fmt.Sprintf("Codex bin: %s", cfg.CodexBin),
 		fmt.Sprintf("Control API: %s", formatOptional(cfg.ControlAPIListen, "off")),
-		fmt.Sprintf("Telegram configured: %t", strings.TrimSpace(cfg.TelegramBotToken) != ""),
+		"Telegram: " + telegramConfigStatus(cfg),
+		"App Server: " + formatOptional(state["appserver.poll_connected"], "not checked"),
 		fmt.Sprintf("YMessenger launch requests: %s", map[bool]string{true: "enabled", false: "off"}[cfg.YMessengerEnabled]),
 		fmt.Sprintf("YMessenger approval required: %t", cfg.YMessengerRequireApproval),
 		fmt.Sprintf("Allowed users: %s", formatIDs(cfg.AllowedUserIDs)),
@@ -419,6 +425,16 @@ func formatOptional(value, fallback string) string {
 	return value
 }
 
+func telegramConfigStatus(cfg config.Config) string {
+	if err := cfg.ValidateTelegram(); err != nil {
+		return err.Error()
+	}
+	if cfg.TelegramEnabled() {
+		return "configured"
+	}
+	return "disabled (standalone)"
+}
+
 func runDoctor(cfg config.Config, out io.Writer) error {
 	service, err := daemon.New(cfg)
 	if err != nil {
@@ -432,6 +448,7 @@ func runDoctor(cfg config.Config, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	doctor["telegram"] = telegramConfigStatus(cfg)
 	encoded, err := json.MarshalIndent(doctor, "", "  ")
 	if err != nil {
 		return err
@@ -488,23 +505,26 @@ func runInit(args []string, in io.Reader, out io.Writer) error {
 
 	reader := bufio.NewReader(in)
 	_, _ = fmt.Fprintln(out, "This writes a local codex-tg config file. Keep it private.")
-	token, err := promptRequired(reader, out, "Telegram bot token")
+	token, err := prompt(reader, out, "Telegram bot token (leave blank for standalone)", "")
 	if err != nil {
 		return err
 	}
-	allowedUsers, err := promptRequired(reader, out, "Allowed Telegram user id")
-	if err != nil {
+	values := make(map[string]string)
+	if token != "" {
+		values["CTR_GO_TELEGRAM_BOT_TOKEN"] = token
+		for _, field := range []struct{ key, label string }{
+			{"CTR_GO_ALLOWED_USER_IDS", "Allowed Telegram user id"},
+			{"CTR_GO_SYNC_GROUP_ID", "Sync forum group id"},
+		} {
+			value, err := promptRequired(reader, out, field.label)
+			if err != nil {
+				return err
+			}
+			values[field.key] = value
+		}
+	}
+	if err := validateSetupIntegrations(values); err != nil {
 		return err
-	}
-	if err := validateTelegramUserID(allowedUsers); err != nil {
-		return fmt.Errorf("Allowed Telegram user id: %w", err)
-	}
-	syncGroupID, err := promptRequired(reader, out, "Sync forum group id")
-	if err != nil {
-		return err
-	}
-	if err := validateSyncGroupID(syncGroupID); err != nil {
-		return fmt.Errorf("Sync forum group id: %w", err)
 	}
 	defaultCWD, err := prompt(reader, out, "Default cwd", cwd)
 	if err != nil {
@@ -518,14 +538,9 @@ func runInit(args []string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	values := map[string]string{
-		"CTR_GO_TELEGRAM_BOT_TOKEN": token,
-		"CTR_GO_ALLOWED_USER_IDS":   allowedUsers,
-		"CTR_GO_SYNC_GROUP_ID":      syncGroupID,
-		"CTR_GO_DEFAULT_CWD":        defaultCWD,
-		"CTR_GO_CODEX_CHATS_ROOT":   chatsRoot,
-		"CTR_GO_CODEX_BIN":          selectedCodexBin,
-	}
+	values["CTR_GO_DEFAULT_CWD"] = defaultCWD
+	values["CTR_GO_CODEX_CHATS_ROOT"] = chatsRoot
+	values["CTR_GO_CODEX_BIN"] = selectedCodexBin
 	if err := writeConfigEnv(path, values, force); err != nil {
 		return err
 	}
@@ -585,7 +600,7 @@ func writeConfigEnv(path string, values map[string]string, force bool) error {
 	}
 	sort.Strings(keys)
 	_, _ = fmt.Fprintln(file, "# codex-tg local configuration")
-	_, _ = fmt.Fprintln(file, "# Keep this file private. It contains Telegram credentials.")
+	_, _ = fmt.Fprintln(file, "# Keep this config file private.")
 	for _, key := range keys {
 		_, _ = fmt.Fprintf(file, "%s=%s\n", key, strconv.Quote(values[key]))
 	}

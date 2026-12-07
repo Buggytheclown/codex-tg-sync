@@ -18,10 +18,16 @@ import (
 )
 
 type Store struct {
-	db                    *sql.DB
-	taskValidatorMu       sync.RWMutex
-	taskValidator         func(model.TaskPolling) error
-	taskExecutionDefaults model.TaskExecutionSettings
+	db                         *sql.DB
+	taskValidatorMu            sync.RWMutex
+	taskValidator              func(model.TaskPolling) error
+	taskExecutionDefaults      model.TaskExecutionSettings
+	boardLaunchWithoutTelegram bool
+}
+
+// AllowBoardLaunchWithoutTelegram is set during daemon construction, before the store is shared.
+func (s *Store) AllowBoardLaunchWithoutTelegram() {
+	s.boardLaunchWithoutTelegram = true
 }
 
 var telegramBotCredentialPattern = regexp.MustCompile(`bot[0-9]+:[A-Za-z0-9_-]+`)

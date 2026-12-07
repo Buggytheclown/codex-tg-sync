@@ -154,7 +154,7 @@ func TestExternalAckIsDurableRetryableAndRejectedRequestIsNotRendered(t *testing
 	if err != nil || len(telegram) != 0 {
 		t.Fatalf("rejected request leaked to Telegram approval: %#v err=%v", telegram, err)
 	}
-	auto, err := store.ListExternalLaunchRequestsForAutoStart(ctx, 10)
+	auto, err := store.ListExternalLaunchRequestsForAutoStart(ctx, 10, true)
 	if err != nil || len(auto) != 0 {
 		t.Fatalf("rejected request leaked to auto-start: %#v err=%v", auto, err)
 	}
@@ -353,14 +353,14 @@ func TestAutoStartTelegramVisibilityAppliesOnlyToNewMarkedRequests(t *testing.T)
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("new auto-start visibility=%#v err=%v", pending, err)
 	}
-	auto, err := store.ListExternalLaunchRequestsForAutoStart(ctx, 10)
+	auto, err := store.ListExternalLaunchRequestsForAutoStart(ctx, 10, true)
 	if err != nil || len(auto) != 0 {
 		t.Fatalf("auto-start became claimable before Telegram visibility: %#v err=%v", auto, err)
 	}
 	if err := recordTelegramLaunchFixture(store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
-	auto, err = store.ListExternalLaunchRequestsForAutoStart(ctx, 10)
+	auto, err = store.ListExternalLaunchRequestsForAutoStart(ctx, 10, true)
 	if err != nil || len(auto) != 1 || auto[0].TelegramMessageID != 501 {
 		t.Fatalf("visible auto-start request not claimable: %#v err=%v", auto, err)
 	}

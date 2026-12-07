@@ -20,14 +20,17 @@ func (s *Service) syncRPCContextLocked(ctx context.Context, sessionID string) co
 			if method != "turn/start" && method != "turn/steer" && method != "thread/start" {
 				return nil
 			}
-			state, err := s.store.GetSyncState(ctx)
-			if err != nil {
-				return err
+			id, external := ctx.Value(syncExternalRequestKey{}).(string)
+			if !external || s.cfg.TelegramEnabled() {
+				state, err := s.store.GetSyncState(ctx)
+				if err != nil {
+					return err
+				}
+				if state.SessionID != sessionID || state.State != model.SyncStateActive {
+					return errSyncCommandNotSent
+				}
 			}
-			if state.SessionID != sessionID || state.State != model.SyncStateActive {
-				return errSyncCommandNotSent
-			}
-			if id, ok := ctx.Value(syncExternalRequestKey{}).(string); ok {
+			if external {
 				request, err := s.store.GetExternalLaunchRequest(ctx, id)
 				if err != nil {
 					return err

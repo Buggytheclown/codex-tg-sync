@@ -27,20 +27,24 @@ func (s *Service) dispatchExternalLaunchRequest(ctx context.Context, requestID s
 		return
 	}
 	defer s.finishExternalLaunchDispatch()
-	state, err := s.store.GetSyncState(ctx)
-	if err != nil {
-		return
-	}
+	var sessionID string
 	// A previously admitted launch needs no Telegram IO or presentation readiness.
-	if state.State != model.SyncStateActive || state.ChatID != s.cfg.SyncGroupID || state.SecurityState != model.SyncSecurityValid {
-		_, _ = s.store.ResetExternalLaunchRequestPending(ctx, request.ID, "sync_inactive", continuationRetryText(*request, "Sync is inactive; enable Sync and press Start again.", "Sync is inactive; the request will start after Sync is enabled."))
-		return
+	if s.cfg.TelegramEnabled() {
+		state, err := s.store.GetSyncState(ctx)
+		if err != nil {
+			return
+		}
+		if !s.externalLaunchSyncActive(state) {
+			_, _ = s.store.ResetExternalLaunchRequestPending(ctx, request.ID, "sync_inactive", continuationRetryText(*request, "Sync is inactive; enable Sync and press Start again.", "Sync is inactive; the request will start after Sync is enabled."))
+			return
+		}
+		sessionID = state.SessionID
 	}
 	if request.DispatchPhase != model.ExternalDispatchNotSent && request.DispatchPhase != model.ExternalDispatchThreadReady {
 		return
 	}
 	if request.TargetThreadID != "" || request.ThreadID != "" {
-		s.dispatchExternalContinuationLocked(ctx, *request)
+		s.dispatchExternalContinuationLocked(ctx, *request, sessionID)
 		return
 	}
 	permissions := appserver.ThreadStartOptions{ApprovalPolicy: frozenExternalSetting(request.ApprovalPolicy, s.cfg.ExternalApprovalPolicy), ApprovalsReviewer: frozenExternalSetting(request.ApprovalsReviewer, s.cfg.ExternalApprovalsReviewer), SandboxMode: frozenExternalSetting(request.SandboxMode, s.cfg.ExternalSandboxMode)}
@@ -55,7 +59,7 @@ func (s *Service) dispatchExternalLaunchRequest(ctx context.Context, requestID s
 		s.failExternalDispatch(ctx, *request, "journal_persistence", err, false)
 		return
 	}
-	rpcCtx := s.syncRPCContextLocked(ctx, state.SessionID)
+	rpcCtx := s.syncRPCContextLocked(ctx, sessionID)
 	payload, startErr := lease.Process.ThreadStart(rpcCtx, request.CWD, permissions)
 	if startErr != nil {
 		unknown := syncDispatchAmbiguous(startErr, "")
@@ -128,17 +132,17 @@ func frozenExternalSetting(value *string, fallback string) string {
 	return fallback
 }
 
-func (s *Service) dispatchExternalContinuationLocked(ctx context.Context, r model.ExternalLaunchRequest) {
+func (s *Service) externalLaunchSyncActive(state model.SyncState) bool {
+	return state.State == model.SyncStateActive && state.ChatID == s.cfg.SyncGroupID && state.SecurityState == model.SyncSecurityValid
+}
+
+func (s *Service) dispatchExternalContinuationLocked(ctx context.Context, r model.ExternalLaunchRequest, sessionID string) {
 	threadID := strings.TrimSpace(r.ThreadID)
 	if threadID == "" {
 		threadID = strings.TrimSpace(r.TargetThreadID)
 	}
 	if r.TargetThreadID != "" && threadID != r.TargetThreadID {
 		s.failExternalDispatch(ctx, r, "target_thread", fmt.Errorf("continuation target changed"), false)
-		return
-	}
-	admitted, admissionErr := s.store.GetSyncState(ctx)
-	if admissionErr != nil {
 		return
 	}
 	waited, waitErr := s.waitSyncWriterCleanupLocked(ctx, threadID)
@@ -152,26 +156,34 @@ func (s *Service) dispatchExternalContinuationLocked(ctx context.Context, r mode
 		}
 		r = *latest
 	}
-	state, err := s.store.GetSyncState(ctx)
-	if err != nil {
-		return
-	}
-	if state.SessionID != admitted.SessionID || state.State != model.SyncStateActive || state.ChatID != s.cfg.SyncGroupID || state.SecurityState != model.SyncSecurityValid {
-		_, _ = s.store.ResetExternalLaunchRequestPending(ctx, r.ID, "sync_inactive", "Sync changed before dispatch; press Start again in the current session.")
-		return
+	if s.cfg.TelegramEnabled() {
+		state, err := s.store.GetSyncState(ctx)
+		if err != nil {
+			return
+		}
+		if state.SessionID != sessionID || !s.externalLaunchSyncActive(state) {
+			_, _ = s.store.ResetExternalLaunchRequestPending(ctx, r.ID, "sync_inactive", "Sync changed before dispatch; press Start again in the current session.")
+			return
+		}
 	}
 	if r.DispatchPhase != model.ExternalDispatchNotSent && r.DispatchPhase != model.ExternalDispatchThreadReady {
 		return
 	}
-	ctx = s.syncRPCContextLocked(ctx, state.SessionID)
+	ctx = s.syncRPCContextLocked(ctx, sessionID)
+	busyText := "The target chat is busy. Approve this launch again when it is idle."
+	unavailableText := "App Server is unavailable. Approve this launch again once it reconnects."
+	if s.cfg.TelegramEnabled() {
+		busyText = "The target chat is busy; press Start again when it is idle."
+		unavailableText = "App Server is unavailable; press Start after connectivity returns."
+	}
 	busy := func() {
-		_, _ = s.store.ResetExternalLaunchRequestPending(ctx, r.ID, "thread_busy", continuationRetryText(r, "The target chat is busy; press Start again when it is idle.", "The target chat is busy; the prompt will start automatically when it is idle."))
+		_, _ = s.store.ResetExternalLaunchRequestPending(ctx, r.ID, "thread_busy", continuationRetryText(r, busyText, "The target chat is busy; the prompt will start automatically when it is idle."))
 	}
 	s.mu.RLock()
 	poll, connected := s.poll, s.pollConnected
 	s.mu.RUnlock()
 	if poll == nil || !connected {
-		_, _ = s.store.ResetExternalLaunchRequestPending(ctx, r.ID, "appserver_unavailable", "App Server is unavailable; press Start after connectivity returns.")
+		_, _ = s.store.ResetExternalLaunchRequestPending(ctx, r.ID, "appserver_unavailable", continuationRetryText(r, unavailableText, "App Server is unavailable. The prompt will start automatically once it reconnects."))
 		return
 	}
 	current, err := readAuthoritativeSyncSnapshot(ctx, poll, threadID)
@@ -277,7 +289,9 @@ func (s *Service) startExternalTurnLocked(ctx context.Context, r model.ExternalL
 		s.failExternalDispatch(ctx, r, "persistence_unknown", err, true)
 		return
 	}
-	_ = s.markTelegramOriginTurn(ctx, r.ThreadID, turnID)
+	if s.cfg.TelegramEnabled() {
+		_ = s.markTelegramOriginTurn(ctx, r.ThreadID, turnID)
+	}
 	if err = s.syncWriter.MarkActive(lease); err != nil {
 		_ = s.syncWriter.MarkUncertain(lease)
 		s.logLifecycle("external_ownership_confirmation_failed", lifecycleFields{"request_id": r.ID, "thread_id": r.ThreadID, "turn_id": turnID, "error": err})
@@ -287,10 +301,14 @@ func (s *Service) startExternalTurnLocked(ctx context.Context, r model.ExternalL
 		s.logLifecycle("external_completion_persistence_failed", lifecycleFields{"request_id": r.ID, "thread_id": r.ThreadID, "turn_id": turnID, "error": err})
 		return
 	}
-	state, _ := s.store.GetSyncState(ctx)
-	s.attachExternalTopicOwnerLocked(ctx, state.SessionID, r.ThreadID)
+	if s.cfg.TelegramEnabled() {
+		state, _ := s.store.GetSyncState(ctx)
+		s.attachExternalTopicOwnerLocked(ctx, state.SessionID, r.ThreadID)
+	}
 	s.ensureStartedTurnSnapshot(ctx, &thread, turnID)
-	s.enqueueSyncDelivery(r.ThreadID)
+	if s.cfg.TelegramEnabled() {
+		s.enqueueSyncDelivery(r.ThreadID)
+	}
 	s.markSyncThreadDirty(r.ThreadID)
 	s.queueExternalReplyFromStoredSnapshot(ctx, r.ThreadID)
 }

@@ -41,7 +41,7 @@ func TestSourceLaunchPolicyTrimsSourceNameUsesActualAuthorAndContinuationStaysMa
 				t.Fatalf("sender=%q", req.Sender)
 			}
 			if tc.auto {
-				auto, _ := s.ListExternalLaunchRequestsForAutoStart(ctx, 100)
+				auto, _ := s.ListExternalLaunchRequestsForAutoStart(ctx, 100, true)
 				if len(auto) != 0 {
 					t.Fatal("auto start available before visible card")
 				}

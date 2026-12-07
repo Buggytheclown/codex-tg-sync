@@ -19,6 +19,7 @@ func TestServiceInstallNonInteractiveWritesConfigAndLaunchAgent(t *testing.T) {
 	t.Setenv("HOME", dir)
 	binary := os.Args[0]
 	token := "123456:abcdefghijklmnopqrstuvwxyz"
+	t.Setenv("CTR_GO_TELEGRAM_BOT_TOKEN", "stale-token")
 	var out bytes.Buffer
 
 	err := runWithIO([]string{
@@ -82,6 +83,24 @@ func TestServiceInstallNonInteractiveWritesConfigAndLaunchAgent(t *testing.T) {
 		if !strings.Contains(plistText, want) {
 			t.Fatalf("plist missing %q:\n%s", want, plistText)
 		}
+	}
+}
+
+func TestServiceInstallNonInteractiveWithoutTelegram(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.env")
+	t.Setenv("CTR_GO_HOME", filepath.Join(dir, "home"))
+	t.Setenv("HOME", dir)
+	var out bytes.Buffer
+	if err := runWithIO([]string{
+		"service", "install", "--non-interactive", "--config", path,
+		"--codex-bin", os.Args[0], "--ctr-go-bin", os.Args[0],
+	}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(data), "TELEGRAM_BOT_TOKEN") || !strings.Contains(out.String(), "disabled (standalone)") {
+		t.Fatalf("standalone install summary=%q read error=%v", out.String(), err)
 	}
 }
 
@@ -216,19 +235,23 @@ func TestServiceInstallInteractiveWizardRetriesInvalidValues(t *testing.T) {
 	}
 }
 
-func TestServiceInstallNonInteractiveReportsMissingFlags(t *testing.T) {
+func TestServiceInstallNonInteractiveRejectsPartialTelegramConfig(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CTR_GO_HOME", filepath.Join(dir, "home"))
 	t.Setenv("HOME", dir)
 
-	err := runWithIO([]string{"service", "install", "--non-interactive", "--config", filepath.Join(dir, "config.env")}, strings.NewReader(""), io.Discard)
+	path := filepath.Join(dir, "config.env")
+	err := runWithIO([]string{"service", "install", "--non-interactive", "--config", path, "--allowed-user-ids", "42"}, strings.NewReader(""), io.Discard)
 	if err == nil {
 		t.Fatal("service install succeeded, want missing values error")
 	}
-	for _, want := range []string{"--telegram-bot-token", "--allowed-user-ids", "--sync-group-id"} {
+	for _, want := range []string{"CTR_GO_TELEGRAM_BOT_TOKEN", "CTR_GO_SYNC_GROUP_ID"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error missing %q: %v", want, err)
 		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("partial config wrote a file: stat error %v", err)
 	}
 }
 

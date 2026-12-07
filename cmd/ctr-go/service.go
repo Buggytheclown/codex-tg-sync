@@ -174,9 +174,7 @@ func runServiceInstall(args []string, in io.Reader, out io.Writer) error {
 		_, _ = fmt.Fprintf(out, "Enabled login item: %s\n", paths.LoginPlistPath)
 	}
 	_, _ = fmt.Fprintln(out, "\nSetup summary")
-	_, _ = fmt.Fprintln(out, "  Telegram bot token: configured")
-	_, _ = fmt.Fprintf(out, "  Allowed users: %s\n", values["CTR_GO_ALLOWED_USER_IDS"])
-	_, _ = fmt.Fprintf(out, "  Sync group: %s\n", values["CTR_GO_SYNC_GROUP_ID"])
+	_, _ = fmt.Fprintf(out, "  Telegram: %s\n", telegramConfigStatus(config.FromSetupValues(values)))
 	_, _ = fmt.Fprintf(out, "  Default cwd: %s\n", values["CTR_GO_DEFAULT_CWD"])
 	_, _ = fmt.Fprintf(out, "  Codex Chats root: %s\n", values["CTR_GO_CODEX_CHATS_ROOT"])
 	_, _ = fmt.Fprintf(out, "  Codex binary: %s\n", values["CTR_GO_CODEX_BIN"])
@@ -197,7 +195,7 @@ func runServiceInstall(args []string, in io.Reader, out io.Writer) error {
 func serviceConfigValues(values map[string]string) map[string]string {
 	out := make(map[string]string, len(values))
 	for key, value := range values {
-		if key == "CTR_GO_CTR_GO_BIN" {
+		if key == "CTR_GO_CTR_GO_BIN" || value == "" {
 			continue
 		}
 		out[key] = value
@@ -218,9 +216,12 @@ func collectServiceInstallValues(opts serviceInstallOptions, existing map[string
 	for key, value := range existing {
 		values[key] = value
 	}
-	values["CTR_GO_TELEGRAM_BOT_TOKEN"] = strings.TrimSpace(firstNonEmpty(opts.TelegramToken, existing["CTR_GO_TELEGRAM_BOT_TOKEN"]))
-	values["CTR_GO_ALLOWED_USER_IDS"] = strings.TrimSpace(firstNonEmpty(opts.AllowedUserIDs, existing["CTR_GO_ALLOWED_USER_IDS"]))
-	values["CTR_GO_SYNC_GROUP_ID"] = strings.TrimSpace(firstNonEmpty(opts.SyncGroupID, existing["CTR_GO_SYNC_GROUP_ID"]))
+	for _, key := range []string{"CTR_GO_TELEGRAM_BOT_TOKEN", "CTR_GO_ALLOWED_USER_IDS", "CTR_GO_SYNC_GROUP_ID", "CTR_TELEGRAM_BOT_TOKEN", "CTR_ALLOWED_USER_IDS", "CTR_GO_EXTERNAL_REQUESTS_TOPIC_ID", "CTR_GO_SYNC_INITIAL_TOPIC_LIMIT"} {
+		values[key] = strings.TrimSpace(firstNonEmpty(os.Getenv(key), values[key]))
+	}
+	values["CTR_GO_TELEGRAM_BOT_TOKEN"] = strings.TrimSpace(firstNonEmpty(opts.TelegramToken, values["CTR_GO_TELEGRAM_BOT_TOKEN"]))
+	values["CTR_GO_ALLOWED_USER_IDS"] = strings.TrimSpace(firstNonEmpty(opts.AllowedUserIDs, values["CTR_GO_ALLOWED_USER_IDS"]))
+	values["CTR_GO_SYNC_GROUP_ID"] = strings.TrimSpace(firstNonEmpty(opts.SyncGroupID, values["CTR_GO_SYNC_GROUP_ID"]))
 	values["CTR_GO_DEFAULT_CWD"] = strings.TrimSpace(firstNonEmpty(opts.DefaultCWD, existing["CTR_GO_DEFAULT_CWD"], cwd))
 	values["CTR_GO_CODEX_CHATS_ROOT"] = strings.TrimSpace(firstNonEmpty(opts.CodexChatsRoot, existing["CTR_GO_CODEX_CHATS_ROOT"], config.DefaultCodexChatsRoot()))
 	values["CTR_GO_CODEX_BIN"] = strings.TrimSpace(firstNonEmpty(opts.CodexBin, existing["CTR_GO_CODEX_BIN"], codexBin))
@@ -249,8 +250,7 @@ func runServiceWizard(values map[string]string, in io.Reader, out io.Writer) (ma
 			Key:      "CTR_GO_TELEGRAM_BOT_TOKEN",
 			Step:     "1/6",
 			Label:    "Telegram bot token",
-			Help:     "Create it with @BotFather. Example format: 123456789:AA...",
-			Required: true,
+			Help:     "Leave blank for standalone, or create a bot with @BotFather.",
 			Secret:   true,
 			Validate: validateTokenLike,
 		},
@@ -297,6 +297,16 @@ func runServiceWizard(values map[string]string, in io.Reader, out io.Writer) (ma
 	}
 	for _, field := range fields {
 		current := values[field.Key]
+		if field.Key == "CTR_GO_TELEGRAM_BOT_TOKEN" && current == "" && values["CTR_TELEGRAM_BOT_TOKEN"] != "" {
+			continue
+		}
+		if field.Key == "CTR_GO_ALLOWED_USER_IDS" && current == "" && values["CTR_ALLOWED_USER_IDS"] != "" {
+			continue
+		}
+		if (field.Key == "CTR_GO_ALLOWED_USER_IDS" || field.Key == "CTR_GO_SYNC_GROUP_ID") &&
+			values["CTR_GO_TELEGRAM_BOT_TOKEN"] == "" && values["CTR_TELEGRAM_BOT_TOKEN"] == "" {
+			continue
+		}
 		value, err := promptWizardField(reader, in, out, field, current)
 		if err != nil {
 			return nil, err
@@ -335,7 +345,7 @@ func promptWizardField(reader *bufio.Reader, in io.Reader, out io.Writer, field 
 			_, _ = fmt.Fprintln(out, "  Value is required. Please try again.")
 			continue
 		}
-		if field.Validate != nil {
+		if field.Validate != nil && (field.Required || value != "") {
 			if err := field.Validate(value); err != nil {
 				_, _ = fmt.Fprintf(out, "  %v\n", err)
 				continue
@@ -377,14 +387,14 @@ func readWizardValue(reader *bufio.Reader, in io.Reader, out io.Writer, field wi
 }
 
 func validateServiceValues(values map[string]string) (map[string]string, error) {
+	if err := validateSetupIntegrations(values); err != nil {
+		return nil, err
+	}
 	required := map[string]string{
-		"CTR_GO_TELEGRAM_BOT_TOKEN": "--telegram-bot-token",
-		"CTR_GO_ALLOWED_USER_IDS":   "--allowed-user-ids",
-		"CTR_GO_SYNC_GROUP_ID":      "--sync-group-id",
-		"CTR_GO_DEFAULT_CWD":        "--default-cwd",
-		"CTR_GO_CODEX_CHATS_ROOT":   "--codex-chats-root",
-		"CTR_GO_CODEX_BIN":          "--codex-bin",
-		"CTR_GO_CTR_GO_BIN":         "--ctr-go-bin",
+		"CTR_GO_DEFAULT_CWD":      "--default-cwd",
+		"CTR_GO_CODEX_CHATS_ROOT": "--codex-chats-root",
+		"CTR_GO_CODEX_BIN":        "--codex-bin",
+		"CTR_GO_CTR_GO_BIN":       "--ctr-go-bin",
 	}
 	var missing []string
 	for key, flagName := range required {
@@ -399,9 +409,6 @@ func validateServiceValues(values map[string]string) (map[string]string, error) 
 		key string
 		fn  func(string) error
 	}{
-		{"CTR_GO_TELEGRAM_BOT_TOKEN", validateTokenLike},
-		{"CTR_GO_ALLOWED_USER_IDS", validateTelegramUserID},
-		{"CTR_GO_SYNC_GROUP_ID", validateSyncGroupID},
 		{"CTR_GO_DEFAULT_CWD", validateDirectory},
 		{"CTR_GO_CODEX_CHATS_ROOT", validateNonEmpty},
 		{"CTR_GO_CODEX_BIN", validateExecutableRef},
@@ -412,6 +419,17 @@ func validateServiceValues(values map[string]string) (map[string]string, error) 
 		}
 	}
 	return values, nil
+}
+
+func validateSetupIntegrations(values map[string]string) error {
+	cfg := config.FromSetupValues(values)
+	if err := cfg.ValidateTelegram(); err != nil {
+		return err
+	}
+	if err := cfg.ValidateYMessenger(); err != nil {
+		return err
+	}
+	return cfg.ValidateArcanumReview()
 }
 
 func runServiceStart(out io.Writer) error {

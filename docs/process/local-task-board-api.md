@@ -39,9 +39,10 @@ New launches resolve current defaults and freeze the settings with the request.
 202 when the daemon claims the request. Both the compact card and the full
 task report `can_approve` for eligible manual requests. A pending request can
 also report `error_summary` when the launch needs attention. Requests for
-another card return 404. Stale or ineligible requests and inactive Sync
-return 409. The client refreshes both task views after the response. A
-successful claim starts asynchronous dispatch using the saved settings.
+another card return 404. Stale or ineligible requests return 409. With Telegram
+configured, inactive Sync also returns 409. The client refreshes both task
+views after the response. A successful claim starts asynchronous dispatch
+using the saved settings.
 Observe the request state to confirm that Codex started the turn.
 
 ## Integration details
@@ -62,7 +63,7 @@ Daemon MoveTask runs under the same claim/dispatch mutex. It dismisses pending/s
 
 Startup upgrades legacy create_task action references by copying the referenced template definition into action.child_definition and removing template_id, in one transaction. It never derives child settings from source.config or rewrites ordinary task configs/requests. Reopening preserves edited owned definitions. Existing source events supply source_task_id provenance. Legacy template storage remains inert; /v1/task-templates routes return 404.
 
-Source polling.action.initial_launch is optional `{mode:"manual"|"trusted_authors"|"auto", authors?:string[]}`. Missing policy is manual. trusted_authors is valid only for PR sources; normalized login matching is case-insensitive and ignores a leading @. Initial authorization uses the actual observed PR author; unknown authors require manual Start. A card must be visible before automatic claim. This policy is distinct from execution.approvals_reviewer and is saved atomically with the source trigger/child definition. It affects new requests only. Ordinary/child waiting actions reject initial_launch, and request validation rejects automatic continuations.
+Source polling.action.initial_launch is optional `{mode:"manual"|"trusted_authors"|"auto", authors?:string[]}`. Missing policy is manual. trusted_authors is valid only for PR sources; normalized login matching is case-insensitive and ignores a leading @. Initial authorization uses the actual observed PR author; unknown authors require manual approval. With Telegram configured, a request with a Telegram delivery route must be visible there before automatic claim. Standalone automatic claims use the saved policy and request state. This policy is distinct from execution.approvals_reviewer and is saved atomically with the source trigger/child definition. It affects new requests only. Ordinary/child waiting actions reject initial_launch, and request validation rejects automatic continuations.
 
 Task.source_author is read-only provenance, populated when a source event creates the task. Initial cards store the source name in request Source and actual author in Sender; continuations prefer the current snapshot author, then persisted source_author, and resolve Source through source_task_id. Source identity linkage is independent of these human display labels.
 

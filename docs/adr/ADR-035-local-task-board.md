@@ -1,5 +1,8 @@
 # ADR-035: Local task board and database-owned polling
 
+The [standalone board contract](../process/optional-telegram-spec.md) also
+supports board approvals and automatic launches without a Telegram forum.
+
 - Status: accepted
 - Amends: ADR-030, ADR-031, ADR-034
 

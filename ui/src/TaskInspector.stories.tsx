@@ -51,10 +51,11 @@ type SaveInput = Partial<Pick<Task, "title" | "description" | "priority" | "sour
   expected_version: number;
 };
 
-function InspectorExample({ initialTab = "overview", failOnce = false, approval = false, signal }: {
+function InspectorExample({ initialTab = "overview", failOnce = false, approval = false, waitingForInput = false, signal }: {
   initialTab?: InspectorProps["tab"];
   failOnce?: boolean;
   approval?: boolean;
+  waitingForInput?: boolean;
   signal: AbortSignal;
 }) {
   const [tab, setTab] = useState(initialTab);
@@ -62,7 +63,9 @@ function InspectorExample({ initialTab = "overview", failOnce = false, approval 
     id: "demo-approval", status: "pending_approval", can_approve: true,
     prompt: "Check the settlement ledger after the retry.", target_thread_id: sample.thread_id,
     created_at: "2026-01-15T10:12:00Z",
-  }] } : sample);
+  }] } : waitingForInput ? {
+    ...sample, execution: { last_seen_thread_status: "active[waitingOnUserInput]", last_seen_turn_status: "inProgress" },
+  } : sample);
   const current = useRef(task);
   const failNext = useRef(failOnce);
   const drafts = useRef<InspectorProps["drafts"]>(new Map());
@@ -119,6 +122,14 @@ export const Overview: Story = { render: (_args, { abortSignal }) => <InspectorE
 
 /** Open the saved prompt and target chat before approving a continuation. */
 export const AwaitingApproval: Story = { render: (_args, { abortSignal }) => <InspectorExample approval signal={abortSignal} /> };
+
+export const CodexWaitingForInput: Story = {
+  render: (_args, { abortSignal }) => <InspectorExample waitingForInput signal={abortSignal} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Waiting for input")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: /open in codex/i })).toHaveAttribute("href", "codex://threads/storybook-inspector-thread");
+  },
+};
 
 /** Retry the failed autosave to keep the edited title. */
 export const RetrySave: Story = {

@@ -4,6 +4,10 @@ Topic-creation recovery and off/drain semantics are amended by [ADR-036](ADR-036
 
 Status: Accepted
 
+The [standalone board contract](../process/optional-telegram-spec.md) defines
+startup without the Telegram integration. The decisions below apply when
+Telegram is configured.
+
 ## Context
 
 The daemon currently contains two Telegram products: a direct-message observer

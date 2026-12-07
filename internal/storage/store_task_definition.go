@@ -192,9 +192,12 @@ func (s *Store) insertPollingChildTx(ctx context.Context, tx *sql.Tx, source mod
 	return setPollingTx(ctx, tx, *child.Polling)
 }
 
-func enqueuePollingLaunchTx(ctx context.Context, tx *sql.Tx, target model.Task, eventID, source, author, prompt, threadID string, autoStart bool, topicID int64, now model.TimeString) error {
-	if strings.TrimSpace(prompt) == "" || topicID == 0 {
-		return fmt.Errorf("%w: launch needs prompt and Telegram approval topic", ErrTaskInvalid)
+func (s *Store) enqueuePollingLaunchTx(ctx context.Context, tx *sql.Tx, target model.Task, eventID, source, author, prompt, threadID string, autoStart bool, topicID int64, now model.TimeString) error {
+	if strings.TrimSpace(prompt) == "" {
+		return fmt.Errorf("%w: launch needs a prompt", ErrTaskInvalid)
+	}
+	if topicID == 0 && !s.boardLaunchWithoutTelegram {
+		return fmt.Errorf("%w: launch needs a Telegram approval topic", ErrTaskInvalid)
 	}
 	sender := author
 	if sender == "" {

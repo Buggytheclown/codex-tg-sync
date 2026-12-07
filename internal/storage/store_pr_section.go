@@ -201,7 +201,7 @@ func (s *Store) createPRSectionCardTx(ctx context.Context, tx *sql.Tx, pr sectio
 		return err
 	}
 	if !wait && launch {
-		return enqueuePollingLaunchTx(ctx, tx, child, eventID, strings.TrimSpace(source.Title), pr.Author, child.Config.InitialPrompt, "", auto, topicID, now)
+		return s.enqueuePollingLaunchTx(ctx, tx, child, eventID, strings.TrimSpace(source.Title), pr.Author, child.Config.InitialPrompt, "", auto, topicID, now)
 	}
 	return nil
 }

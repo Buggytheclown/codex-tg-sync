@@ -156,6 +156,9 @@ func New(cfg config.Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !cfg.TelegramEnabled() {
+		store.AllowBoardLaunchWithoutTelegram()
+	}
 	service := &Service{
 		cfg:                 cfg,
 		store:               store,
@@ -295,18 +298,24 @@ func (s *Service) Start(ctx context.Context) error {
 	_ = s.store.SetState(runCtx, "appserver.poll_connected", "false")
 	repairResetErr := s.resetRepairRequestOnStartup(runCtx)
 	pollHealthErr := s.migrateExternalPollHealth(runCtx)
-	_, deliveryRetirementErr := s.store.RetireUnsupportedTelegramDeliveries(runCtx, s.cfg.SyncGroupID)
 	_, recoveryErr := s.store.RecoverStartingExternalLaunchRequests(runCtx)
 	_, terminalRecoveryErr := s.reconcileStoredExternalLaunchTerminals(runCtx)
-	_, actionCardRecoveryErr := s.store.RefreshExternalLaunchActionCards(runCtx)
 	_, ackRecoveryErr := s.store.RecoverSendingExternalAcks(runCtx)
 	_, replyRecoveryErr := s.store.RecoverSendingExternalReplies(runCtx)
-	s.syncMu.Lock()
-	s.syncBotReady = false
-	s.syncValidatedSession = ""
-	resetErr := s.recoverSyncRuntimeLocked(runCtx)
-	s.syncMu.Unlock()
-	err := errors.Join(repairResetErr, pollHealthErr, deliveryRetirementErr, recoveryErr, terminalRecoveryErr, actionCardRecoveryErr, ackRecoveryErr, replyRecoveryErr, resetErr)
+	var modeRecoveryErr error
+	if s.cfg.TelegramEnabled() {
+		_, retireErr := s.store.RetireUnsupportedTelegramDeliveries(runCtx, s.cfg.SyncGroupID)
+		_, cardsErr := s.store.RefreshExternalLaunchActionCards(runCtx)
+		s.syncMu.Lock()
+		s.syncBotReady = false
+		s.syncValidatedSession = ""
+		resetErr := s.recoverSyncRuntimeLocked(runCtx)
+		s.syncMu.Unlock()
+		modeRecoveryErr = errors.Join(retireErr, cardsErr, resetErr)
+	} else {
+		modeRecoveryErr = s.store.ClearExternalLaunchSyncBlocked(runCtx)
+	}
+	err := errors.Join(repairResetErr, pollHealthErr, recoveryErr, terminalRecoveryErr, ackRecoveryErr, replyRecoveryErr, modeRecoveryErr)
 	if err != nil {
 		cancel()
 		s.mu.Lock()
@@ -327,11 +336,13 @@ func (s *Service) Start(ctx context.Context) error {
 	s.spawn(runCtx, s.pollLoop)
 	s.spawn(runCtx, s.externalLaunchLoop)
 	s.spawn(runCtx, s.externalReplyLoop)
-	s.spawn(runCtx, s.telegramDeliveryLoop)
 	s.spawn(runCtx, s.syncDirtyLoop)
-	s.spawn(runCtx, s.syncDeliveryLoop)
-	s.spawn(runCtx, s.syncDeliveryLoop)
-	s.spawn(runCtx, s.syncCleanupLoop)
+	if s.cfg.TelegramEnabled() {
+		s.spawn(runCtx, s.telegramDeliveryLoop)
+		s.spawn(runCtx, s.syncDeliveryLoop)
+		s.spawn(runCtx, s.syncDeliveryLoop)
+		s.spawn(runCtx, s.syncCleanupLoop)
+	}
 	s.spawn(runCtx, s.controlLoop)
 	return nil
 }
@@ -670,16 +681,23 @@ func (s *Service) softResetSyncAfterTransportLoss(ctx context.Context, cause err
 	if !s.usesSharedAppServer() || ctx.Err() != nil {
 		return
 	}
-	summary := "The shared App Server connection was lost. Sync remains enabled if previously active; unfinished Telegram receipts are unknown and no request was replayed."
+	summary := "The shared App Server connection was lost."
+	action := "Restore the App Server connection."
+	if s.cfg.TelegramEnabled() {
+		summary += " Sync remains enabled if previously active; unfinished Telegram receipts are unknown and no request was replayed."
+		action += " Sync catch-up runs automatically."
+	}
 	if cause != nil {
 		summary += " " + sanitizeDiagnosticString(cause.Error())
 	}
-	s.reportHealthFailure(ctx, "appserver.transport", "Shared Codex App Server connection lost", summary, "Restore the App Server connection; Sync catch-up runs automatically.")
+	s.reportHealthFailure(ctx, "appserver.transport", "Shared Codex App Server connection lost", summary, action)
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	if err := s.recoverSyncRuntimeLocked(ctx); err != nil {
-		s.logLifecycle("sync_transport_recovery_failed", lifecycleFields{"error": err})
-		return
+	if s.cfg.TelegramEnabled() {
+		if err := s.recoverSyncRuntimeLocked(ctx); err != nil {
+			s.logLifecycle("sync_transport_recovery_failed", lifecycleFields{"error": err})
+			return
+		}
 	}
 	if s.syncEventCancel != nil {
 		s.syncEventCancel()
@@ -695,6 +713,8 @@ func (s *Service) softResetSyncAfterTransportLoss(ctx context.Context, cause err
 	s.boardContinuationLeases = map[string]boardContinuationLease{}
 	if err := s.syncForumCallLocked(s.syncWriter.ForceClose); err != nil {
 		s.logLifecycle("sync_writer_close_failed", lifecycleFields{"error": err})
+	} else if !s.cfg.TelegramEnabled() {
+		_ = s.syncWriter.AcceptNewWork()
 	} else {
 		state, _ := s.store.GetSyncState(ctx)
 		if state.State == model.SyncStateActive {

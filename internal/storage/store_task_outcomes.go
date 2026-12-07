@@ -270,7 +270,7 @@ func (s *Store) AcceptTaskPollingOutcome(ctx context.Context, out model.TaskPoll
 					return false, err
 				}
 			}
-			if err := enqueuePollingLaunchTx(ctx, tx, *target, eventID, sourceLabel, author, prompt, threadID, autoStart, approvalTopicID, now); err != nil {
+			if err := s.enqueuePollingLaunchTx(ctx, tx, *target, eventID, sourceLabel, author, prompt, threadID, autoStart, approvalTopicID, now); err != nil {
 				return false, err
 			}
 		}

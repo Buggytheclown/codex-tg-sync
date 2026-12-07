@@ -94,11 +94,7 @@ func (s *Service) releaseBoardContinuationLeaseLocked(ctx context.Context, curre
 	if !ok || !continuation || owned.Lease != lease {
 		return
 	}
-	state, err := s.store.GetSyncState(ctx)
-	if err != nil {
-		return
-	}
-	topic, err := s.store.GetActiveSyncTopicByThread(ctx, state.SessionID, current.Thread.ID)
+	_, topic, err := s.syncThreadRoute(ctx, current.Thread.ID)
 	if err != nil {
 		return
 	}

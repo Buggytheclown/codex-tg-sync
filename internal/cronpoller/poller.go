@@ -88,9 +88,16 @@ func (p *Poller) PollOnce(ctx context.Context) (int, error) {
 		}
 		return 0, fmt.Errorf("read cron config: %w", err)
 	}
-	file, location, schedules, err := parseFile(data, p.telegramTopicID)
+	file, location, schedules, err := parseFile(data)
 	if err != nil {
 		return 0, err
+	}
+	if p.telegramTopicID == 0 {
+		for _, task := range file.Tasks {
+			if task.LaunchPolicy == "telegram" {
+				return 0, fmt.Errorf("cron task %q requires the external requests Telegram topic", task.ID)
+			}
+		}
 	}
 	now := p.now().In(location)
 	requests := make([]model.ExternalLaunchRequest, 0, len(file.Tasks))
@@ -143,7 +150,7 @@ func (p *Poller) pollOnceAfterResume(ctx context.Context) (int, error) {
 	return p.PollOnce(ctx)
 }
 
-func parseFile(data []byte, telegramTopicID int64) (File, *time.Location, []taskSchedule, error) {
+func parseFile(data []byte) (File, *time.Location, []taskSchedule, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var file File
@@ -189,9 +196,6 @@ func parseFile(data []byte, telegramTopicID int64) (File, *time.Location, []task
 		}
 		if task.LaunchPolicy != "telegram" && task.LaunchPolicy != "auto" {
 			return File{}, nil, nil, fmt.Errorf("cron task %q launch_policy must be telegram or auto", task.ID)
-		}
-		if task.LaunchPolicy == "telegram" && telegramTopicID == 0 {
-			return File{}, nil, nil, fmt.Errorf("cron task %q requires the external requests Telegram topic", task.ID)
 		}
 		if !validEffort(task.ReasoningEffort) {
 			return File{}, nil, nil, fmt.Errorf("cron task %q has unsupported reasoning_effort %q", task.ID, task.ReasoningEffort)

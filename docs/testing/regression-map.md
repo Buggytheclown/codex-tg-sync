@@ -6,6 +6,8 @@ Use this map for changes to the active Sync Telegram surface. ADR-032 supersedes
 
 Primary tests:
 
+- `internal/config/telegram_mode_test.go`, `cmd/ctr-go/*_test.go`, `internal/daemon/standalone_test.go`: standalone setup, partial credentials, legacy Cron import, and local launch/recovery with zero Telegram delivery.
+
 - `internal/daemon/retirement_test.go`: out-of-group messages and callbacks are rejected before storage; retired settings are ignored.
 - `internal/config/config_test.go`: Sync group and exactly one allowed user, transport modes, paths, and external adapters.
 - `cmd/ctr-go/main_test.go`, `cmd/ctr-go/service_test.go`: init/service setup writes the Sync-only configuration.

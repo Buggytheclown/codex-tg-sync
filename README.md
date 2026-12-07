@@ -1,6 +1,6 @@
 # codex-tg-sync
 
-`codex-tg-sync` mirrors local Codex chats into one private Telegram forum with topics. Each Codex thread gets its own topic where the operator can follow status, steer work, answer input, approve commands, stop a turn, and read the final result.
+`codex-tg-sync` runs a local task board backed by Codex App Server. With Telegram configured, it also mirrors Codex chats into topics in one private forum where the operator can follow status, steer work, answer input, approve commands, stop a turn, and read the final result.
 
 The only supported Telegram surface is Sync mode in that configured forum group. Direct messages, observer commands, and global observer panels are not supported.
 
@@ -25,6 +25,10 @@ This fork is currently distributed from source. It does not yet publish GitHub R
 
 - Git and Go `1.26` or newer.
 - OpenAI Codex CLI, signed in, with `codex app-server` available.
+- Node.js and npm to build the local task board.
+
+For Telegram Sync, also prepare the following.
+
 - A Telegram bot token.
 - One Telegram numeric user id.
 - One private Telegram supergroup with Topics enabled, containing only that user and the bot.
@@ -33,6 +37,28 @@ This fork is currently distributed from source. It does not yet publish GitHub R
 [Codex App Server](https://developers.openai.com/codex/app-server) is currently experimental. Keep it local; do not expose it directly to the internet.
 
 ## Quickstart
+
+### Local board without Telegram
+
+From the cloned repository on macOS or Linux, build the binary and the board.
+
+```sh
+go build -o ./ctr-go ./cmd/ctr-go
+(cd ui && npm ci && npm run build)
+./ctr-go init
+```
+
+Leave the Telegram bot token blank in setup. Accept or fill in the Codex settings. Start the daemon from the checkout and open `http://127.0.0.1:8765`.
+
+```sh
+export CTR_GO_CONTROL_API_LISTEN=127.0.0.1:8765
+export CTR_GO_UI_STATIC_DIR="$PWD/ui/dist"
+./ctr-go daemon run
+```
+
+For the macOS service, use `./ctr-go service install` and leave the token blank. Set the board address and installed UI path in the service's config as described under [Local task board](#local-task-board). All three Telegram credentials must be present to enable Sync. Remove all three, their legacy aliases and any explicit Telegram topic settings from the config and process environment to switch an existing profile to standalone, then restart.
+
+### Run with Telegram Sync
 
 The commands below are for macOS and Linux. A Windows foreground-run example follows.
 
@@ -195,7 +221,7 @@ the prompt was unsent. An unknown dispatch is reconciled with Codex.
 
 ## Local task board
 
-The board has a collapsible source list on the left, Inbox / TODO / Polling / Done in the center, and card details on the right. Running/completed describes the chat pass, independently of the column. Set launch timing and policy in the PR section settings or the appropriate source editor. Use **Approve** on a task row or in its Overview to launch the saved prompt. **Start** in Telegram acts on the same request. Launches require active Sync. Discussion and result review stay in Codex. New child titles start with the source name. Cron adds the scheduled local date, time and timezone. The default review source is `PR review`. Custom source names and historical task/request titles are preserved.
+The board has a collapsible source list on the left, Inbox / TODO / Polling / Done in the center, and card details on the right. Running/completed describes the chat pass, independently of the column. Set launch timing and policy in the PR section settings or the appropriate source editor. Use **Approve** on a task row or in its Overview to launch the saved prompt. With Telegram configured, **Start** in Telegram acts on the same request and launches require active Sync. Standalone launches use the local App Server directly. Discussion and result review stay in Codex. New child titles start with the source name. Cron adds the scheduled local date, time and timezone. The default review source is `PR review`. Custom source names and historical task/request titles are preserved.
 
 Cards have stable Task, PR, or Schedule types. In Overview, give any working
 card a PR ID or Arcanum URL to group it in that PR's lane. Tracker tickets remain
@@ -241,7 +267,7 @@ After a polling launch finishes, fails or is interrupted, its task returns from 
 
 For UI development, run `npm run dev` in `ui/`; its proxy forwards API requests to the daemon. Configure the explicit loopback `CTR_GO_UI_DEV_ORIGIN` when using a different browser origin. Go changes require a normal rebuild/restart, preserving Sync and tasks; no `/sync off`/`on` cycle is needed. See [ADR-035](docs/adr/ADR-035-local-task-board.md) and the [API contract](docs/process/local-task-board-api.md).
 
-Yandex Messenger requests can require Telegram approval or auto-start according to configuration. When a launched turn reaches a terminal state, the adapter sends a short terminal reply back to the originating Messenger thread.
+Yandex Messenger requests can use manual approval through Telegram or an explicitly configured auto-start. In standalone mode set `CTR_GO_YMESSENGER_REQUIRE_APPROVAL=false` to enable auto-start. When a launched turn reaches a terminal state, the adapter sends a short terminal reply back to the originating Messenger thread.
 
 ## App Server modes
 

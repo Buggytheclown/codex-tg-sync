@@ -98,7 +98,13 @@ func (s *Store) RecordExternalTurn(ctx context.Context, id, threadID, turnID str
 	if threadID == "" || turnID == "" {
 		return errors.New("external turn identity is required")
 	}
-	r, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET thread_id=?,turn_id=?,dispatch_phase='turn_confirmed',updated_at=? WHERE id=? AND status='starting' AND dispatch_phase='turn_sending' AND thread_id=?`, threadID, turnID, model.NowString(), id, threadID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer rollback(tx)
+	now := model.NowString()
+	r, err := tx.ExecContext(ctx, `UPDATE external_launch_requests SET thread_id=?,turn_id=?,dispatch_phase='turn_confirmed',updated_at=? WHERE id=? AND status='starting' AND dispatch_phase='turn_sending' AND thread_id=?`, threadID, turnID, now, id, threadID)
 	if err != nil {
 		return err
 	}
@@ -106,7 +112,13 @@ func (s *Store) RecordExternalTurn(ctx context.Context, id, threadID, turnID str
 	if n != 1 {
 		return errors.New("external turn confirmation changed")
 	}
-	return nil
+	if s.boardLaunchWithoutTelegram {
+		_, err = tx.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at) VALUES(?,'standalone',?) ON CONFLICT(key) DO NOTHING`, "turn_origin.standalone."+threadID+"."+turnID, now)
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ListExternalExecutionThreadIDs(ctx context.Context) ([]string, error) {
@@ -133,7 +145,11 @@ func (s *Store) migrateExternalDispatch(ctx context.Context) error {
 }
 
 func (s *Store) RecoverExternalDispatchPhases(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at) SELECT 'turn_origin.telegram.'||thread_id||'.'||turn_id,'telegram',? FROM external_launch_requests WHERE dispatch_phase='turn_confirmed' AND coalesce(thread_id,'')<>'' AND coalesce(turn_id,'')<>'' ON CONFLICT(key) DO NOTHING`, model.NowString()); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO daemon_state(key,value,updated_at)
+		SELECT 'turn_origin.telegram.'||thread_id||'.'||turn_id,'telegram',? FROM external_launch_requests
+		WHERE dispatch_phase='turn_confirmed' AND coalesce(thread_id,'')<>'' AND coalesce(turn_id,'')<>''
+		AND NOT EXISTS (SELECT 1 FROM daemon_state WHERE key='turn_origin.standalone.'||thread_id||'.'||turn_id)
+		ON CONFLICT(key) DO NOTHING`, model.NowString()); err != nil {
 		return err
 	}
 	// Recovery is local only. Interrupted sends never receive a new RPC.
@@ -145,10 +161,11 @@ func (s *Store) RecoverExternalDispatchPhases(ctx context.Context) error {
    CASE WHEN dispatch_phase IN ('not_sent','thread_ready') THEN 'task_cancelled' ELSE error_type END
    ELSE 'daemon_restart' END,
  error_summary=CASE WHEN error_type='task_cancel_pending' THEN error_summary
-   WHEN dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL THEN 'Синк прервался до отправки промпта'
+   WHEN dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL
+     THEN CASE WHEN ? THEN 'Демон прервался до отправки промпта' ELSE 'Синк прервался до отправки промпта' END
    ELSE 'Daemon restart interrupted dispatch; use the available recovery action.' END,
  telegram_rendered_status='',telegram_rendered_fp=''
- WHERE status='starting' AND dispatch_phase<>'turn_confirmed'`)
+ WHERE status='starting' AND dispatch_phase<>'turn_confirmed'`, s.boardLaunchWithoutTelegram)
 	if err != nil {
 		return err
 	}

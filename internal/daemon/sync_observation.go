@@ -27,7 +27,7 @@ type syncObservationOwner struct {
 }
 
 func (s *Service) syncObservationOwnerLocked(ctx context.Context, thread string) (syncObservationOwner, error) {
-	state, err := s.store.GetSyncState(ctx)
+	state, topic, err := s.syncThreadRoute(ctx, thread)
 	if err != nil {
 		return syncObservationOwner{}, err
 	}
@@ -40,10 +40,6 @@ func (s *Service) syncObservationOwnerLocked(ctx context.Context, thread string)
 	}
 	o.lease = s.syncLeases[thread]
 	o.continuation = s.boardContinuationLeases[thread]
-	topic, err := s.store.GetActiveSyncTopicByThread(ctx, state.SessionID, thread)
-	if err != nil {
-		return o, err
-	}
 	if topic != nil {
 		o.topicID, o.topicState, o.turn, o.turnState, o.writerGeneration = topic.TopicID, topic.TelegramState, topic.ActiveTurnID, topic.ActiveTurnState, topic.WriterGeneration
 	}

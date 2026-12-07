@@ -452,7 +452,7 @@ func TestContinuationRevalidatesAdmissionAfterTargetCleanup(t *testing.T) {
 				s.syncMu.Lock()
 				s.taskLaunchMu.Lock()
 				close(entered)
-				s.dispatchExternalContinuationLocked(dispatchCtx, r)
+				s.dispatchExternalContinuationLocked(dispatchCtx, r, "s")
 				s.taskLaunchMu.Unlock()
 				s.syncMu.Unlock()
 				close(done)

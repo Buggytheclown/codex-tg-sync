@@ -755,14 +755,14 @@ func TestAutomaticBoardContinuationWaitsForIdleWithoutReplay(t *testing.T) {
 	}
 	task, _ = s.store.GetTask(ctx, task.ID)
 	requestID := task.Requests[0].ID
-	queued, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 20)
+	queued, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 20, true)
 	if err != nil || len(queued) != 0 {
 		t.Fatal("start before visible Telegram card", queued, err)
 	}
 	if err := recordTelegramLaunchFixture(s.store, ctx, requestID, 1, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
-	queued, err = s.store.ListExternalLaunchRequestsForAutoStart(ctx, 20)
+	queued, err = s.store.ListExternalLaunchRequestsForAutoStart(ctx, 20, true)
 	if err != nil || len(queued) != 1 {
 		t.Fatal(queued, err)
 	}
@@ -871,7 +871,7 @@ func TestPollingLaunchChoosesChat(t *testing.T) {
 					}
 				}
 				s.dispatchExternalLaunchRequest(ctx, id)
-				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10); err != nil || len(due) != 0 {
+				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10, true); err != nil || len(due) != 0 {
 					t.Fatal("auto-start before visibility", due, err)
 				}
 				if len(writer.threadStartCalls) != 0 || len(writer.turnStartCalls) != 0 {
@@ -880,7 +880,7 @@ func TestPollingLaunchChoosesChat(t *testing.T) {
 				if err := recordTelegramLaunchFixture(s.store, ctx, id, 1, model.ExternalLaunchPendingApproval); err != nil {
 					t.Fatal(err)
 				}
-				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10); err != nil ||
+				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10, true); err != nil ||
 					mode.auto && (len(due) != 1 || due[0].ID != id) || !mode.auto && len(due) != 0 {
 					t.Fatal(due, err)
 				}

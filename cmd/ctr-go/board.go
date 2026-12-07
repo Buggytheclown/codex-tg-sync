@@ -90,12 +90,12 @@ func bootstrapTaskBoard(ctx context.Context, cfg config.Config, sink boardBootst
 	if err != nil {
 		return err
 	}
-	file, err := cronpoller.ParseConfig(data, cfg.ExternalRequestsTopicID)
+	file, err := cronpoller.ParseConfig(data)
 	if err != nil {
 		return err
 	}
 	for _, task := range file.Tasks {
-		if task.Enabled && cfg.ExternalRequestsTopicID == 0 {
+		if cfg.TelegramEnabled() && cfg.ExternalRequestsTopicID == 0 && (task.Enabled || task.LaunchPolicy == "telegram") {
 			return fmt.Errorf("CTR_GO_EXTERNAL_REQUESTS_TOPIC_ID is required for board schedule %q", task.ID)
 		}
 		column := model.TaskPollingColumn

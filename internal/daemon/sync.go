@@ -728,7 +728,16 @@ func (s *Service) reconcileSync(ctx context.Context) {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
 	s.reconcileBoardThreadsLocked(ctx)
-	_, _ = s.reconcileSyncLocked(ctx)
+	if s.cfg.TelegramEnabled() {
+		_, _ = s.reconcileSyncLocked(ctx)
+		return
+	}
+	s.retrySyncWriterUnsubscribesLocked(ctx)
+	if s.syncWriter.Snapshot().State == appserver.WriterClosing {
+		if err := s.syncForumCallLocked(s.syncWriter.ForceClose); err == nil {
+			_ = s.syncWriter.AcceptNewWork()
+		}
+	}
 }
 
 type reconcileSyncResult struct {
@@ -1271,12 +1280,7 @@ func (s *Service) handleSyncPollEvent(ctx context.Context, process Session, even
 		s.syncMu.Unlock()
 		return
 	}
-	state, err := s.store.GetSyncState(ctx)
-	if err != nil {
-		s.syncMu.Unlock()
-		return
-	}
-	topic, err := s.store.GetActiveSyncTopicByThread(ctx, state.SessionID, threadID)
+	state, topic, err := s.syncThreadRoute(ctx, threadID)
 	if err != nil {
 		s.syncMu.Unlock()
 		return
@@ -1328,12 +1332,7 @@ func (s *Service) handleSyncWriterEvent(ctx context.Context, process Session, ev
 		s.syncMu.Unlock()
 		return
 	}
-	state, err := s.store.GetSyncState(ctx)
-	if err != nil {
-		s.syncMu.Unlock()
-		return
-	}
-	topic, err := s.store.GetActiveSyncTopicByThread(ctx, state.SessionID, threadID)
+	state, topic, err := s.syncThreadRoute(ctx, threadID)
 	if err != nil {
 		s.syncMu.Unlock()
 		return
@@ -1477,12 +1476,10 @@ func (s *Service) reconcileSyncThread(ctx context.Context, threadID, startedTurn
 		s.markSyncThreadDirty(threadID)
 		return
 	}
-	s.reconcileDetachedSyncWorkLocked(ctx)
-	state, err := s.store.GetSyncState(ctx)
-	if err != nil {
-		return
+	if s.cfg.TelegramEnabled() {
+		s.reconcileDetachedSyncWorkLocked(ctx)
 	}
-	topic, err := s.store.GetActiveSyncTopicByThread(ctx, state.SessionID, threadID)
+	state, topic, err := s.syncThreadRoute(ctx, threadID)
 	if err != nil {
 		return
 	}
@@ -1510,6 +1507,18 @@ func (s *Service) reconcileSyncThread(ctx context.Context, threadID, startedTurn
 	} else {
 		s.processBoardSnapshotLocked(ctx, current)
 	}
+}
+
+func (s *Service) syncThreadRoute(ctx context.Context, threadID string) (model.SyncState, *model.SyncTopic, error) {
+	if !s.cfg.TelegramEnabled() {
+		return model.SyncState{}, nil, nil
+	}
+	state, err := s.store.GetSyncState(ctx)
+	if err != nil || threadID == "" {
+		return state, nil, err
+	}
+	topic, err := s.store.GetActiveSyncTopicByThread(ctx, state.SessionID, threadID)
+	return state, topic, err
 }
 
 func (s *Service) processSyncSnapshotLocked(ctx context.Context, state model.SyncState, forum SyncForum, topic model.SyncTopic, current appserver.ThreadReadSnapshot, operation string) {
@@ -2250,6 +2259,11 @@ func (s *Service) FinishStartup(ctx context.Context) {
 }
 
 func (s *Service) finishStartup(ctx context.Context) {
+	if !s.cfg.TelegramEnabled() {
+		s.ensurePollSession(ctx)
+		s.wakeSyncReconcile()
+		return
+	}
 	s.syncMu.Lock()
 	s.syncBotReady = true
 	err := s.validateSavedSyncLocked(ctx)

@@ -1448,6 +1448,7 @@ export function TaskInspector({
 }) {
   const pendingLaunches = task.requests.filter(r => task.source_key !== `manual_pr:${r.id}` &&
     (r.can_approve || ["starting", "outcome_unknown"].includes(r.status)));
+  const waitingInCodex = executionLabel(task).startsWith("Waiting for ");
   return <OverviewForm task={task} busy={busy} drafts={drafts} onFailure={onFailure} onSave={onSaveOverview}>
     {({ title, priority, form, feedback, titleText }) => <>
       <div className="detail-heading">
@@ -1473,6 +1474,9 @@ export function TaskInspector({
         </Feedback>
       )}
       <PollingLaunchStatus task={task} />
+      {waitingInCodex && task.thread_id && <Feedback className="info-note" role="status">
+        <Link href={codexURL(task.thread_id)}>Open in Codex</Link>
+      </Feedback>}
       <div className="detail-tab-stage">
         <div className="panel-body">
           {feedback}

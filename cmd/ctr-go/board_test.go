@@ -105,3 +105,23 @@ func TestFreshCronImportPreservesAutomaticLaunchPolicy(t *testing.T) {
 		t.Fatalf("imports=%#v", sink.imports)
 	}
 }
+
+func TestStandaloneImportsLegacyManualCronWithoutTopic(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":1,"timezone":"UTC","tasks":[{"id":"daily","cron":"0 10 * * *","cwd":"/work","prompt":"run","enabled":true}]}`
+	if err := os.WriteFile(filepath.Join(dir, "cron.json"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Paths: config.Paths{Home: dir}}
+	sink := &boardImportSink{}
+	if err := bootstrapTaskBoard(context.Background(), cfg, sink); err != nil {
+		t.Fatal(err)
+	}
+	if len(sink.imports) != 1 || sink.imports[0].Polling.Action.InitialLaunch.Mode != "manual" {
+		t.Fatalf("imports=%#v", sink.imports)
+	}
+	cfg.SyncGroupID = -1001
+	if err := bootstrapTaskBoard(context.Background(), cfg, &boardImportSink{}); err == nil {
+		t.Fatal("configured Telegram accepted a legacy schedule with no delivery route")
+	}
+}

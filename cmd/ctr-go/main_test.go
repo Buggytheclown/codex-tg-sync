@@ -113,7 +113,7 @@ func TestRunInitForceOverwritesConfig(t *testing.T) {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
 	input := strings.Join([]string{
-		"token",
+		"123456:example-token",
 		"42",
 		"-1001",
 		filepath.Join(dir, "project"),
@@ -131,6 +131,18 @@ func TestRunInitForceOverwritesConfig(t *testing.T) {
 	}
 	if strings.Contains(string(data), "old=true") {
 		t.Fatalf("config was not overwritten:\n%s", data)
+	}
+}
+
+func TestRunInitWithoutTelegram(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.env")
+	t.Setenv("CTR_GO_CONFIG", path)
+	if err := runWithIO([]string{"init"}, strings.NewReader("\n\n\ncodex\n"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load()
+	if err != nil || cfg.TelegramEnabled() || cfg.ValidateTelegram() != nil || cfg.CodexBin != "codex" {
+		t.Fatalf("standalone config: enabled=%t bin=%q load error=%v", cfg.TelegramEnabled(), cfg.CodexBin, err)
 	}
 }
 

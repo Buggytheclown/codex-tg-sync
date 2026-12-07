@@ -37,14 +37,14 @@ func validateExternalLaunchRequest(request model.ExternalLaunchRequest, source s
 	if request.Status == model.ExternalLaunchPendingApproval && strings.TrimSpace(request.Prompt) == "" {
 		return errors.New("accepted external launch request requires prompt")
 	}
-	if request.Status == model.ExternalLaunchPendingApproval && !request.AutoStart && request.TelegramTopicID == 0 {
+	if request.Status == model.ExternalLaunchPendingApproval && !request.AutoStart && request.TelegramTopicID == 0 && request.TaskID == "" {
 		return errors.New("accepted external launch request requires approval topic unless auto-starting")
 	}
 	if request.Status == model.ExternalLaunchRejectedSender && (request.AutoStart || request.TelegramTopicID != 0 || strings.TrimSpace(request.Prompt) != "") {
 		return errors.New("rejected sender request must not contain a Codex launch route or prompt")
 	}
 	if strings.TrimSpace(string(request.CreatedAt)) == "" || strings.TrimSpace(string(request.UpdatedAt)) == "" {
-		return errors.New("external launch request requires approval topic unless auto-starting, and timestamps")
+		return errors.New("external launch request requires timestamps")
 	}
 	if (strings.TrimSpace(request.SourceChatID) == "") != (request.SourceMessageID == 0) {
 		return errors.New("external launch request reply target requires both chat and message")
@@ -183,14 +183,14 @@ func (s *Store) listExternalTelegram(ctx context.Context, limit int, filter stri
 	return requests, rows.Err()
 }
 
-func (s *Store) ListExternalLaunchRequestsForAutoStart(ctx context.Context, limit int) ([]model.ExternalLaunchRequest, error) {
+func (s *Store) ListExternalLaunchRequestsForAutoStart(ctx context.Context, limit int, requireTelegramVisibility bool) ([]model.ExternalLaunchRequest, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+externalLaunchRequestColumns+`
 	FROM external_launch_requests
-	WHERE auto_start=1 AND status=? AND (telegram_topic_id=0 OR telegram_message_id<>0)
-	ORDER BY created_at, id LIMIT ?`, model.ExternalLaunchPendingApproval, limit)
+	WHERE auto_start=1 AND status=? AND (?=0 OR telegram_topic_id=0 OR telegram_message_id<>0)
+	ORDER BY created_at, id LIMIT ?`, model.ExternalLaunchPendingApproval, requireTelegramVisibility, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -204,6 +204,12 @@ func (s *Store) ListExternalLaunchRequestsForAutoStart(ctx context.Context, limi
 		requests = append(requests, request)
 	}
 	return requests, rows.Err()
+}
+
+func (s *Store) ClearExternalLaunchSyncBlocked(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests SET error_type='', error_summary='', updated_at=?
+		WHERE status='pending_approval' AND error_type='sync_inactive' AND task_id<>''`, model.NowString())
+	return err
 }
 
 const externalLaunchRequestColumns = `
