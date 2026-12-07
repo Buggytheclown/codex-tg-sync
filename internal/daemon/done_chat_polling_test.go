@@ -42,6 +42,12 @@ func TestDoneChatPollingAndEventRetry(t *testing.T) {
 		}
 	}
 	sweep(false)
+	// The index loop periodically receives metadata-only notLoaded entries.
+	// The last authoritative turn is still terminal.
+	if err := s.store.UpsertThread(ctx, model.Thread{ID: id, Status: "notLoaded"}); err != nil {
+		t.Fatal(err)
+	}
+	sweep(false)
 	state, err := s.store.GetSyncState(ctx)
 	if err != nil {
 		t.Fatal(err)

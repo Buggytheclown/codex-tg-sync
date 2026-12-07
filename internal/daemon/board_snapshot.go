@@ -154,10 +154,13 @@ func (s *Service) boardDiscoveryActivityRecent(ctx context.Context, thread model
 }
 
 func settledDoneChat(c storage.BoardPollCandidate) bool {
+	// A metadata-only thread/list can report notLoaded for a settled turn.
+	// Only the authoritative snapshot can confirm that turn's completion.
+	passiveIndex := settledThreadStatus(c.ThreadStatus) || strings.EqualFold(c.ThreadStatus, "notLoaded")
 	return c.Column == model.TaskDone && strings.TrimSpace(c.LastTurnID) != "" && isTerminalStatus(c.LastTurnStatus) &&
 		c.ActiveTurnID == "" && c.NextPollAfter == "" &&
 		(c.ExpectedTurnID == "" || c.LastTurnID == c.ExpectedTurnID || turnIDAfter(c.LastTurnID, c.ExpectedTurnID)) &&
-		settledThreadStatus(c.ThreadStatus) && settledThreadStatus(c.SnapshotThreadStatus)
+		passiveIndex && settledThreadStatus(c.SnapshotThreadStatus)
 }
 
 func settledThreadStatus(status string) bool {
