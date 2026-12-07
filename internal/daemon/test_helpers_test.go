@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/mideco-tech/codex-tg/internal/appserver"
 	"github.com/mideco-tech/codex-tg/internal/config"
 	"github.com/mideco-tech/codex-tg/internal/model"
+	"github.com/mideco-tech/codex-tg/internal/storage"
 )
 
 func newTestService(t *testing.T) *Service {
@@ -286,4 +288,15 @@ func callbackTokenForButton(rows [][]model.ButtonSpec, label string) string {
 		}
 	}
 	return ""
+}
+
+func recordTelegramLaunchFixture(store *storage.Store, ctx context.Context, id string, messageID int64, status string) error {
+	request, err := store.GetExternalLaunchRequest(ctx, id)
+	if err != nil {
+		return err
+	}
+	if request == nil || request.Status != status {
+		return fmt.Errorf("request %q is not in the expected status %q", id, status)
+	}
+	return store.RecordExternalLaunchTelegramRender(ctx, *request, messageID)
 }

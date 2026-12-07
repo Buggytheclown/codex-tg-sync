@@ -1019,7 +1019,7 @@ it("keeps an existing multiline title unchanged when saving another Overview fie
   await waitFor(() => expect(rows[0].description).toBe("A changed brief\nWith a second line"));
   expect(rows[0].title).toBe("Existing first line\nExisting second line");
 });
-it("shows the Telegram gate for an actual pending approval request", async () => {
+it("approves a launch from the task row without opening details", async () => {
   rows = [
     makeTask({
       column: "inbox",
@@ -1027,6 +1027,7 @@ it("shows the Telegram gate for an actual pending approval request", async () =>
         {
           id: "request-1",
           status: "pending_approval",
+          can_approve: true,
           prompt: "Review",
           created_at: "",
         },
@@ -1034,7 +1035,45 @@ it("shows the Telegram gate for an actual pending approval request", async () =>
     }),
   ];
   render(<App />);
-  expect(await screen.findByText("Launch request · Telegram")).toBeTruthy();
+  const approval = await screen.findByRole("button", { name: "Approve" });
+  expect(approval.closest(".task-card")).toBeNull();
+  fireEvent.click(approval);
+  await screen.findByText("Starting Codex…");
+  expect(screen.queryByRole("combobox", { name: "Move task" })).toBeNull();
+  expect(calls.filter(call => call.method === "POST")).toEqual([
+    { path: "/v1/tasks/task-1/approve-launch", method: "POST", body: { request_id: "request-1" } },
+  ]);
+});
+it("opens details for multiple manual approvals and approves only the chosen request", async () => {
+  rows = [makeTask({ column: "inbox", requests: [
+    { id: "first", status: "pending_approval", can_approve: true, prompt: "First prompt", created_at: "" },
+    { id: "second", status: "pending_approval", can_approve: true, prompt: "Second prompt", created_at: "", target_thread_id: "original-chat" },
+    { id: "automatic", status: "pending_approval", prompt: "Automatic prompt", created_at: "" },
+  ] })];
+  render(<App />);
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "2 approvals" }));
+  const target = await screen.findByRole("link", { name: "Open target chat ↗" });
+  const request = within(target.closest(".request") as HTMLElement);
+  fireEvent.click(request.getByText("Frozen prompt"));
+  expect(request.getByText("Second prompt")).toBeTruthy();
+  fireEvent.click(request.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(calls.find(call => call.method === "POST")?.body).toEqual({ request_id: "second" }));
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(2));
+});
+it("keeps the existing inspector open when the row approval is clicked", async () => {
+  rows = [makeTask({ title: "Keep reading" }), makeTask({ id: "other", column: "inbox", requests: [
+    { id: "another-request", status: "pending_approval", can_approve: true, prompt: "Review", created_at: "" },
+  ] })];
+  window.history.replaceState(null, "", "/?task=task-1");
+  render(<App />);
+  const approval = await screen.findByRole("button", { name: "Approve" });
+  const title = await screen.findByRole("textbox", { name: "Title" }) as HTMLTextAreaElement;
+  expect(title.value).toBe("Keep reading");
+  fireEvent(approval, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+  fireEvent.click(approval);
+  await screen.findByText("Starting Codex…");
+  expect(screen.getByRole("textbox", { name: "Title" })).toBe(title);
 });
 beforeEach(() => {
   historyEvents = [];
@@ -1081,6 +1120,11 @@ beforeEach(() => {
         const saved = { ...task, linked_pr_id: body.pr ? body.pr.split("/").at(-1) : "", version: task.version + 1 };
         rows = rows.map(t => t.id === task.id ? saved : t);
         payload = compactTask(saved);
+      }
+      if (method === "POST" && path.endsWith("/approve-launch")) {
+        rows = rows.map(task => path === `/v1/tasks/${task.id}/approve-launch` ? {
+          ...task, requests: task.requests.map(r => r.id === body.request_id ? { ...r, status: "starting", can_approve: false } : r),
+        } : task);
       }
       if (method === "POST" && path.endsWith("/ticket")) {
         const task = rows.find(t => path === `/v1/tasks/${t.id}/ticket`)!;
@@ -1494,7 +1538,7 @@ it("edits initial launch policy independently of execution approvals", async () 
   const save = vi.fn(async (polling: Polling, _enabled: boolean, version: number) => makeTask({ polling, version: version + 1 }));
   render(<SourceEditor task={sourceTask()} busy={false} onSave={save} />);
   sourcePanel('Initial prompt action');
-  expect(screen.getByRole('combobox', { name: 'Initial launch' }).textContent).toContain('ТГ аппрув + промпт');
+  expect(screen.getByRole('combobox', { name: 'Initial launch' }).textContent).toContain('Аппрув + промпт');
   fireEvent.click(screen.getByRole('combobox', { name: 'Initial launch' }));
   fireEvent.click(screen.getByRole('option', { name: 'Automatic · trusted PR authors' }));
   fireEvent.change(screen.getByLabelText("Trusted PR authors"), {

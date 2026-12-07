@@ -209,6 +209,26 @@ func registerBoard(mux *http.ServeMux, b BoardBackend, opts Options) {
 				return
 			}
 			switch parts[1] {
+			case "approve-launch":
+				if r.Method != http.MethodPost {
+					writeError(w, 405, "method not allowed")
+					return
+				}
+				backend, ok := b.(interface {
+					ApproveTaskLaunch(context.Context, string, string) error
+				})
+				if !ok {
+					writeError(w, 404, "not found")
+					return
+				}
+				var input struct {
+					RequestID string `json:"request_id"`
+				}
+				if !decodeCommand(w, r, &input) {
+					return
+				}
+				err := backend.ApproveTaskLaunch(r.Context(), id, input.RequestID)
+				boardResult(w, http.StatusAccepted, struct{}{}, err)
 			case "pr-link":
 				if r.Method != http.MethodPost {
 					writeError(w, 405, "method not allowed")

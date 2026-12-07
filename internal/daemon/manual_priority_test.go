@@ -218,7 +218,7 @@ func TestNewCardPassesParkedBackgroundRenderer(t *testing.T) {
 	if ok, err := s.store.CompleteExternalTurn(ctx, "old-thread", "old-turn", model.ExternalLaunchSessionCompleted, "old final"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramRendered(ctx, r.ID, 501, model.ExternalLaunchSessionCompleted); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, r.ID, 501, model.ExternalLaunchSessionCompleted); err != nil {
 		t.Fatal(err)
 	}
 	sender := &priorityCardSender{recordingSender: &recordingSender{}, entered: make(chan struct{}), release: make(chan struct{})}
@@ -263,7 +263,7 @@ func TestManualRecoveryPromotesItsParkedCard(t *testing.T) {
 	if ok, err := s.store.CompleteExternalTurn(ctx, "old-thread", "old-turn", model.ExternalLaunchSessionCompleted, "old final"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramRendered(ctx, r.ID, 501, model.ExternalLaunchSessionCompleted); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, r.ID, 501, model.ExternalLaunchSessionCompleted); err != nil {
 		t.Fatal(err)
 	}
 	sender := &priorityCardSender{recordingSender: &recordingSender{}, entered: make(chan struct{}), release: make(chan struct{})}
@@ -499,7 +499,7 @@ func TestMaintenanceKeepsVisibleButtonsUntilReplacement(t *testing.T) {
 	if ok, err := s.store.CompleteExternalLaunchRequest(ctx, r.ID, model.ExternalLaunchFailed, "", "", "test", "old error"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramRendered(ctx, r.ID, 501, model.ExternalLaunchFailed); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, r.ID, 501, model.ExternalLaunchFailed); err != nil {
 		t.Fatal(err)
 	}
 	original := model.CallbackRoute{Token: "visible-old-button", RequestID: r.ID, ThreadID: r.ID, Action: "external_launch_retry", Status: model.CallbackStatusActive, TelegramMessageID: 501, PayloadJSON: "{}", CreatedAt: model.NowString()}

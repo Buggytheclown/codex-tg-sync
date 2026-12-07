@@ -163,7 +163,7 @@ PR and cron sources live in the local task board's SQLite database. Existing cro
 
 Open the gear next to **Outgoing** for PR feedback and **Assigned** for PR review. **Create PR card** shows what happens when a PR appears. You can create a card in Polling, create it in TODO and request a launch, or create it in Inbox or Done without a request.
 
-**Card polling** shows the rules copied to new cards. They run while the card is in Polling. Each rule has its own conditions, destination and launch action. Outgoing can use the same fix prompt at discovery and after a polling event. In Assigned, the first Auto launch on discovery or a PR event is limited to trusted authors. A Cron rule uses its own launch mode. Manual requests wait for **Start** in Telegram. A permitted launch uses the linked chat or creates one for the card.
+**Card polling** shows the rules copied to new cards. They run while the card is in Polling. Each rule has its own conditions, destination and launch action. Outgoing can use the same fix prompt at discovery and after a polling event. In Assigned, the first Auto launch on discovery or a PR event is limited to trusted authors. A Cron rule uses its own launch mode. Manual requests wait for **Approve** on the board or **Start** in Telegram. A permitted launch uses the linked chat or creates one for the card.
 
 Arcanum polling uses the authenticated `ya tool gena-arcanum-cli` and the board's shared Outgoing and Assigned lists. It creates one PR card per PR. Assigned PRs authored by the configured reviewer are skipped. Previously created cards and requests keep their saved rules and launch decisions.
 
@@ -195,7 +195,7 @@ the prompt was unsent. An unknown dispatch is reconciled with Codex.
 
 ## Local task board
 
-The board has a collapsible source list on the left, Inbox / TODO / Polling / Done in the center, and card details on the right. Running/completed describes the chat pass, independently of the column. Set launch timing and policy in the PR section settings or the appropriate source editor. Telegram shows requests and handles manual Start. Discussion and result review stay in Codex. New child titles start with the source name; cron adds the scheduled local date/time and timezone. The default review source is `PR review`; custom source names and historical task/request titles are preserved.
+The board has a collapsible source list on the left, Inbox / TODO / Polling / Done in the center, and card details on the right. Running/completed describes the chat pass, independently of the column. Set launch timing and policy in the PR section settings or the appropriate source editor. Use **Approve** on a task row or in its Overview to launch the saved prompt. **Start** in Telegram acts on the same request. Launches require active Sync. Discussion and result review stay in Codex. New child titles start with the source name. Cron adds the scheduled local date, time and timezone. The default review source is `PR review`. Custom source names and historical task/request titles are preserved.
 
 Cards have stable Task, PR, or Schedule types. In Overview, give any working
 card a PR ID or Arcanum URL to group it in that PR's lane. Tracker tickets remain
@@ -237,7 +237,7 @@ Each source owns the task it creates: title, initial/continuation prompts, CWD, 
 
 Cron deduplication identifies the scheduled date and time, so moving today's schedule from 13:00 to 16:00 permits a new occurrence while polling is active. Rechecks and daemon restarts do not duplicate the same slot. Existing date-only history with a known scheduled time protects that slot; records without a reliable time conservatively protect their whole date. PR event identities and lateness limits are unchanged.
 
-After a polling launch finishes, fails or is interrupted, its task returns from TODO to Inbox for result review. This applies to initial source launches and continuations, with Telegram approval or automatic start. Manual chat runs keep the card in place. A manual column move during the pending/running launch overrides the automatic return; a later observed chat turn also protects against stale completion. Polling stays stopped until explicitly rearmed.
+After a polling launch finishes, fails or is interrupted, its task returns from TODO to Inbox for result review. This applies to initial source launches and continuations, with manual approval or automatic start. Manual chat runs keep the card in place. A manual column move during the pending/running launch overrides the automatic return; a later observed chat turn also protects against stale completion. Polling stays stopped until explicitly rearmed.
 
 For UI development, run `npm run dev` in `ui/`; its proxy forwards API requests to the daemon. Configure the explicit loopback `CTR_GO_UI_DEV_ORIGIN` when using a different browser origin. Go changes require a normal rebuild/restart, preserving Sync and tasks; no `/sync off`/`on` cycle is needed. See [ADR-035](docs/adr/ADR-035-local-task-board.md) and the [API contract](docs/process/local-task-board-api.md).
 

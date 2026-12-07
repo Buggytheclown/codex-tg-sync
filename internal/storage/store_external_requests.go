@@ -234,14 +234,15 @@ func scanExternalLaunchRequest(scanner rowScanner, request *model.ExternalLaunch
 	return err
 }
 
-func (s *Store) MarkExternalLaunchRequestTelegramSent(ctx context.Context, id string, messageID int64, renderedStatus string) error {
-	if messageID == 0 || strings.TrimSpace(renderedStatus) == "" {
+// RecordExternalLaunchTelegramRender preserves the message ID even if the
+// launch changed during Telegram IO. A stale render remains due for an edit.
+func (s *Store) RecordExternalLaunchTelegramRender(ctx context.Context, request model.ExternalLaunchRequest, messageID int64) error {
+	if messageID == 0 || strings.TrimSpace(request.Status) == "" {
 		return errors.New("telegram message id and rendered status are required")
 	}
-	result, err := s.db.ExecContext(ctx, `
-	UPDATE external_launch_requests
-	SET telegram_message_id=?, telegram_rendered_status=?, updated_at=?
-	WHERE id=? AND telegram_message_id=0 AND status=?`, messageID, renderedStatus, model.NowString(), id, renderedStatus)
+	result, err := s.db.ExecContext(ctx, `UPDATE external_launch_requests
+ SET telegram_message_id=?, telegram_rendered_status=CASE WHEN status=? AND updated_at=? THEN status ELSE '' END, updated_at=?
+ WHERE id=? AND telegram_message_id=?`, messageID, request.Status, request.UpdatedAt, model.NowString(), request.ID, request.TelegramMessageID)
 	if err != nil {
 		return err
 	}
@@ -250,7 +251,7 @@ func (s *Store) MarkExternalLaunchRequestTelegramSent(ctx context.Context, id st
 		return err
 	}
 	if rows != 1 {
-		return errors.New("external launch request changed before Telegram send was recorded")
+		return errors.New("external launch message changed before Telegram render was recorded")
 	}
 	return nil
 }
@@ -262,26 +263,35 @@ func (s *Store) MarkExternalTelegramMessageMissing(ctx context.Context, request 
 	return err
 }
 
-func (s *Store) MarkExternalLaunchRequestTelegramRendered(ctx context.Context, id string, messageID int64, status string) error {
-	result, err := s.db.ExecContext(ctx, `
-	UPDATE external_launch_requests
-	SET telegram_rendered_status=?, updated_at=?
-	WHERE id=? AND telegram_message_id=? AND status=?`, status, model.NowString(), id, messageID, status)
-	if err != nil {
-		return err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows != 1 {
-		return errors.New("external launch request changed before Telegram edit was recorded")
-	}
-	return nil
-}
-
 func (s *Store) ClaimExternalLaunchRequest(ctx context.Context, id string) (bool, error) {
 	return s.transitionExternalLaunchRequest(ctx, id, model.ExternalLaunchPendingApproval, model.ExternalLaunchStarting)
+}
+
+const boardLaunchApprovalSQL = `external_launch_requests.status='pending_approval'
+ AND external_launch_requests.auto_start=0
+ AND external_launch_requests.dispatch_phase IN ('','not_sent','thread_ready')
+ AND EXISTS (SELECT 1 FROM tasks WHERE tasks.id=external_launch_requests.task_id
+ AND tasks.column IN ('inbox','polling','todo')
+ AND coalesce(tasks.source_key,'')<>'manual_pr:'||external_launch_requests.id)
+ AND ` + currentReleaseRequestSQL
+
+func (s *Store) CanApproveTaskLaunch(ctx context.Context, taskID, requestID string) (bool, error) {
+	var allowed bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM external_launch_requests WHERE task_id=? AND id=? AND `+boardLaunchApprovalSQL+`)`, taskID, requestID).Scan(&allowed)
+	return allowed, err
+}
+
+func boardLaunchApprovalProblem(kind, summary string) string {
+	switch kind {
+	case "sync_inactive":
+		return "Enable Sync, then approve this launch again."
+	case "thread_busy":
+		return "The target chat is busy. Approve this launch again when it is idle."
+	case "appserver_unavailable":
+		return "App Server is unavailable. Approve this launch again once it reconnects."
+	default:
+		return summary
+	}
 }
 
 func (s *Store) DismissExternalLaunchRequest(ctx context.Context, id string) (bool, error) {

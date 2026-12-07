@@ -45,7 +45,7 @@ func TestSourceLaunchPolicyTrimsSourceNameUsesActualAuthorAndContinuationStaysMa
 				if len(auto) != 0 {
 					t.Fatal("auto start available before visible card")
 				}
-				if err := s.MarkExternalLaunchRequestTelegramSent(ctx, req.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+				if err := recordTelegramLaunchFixture(s, ctx, req.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 					t.Fatal(err)
 				}
 			}

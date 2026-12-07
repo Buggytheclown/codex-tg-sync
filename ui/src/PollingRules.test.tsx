@@ -23,7 +23,7 @@ it('shows compact When/Then blocks and opens source and prompt settings separate
  const card=document.querySelector('.polling-rule')!;
  const then=within(card.querySelector('.rule-then') as HTMLElement);
  expect(then.getByRole('combobox',{name:'After-event status'}).textContent).toContain('TODO');
- expect(then.getByRole('button',{description:'Prompt action'}).textContent).toContain('ТГ аппрув + промпт');
+ expect(then.getByRole('button',{description:'Prompt action'}).textContent).toContain('Аппрув + промпт');
  fireEvent.click(screen.getByRole('button',{description:'Rule source'}));
  expect((screen.getByLabelText('PR ID') as HTMLInputElement).value).toBe('42');
  expect(screen.getByText(/PR status: 30 seconds/)).toBeTruthy();
@@ -40,7 +40,7 @@ it('keeps status and launch choices valid and preserves the prompt through mode 
  choose('After-event status','Done');
  expect(changed.mock.calls.at(-1)![0].config.rules[0].action).toMatchObject({type:'return_task',column:'done',auto_start:false,prompt:'Keep my instruction'});
  expect(screen.queryByLabelText('Continuation prompt')).toBeNull();
- choose('Prompt launch','ТГ аппрув + промпт');
+ choose('Prompt launch','Аппрув + промпт');
  expect(changed.mock.calls.at(-1)![0].config.rules[0].action).toMatchObject({type:'resume_task',column:'todo',auto_start:false,prompt:'Keep my instruction'});
  choose('Prompt launch','No launch');
  expect(pollingProblem(changed.mock.calls.at(-1)![0])).toBe('');

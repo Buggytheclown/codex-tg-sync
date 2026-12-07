@@ -796,7 +796,7 @@ func prepareStartingExternalRequestRecord(t *testing.T, service *Service, reques
 	if _, err := service.IngestExternalRequests(ctx, "test", time.Now().UnixNano(), []model.ExternalLaunchRequest{request}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.store.MarkExternalLaunchRequestTelegramSent(ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(service.store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
 	if claimed, err := service.store.ClaimExternalLaunchRequest(ctx, request.ID); err != nil || !claimed {
@@ -840,7 +840,7 @@ func TestMissingTerminalCardStopsAfterRestartAndTransientEditRetries(t *testing.
 		if _, err := s.IngestExternalRequests(ctx, "test", int64(i+1), []model.ExternalLaunchRequest{r}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, id, int64(11+i), r.Status); err != nil {
+		if err := recordTelegramLaunchFixture(s.store, ctx, id, int64(11+i), r.Status); err != nil {
 			t.Fatal(err)
 		}
 		if ok, err := s.store.ClaimExternalLaunchRequest(ctx, id); err != nil || !ok {

@@ -323,14 +323,13 @@ func (s *Service) renderOwnedExternalLaunchRequest(ctx context.Context, sender S
 			_ = s.store.ExpireExternalLaunchCallbackRoutes(ctx, request.ID)
 			return err
 		}
+		if err := s.store.RecordExternalLaunchTelegramRender(ctx, request, messageID); err != nil {
+			return err
+		}
 		for _, route := range routes {
-			route.TelegramMessageID = messageID
-			if err := s.store.PutCallbackRoute(ctx, route); err != nil {
+			if _, err := s.store.BindActiveCallbackMessage(ctx, route.Token, messageID); err != nil {
 				return err
 			}
-		}
-		if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, request.ID, messageID, request.Status); err != nil {
-			return err
 		}
 		return s.store.MarkExternalTelegramFingerprint(ctx, request.ID, fp, p, request.TelegramPriorityVersion)
 	}
@@ -342,8 +341,7 @@ func (s *Service) renderOwnedExternalLaunchRequest(ctx context.Context, sender S
 		return err
 	}
 	for _, route := range routes {
-		route.TelegramMessageID = request.TelegramMessageID
-		if err := s.store.PutCallbackRoute(ctx, route); err != nil {
+		if _, err := s.store.BindActiveCallbackMessage(ctx, route.Token, request.TelegramMessageID); err != nil {
 			return err
 		}
 	}
@@ -361,7 +359,7 @@ func (s *Service) renderOwnedExternalLaunchRequest(ctx context.Context, sender S
 			return err
 		}
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramRendered(ctx, request.ID, request.TelegramMessageID, request.Status); err != nil {
+	if err := s.store.RecordExternalLaunchTelegramRender(ctx, request, request.TelegramMessageID); err != nil {
 		return err
 	}
 	return s.store.MarkExternalTelegramFingerprint(ctx, request.ID, fp, p, request.TelegramPriorityVersion)
@@ -563,16 +561,24 @@ func (s *Service) handleExternalLaunchCallback(ctx context.Context, chatID, topi
 	var changed bool
 	switch route.Action {
 	case "external_launch_start":
-		state, stateErr := s.store.GetSyncState(ctx)
-		if stateErr != nil {
-			return nil, stateErr
+		currentRoute, err := s.store.GetCallbackRoute(ctx, route.Token)
+		if err != nil {
+			return nil, err
 		}
-		if state.State != model.SyncStateActive {
-			_ = s.store.NoteExternalLaunchRequestPendingError(ctx, request.ID, "sync_inactive", "Sync is inactive; enable Sync and press Start again.")
-			s.wakeExternalLaunchRenderer()
+		if currentRoute == nil || currentRoute.Status != model.CallbackStatusActive {
+			return &DirectResponse{CallbackText: "This launch request button is stale."}, nil
+		}
+		claimed, err := s.acceptExternalLaunchStartLocked(ctx, request.ID)
+		if errors.Is(err, errLaunchSyncInactive) {
 			return &DirectResponse{CallbackText: "Sync is inactive; request remains pending."}, nil
 		}
-		changed, err = s.store.ClaimExternalLaunchRequest(ctx, request.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !claimed {
+			return &DirectResponse{CallbackText: "This launch request button is stale."}, nil
+		}
+		return &DirectResponse{CallbackText: "Starting."}, nil
 	case "external_launch_dismiss":
 		changed, err = s.store.DismissExternalLaunchRequest(ctx, request.ID)
 	case "external_launch_retry":
@@ -596,12 +602,8 @@ func (s *Service) handleExternalLaunchCallback(ctx context.Context, chatID, topi
 	if route.Action == "external_launch_close" {
 		return &DirectResponse{CallbackText: "Closed."}, nil
 	}
-	if route.Action == "external_launch_retry" {
-		s.startExternalLaunchDispatch(request.ID)
-		return &DirectResponse{CallbackText: "Retrying."}, nil
-	}
 	s.startExternalLaunchDispatch(request.ID)
-	return &DirectResponse{CallbackText: "Starting."}, nil
+	return &DirectResponse{CallbackText: "Retrying."}, nil
 }
 
 func (s *Service) checkExternalLaunchOutcome(ctx context.Context, request model.ExternalLaunchRequest) (*DirectResponse, error) {

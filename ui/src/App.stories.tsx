@@ -52,7 +52,7 @@ export const ConfigurePRAutomation: Story = {
       const timing = await canvas.findByRole("combobox", { name: "Action when PR appears" });
       await expect(timing).toHaveTextContent(from);
       if (section === "Assigned") {
-        await expect(canvas.getByText("Other authors require Start in Telegram.")).toBeVisible();
+        await expect(canvas.getByText("Other authors require approval.")).toBeVisible();
       }
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await userEvent.click(timing);
@@ -83,7 +83,7 @@ export const PRLaunchHints: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Configure PR review" }));
     const card = within(await canvas.findByRole("region", { name: "Create PR card" }));
-    const hint = card.getByText("Other authors require Start in Telegram.");
+    const hint = card.getByText("Other authors require approval.");
     const actions = card.getByText("Task template").closest(".rule-blocks")!;
     const verifySpacing = async () => {
       await expect(hint).toBeVisible();

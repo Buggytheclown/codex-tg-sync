@@ -58,7 +58,7 @@ it('keeps destinations and launch modes valid while retaining drafts', async () 
   fireEvent.change(screen.getByLabelText('Trusted PR authors'), { target: { value: 'alice, bob' } });
   choose('New task status', 'Done');
   expect(screen.queryByLabelText('Initial prompt')).toBeNull();
-  choose('Initial launch', 'ТГ аппрув + промпт');
+  choose('Initial launch', 'Аппрув + промпт');
   expect((screen.getByLabelText('Initial prompt') as HTMLTextAreaElement).value).toBe('Fix the feedback');
   expect(screen.getByRole('combobox', { name: 'New task status' }).textContent).toContain('TODO');
   choose('Initial launch', 'No launch');
@@ -133,7 +133,7 @@ it('preserves a failed source draft across panel switches and retries only on sa
 });
 
 it.each([
-  ['pr_review_source', 'Other authors require Start in Telegram.'],
+  ['pr_review_source', 'Other authors require approval.'],
   ['pr_changes_source', 'Uses Fix prompt.'],
 ])('keeps the %s launch hint with its creation actions', (type, hint) => {
   const task = source(type);
@@ -164,7 +164,7 @@ it('closes only the creation subpanel on Escape and restores its trigger', () =>
 
     fireEvent.click(template);
     expect((screen.getByLabelText('Task title') as HTMLInputElement).value).toBe('Draft title');
-    const launch = screen.getByRole('button', { name: /Start in Telegram/ });
+    const launch = screen.getByRole('button', { name: /Require approval/ });
     fireEvent.click(launch);
     fireEvent.keyDown(screen.getByLabelText('Initial review prompt'), { key: 'Escape' });
     expect(document.activeElement).toBe(launch);

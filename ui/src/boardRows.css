@@ -79,6 +79,8 @@
   display: flex; flex-direction: row; align-items: center; gap: var(--space-4);
   min-width: 0; min-height: var(--control-height); padding: 0; border-radius: var(--radius-small); cursor: grab;
 }
+.board-row-fields .row-title-actions { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.row-title-actions > .g-button { flex: none; }
 .board-row-fields .card-title { min-width: 0; }
 .board-row-fields .card-title strong {
   display: flex; align-items: center; gap: var(--space-8);
@@ -90,7 +92,7 @@
   min-height: var(--control-compact); cursor: grab; touch-action: none;
 }
 .board-row-fields .card-grip svg { margin: 0; width: var(--row-glyph,18px); height: var(--row-glyph,18px); }
-.board-row-fields :is(.manual-run-state, .request-hint) { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.board-row-fields .manual-run-state { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .board-row-fields .card-priority { position: relative; inset: auto; width: 100%; }
 .board-row-fields .card-priority .g-select-control { padding-inline: 0; }
 .board-row-fields .card-priority .g-select-control__option-text { display: grid; place-items: center; padding: 0; }
@@ -135,7 +137,7 @@
   }
   .board-row-fields .row-status { grid-column: 3 / 5; }
   .board-row-fields .row-ticket { grid-row: 2; grid-column: 1 / 4; }
-  .board-row-fields .task-card { grid-row: 2; grid-column: 4 / -1; }
+  .board-row-fields .row-title-actions { grid-row: 2; grid-column: 4 / -1; }
 }
 @media (pointer: coarse) {
   .board-row-fields { min-height: var(--target-coarse); }

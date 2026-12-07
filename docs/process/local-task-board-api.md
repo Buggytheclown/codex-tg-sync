@@ -33,6 +33,17 @@ New launches resolve current defaults and freeze the settings with the request.
 
 `POST /v1/personal-prs/{id}/run-process` takes a saved process ID and version, a client intent UUID, and optionally the previous card ID for an explicit rerun. The response identifies the created or existing card. Acceptance journals a linked TODO task with a frozen prompt, permissions, chat name and launch request. A definite failure can be retried with `POST /v1/pr-process-runs/{task_id}/retry` and its original request ID. Sync admission and uncertain-outcome rules also apply to these launches.
 
+## Approve a launch
+
+`POST /v1/tasks/{id}/approve-launch` accepts `{"request_id":"…"}` and returns
+202 when the daemon claims the request. Both the compact card and the full
+task report `can_approve` for eligible manual requests. A pending request can
+also report `error_summary` when the launch needs attention. Requests for
+another card return 404. Stale or ineligible requests and inactive Sync
+return 409. The client refreshes both task views after the response. A
+successful claim starts asynchronous dispatch using the saved settings.
+Observe the request state to confirm that Codex started the turn.
+
 ## Integration details
 
 Default manual column is TODO. Source event children always start Inbox. A source's `polling.action` is `{type:"create_task", child_definition:{title,description,config,polling?}}`. The definition embeds child settings; no template identity or runtime template routes exist. Definition waiting JSON contains only type/mode/config/action, without runtime cursor/generation/diagnostics. It must be a once return/resume wait; nested create_task actions are rejected. Children copy the definition at event acceptance, retain `source_task_id` as provenance, and do not inherit subsequent edits. Trigger and child settings use one version-checked SetTaskPolling transaction. Source on/off uses the existing move operation.

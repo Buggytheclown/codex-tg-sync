@@ -83,6 +83,7 @@ type Task struct {
 	Requests     []TaskRequestInfo    `json:"requests"`
 }
 type TaskRequestInfo struct {
+	CanApprove      bool       `json:"can_approve,omitempty"`
 	PRPollingLaunch bool       `json:"pr_polling_launch,omitempty"`
 	PRPollingRetry  bool       `json:"pr_polling_retry,omitempty"`
 	ReleaseRetry    bool       `json:"release_retry,omitempty"`

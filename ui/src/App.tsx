@@ -6,6 +6,7 @@ import CodePullRequest from "@gravity-ui/icons/CodePullRequest";
 import { PRActionMenu } from "./PRActionMenu";
 import { listPRProcesses, PRProcessDialog, type PRProcessAction } from "./PRProcessDialog";
 import { ManualLaunchStatus, PollingLaunchStatus, manualLaunch } from "./ManualLaunchStatus";
+import { LaunchApproval } from "./LaunchApproval";
 import { FixChatName } from "./CreateChat";
 import { BoardHistoryDialog } from "./BoardHistoryDialog";
 import { TaskHistoryEvent } from "./TaskHistoryEvent";
@@ -248,6 +249,8 @@ export function TaskCard({
   sourceKind,
   selected,
   onSelect,
+  onApprove,
+  onOpenLaunches,
   onPriority,
   onTicket,
   onLink,
@@ -270,6 +273,8 @@ export function TaskCard({
   sourceKind?: SourceKind;
   selected: boolean;
   onSelect: () => void;
+  onApprove?: (id: string) => Promise<void>;
+  onOpenLaunches?: () => void;
   onPriority?: (priority: Priority) => Promise<void>;
   onTicket?: (url: string, version: number) => Promise<Card>;
   onLink?: (threadID: string, version: number) => Promise<Task>;
@@ -290,6 +295,7 @@ export function TaskCard({
   const [editingTicket, setEditingTicket] = useState(false);
   const [pointerFocus, setPointerFocus] = useState(false);
   const [controlError, setControlError] = useState("");
+  const [approvalError, setApprovalError] = useState<{ id: string; message: string }>();
   const editingInline = linking || editingTicket;
   const rolesAtEdit = useRef({ initial: boardRoles, changed: false });
   useLayoutEffect(() => {
@@ -337,9 +343,10 @@ export function TaskCard({
         <CardPollers polling={task.polling} column={task.column} />
       </>}
       {manualLaunch(task) && <ManualLaunchStatus task={task} compact />}
-      {task.requests?.some((r) =>
-        task.source_key !== `manual_pr:${r.id}` && ["pending_approval", "starting"].includes(r.status),
-      ) && <span className="request-hint">Launch request · Telegram</span>}
+      {task.requests?.some(r => task.source_key !== `manual_pr:${r.id}` && r.status === "starting") &&
+        <span className="manual-run-state" role="status">Starting Codex…</span>}
+      {task.requests?.some(r => task.source_key !== `manual_pr:${r.id}` && r.status === "outcome_unknown") &&
+        <span className="manual-run-state">Launch outcome unknown</span>}
     </button>
   );
   const priorityField = <CardPriority task={task} compact={!!onMove} disabled={controlsDisabled || !onPriority}
@@ -348,6 +355,16 @@ export function TaskCard({
       void onPriority?.(priority).catch(err => setControlError(err.message));
     }} />;
   const toggleChat = onLink ? () => setLinking(!linking) : undefined;
+  const approvals = task.requests?.filter(r => r.can_approve) || [];
+  const approval = approvals.length === 1 ? approvals[0] : undefined;
+  const launchAction = approval && onApprove
+    ? <LaunchApproval key={approval.id} disabled={controlsDisabled} onApprove={() => onApprove(approval.id)}
+      onError={message => setApprovalError({ id: approval.id, message })} />
+    : approvals.length > 1 && <Button type="button" size="s" view="outlined" disabled={controlsDisabled}
+      onClick={onOpenLaunches || onSelect}>{approvals.length} approvals</Button>;
+  const problem = controlError || (approval && (
+    (approvalError?.id === approval.id && approvalError.message) || approval.error_summary
+  ));
   return (
     <GravityCard view="outlined" className={`card-with-link${onMove ? " board-row" : ""}${boardLane ? " board-row-linked" : ""}${selected ? " selected" : ""}${grabbed ? " grabbed" : ""}${saving ? " saving" : ""}`}>
     {onMove ? <div className="board-row-fields">
@@ -359,12 +376,12 @@ export function TaskCard({
       <div className="row-ticket">{onTicket && task.card_type !== "pr"
         ? <TicketControl task={task} busy={controlsDisabled} onSave={onTicket} onEditingChange={setEditingTicket} />
         : <span title="Tracker unavailable for PR cards"><ServiceIcon service="tracker" className="connection-empty-icon" /></span>}</div>
-      {titleButton}
+      <div className="row-title-actions">{titleButton}{launchAction}</div>
     </div> : <>{titleButton}{priorityField}
       <CardFooter task={task} disabled={controlsDisabled} linking={linking} onTicket={onTicket}
         onTicketEdit={setEditingTicket} onToggleChat={toggleChat} /></>}
     {linking && onLink && <TaskChatDialog task={task} busy={controlsDisabled} onLink={onLink} submitLabel={task.thread_id ? "Save chat" : "Link chat"} onClose={() => setLinking(false)} />}
-    {controlError && <Feedback role="alert" className="error-note">{controlError}</Feedback>}
+    {problem && <Feedback role="alert" className="error-note">{problem}</Feedback>}
     </GravityCard>
   );
 }
@@ -629,7 +646,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
       if (e.button !== 0 || dragRef.current || !(e.target instanceof Node)) return;
       // Selecting another card/source replaces the view directly, without an
       // empty-panel flash between pointerdown and click (or during a drag).
-      if (e.target instanceof Element && e.target.closest(".task-card, .done-archive-row, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .pr-actions-trigger, [role='menu'], .board-select-popup, .board-modal, .board-sync-status, .board-sync-tooltip, [aria-haspopup='dialog']")) return;
+      if (e.target instanceof Element && e.target.closest(".task-card, .row-title-actions, .done-archive-row, .source-item, .linked-pr-row, .board-section-heading, .pr-lane[data-expanded] > .pr-lane-heading, .pr-actions-trigger, [role='menu'], .board-select-popup, .board-modal, .board-sync-status, .board-sync-tooltip, [aria-haspopup='dialog']")) return;
       if (!detailPanel.current?.contains(e.target)) dismissDetails(false);
     };
     window.addEventListener("keydown", rememberOverlayEscape, true);
@@ -655,6 +672,14 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     const url = new URL(window.location.href);
     url.searchParams.set("task", task.id);
     window.history.replaceState(null, "", url);
+  };
+  const approveLaunch = async (taskID: string, requestID: string) => {
+    try {
+      await api(`/v1/tasks/${encodeURIComponent(taskID)}/approve-launch`, "POST", { request_id: requestID });
+    } finally {
+      setDetailRevision(value => value + 1);
+      await refresh();
+    }
   };
   const openArchive = () => {
     if (dragRef.current || pendingMove.current || !boardMain.current) return;
@@ -949,7 +974,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
     setInfo(
       isSource(task)
         ? "Source created."
-        : task.thread_id ? "Opened linked card." : "Task created. Launch requests are started in Telegram.",
+        : task.thread_id ? "Opened linked card." : "Task created.",
     );
   };
   const searchText = query.trim().toLowerCase();
@@ -1034,6 +1059,8 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
                 saving={savingID === task.id}
                 disabled={busy}
                 onSelect={() => select(task)}
+                onApprove={id => approveLaunch(task.id, id)}
+                onOpenLaunches={() => select(task, undefined, "overview")}
                 controlsDisabled={busy || !!drag}
                 onPriority={(priority) => saveCardPriority(task, priority)}
                 onTicket={(url, version) => saveTicket(task, url, version)}
@@ -1350,6 +1377,7 @@ export function App({ getViewStorage = browserViewStorage }: { getViewStorage?: 
             }}
             onSaveOverview={input => mutate<Task>(`/v1/tasks/${selected.id}`, "PATCH", input, true)}
             onOpenReference={id => select({ id })}
+            onApprove={id => approveLaunch(selected.id, id)}
             onTabChange={next => {
               setTab(next);
               setInfo("");
@@ -1397,7 +1425,7 @@ export function TaskExecutionBadge({ task }: { task: Pick<Task, "execution"> }) 
 
 export function TaskInspector({
   task, sourceKind, busy, drag, drafts, tab, info, activationRequested,
-  onFailure, onSaveOverview, onTabChange, onOpenReference, onMove, onSavePR, onSavePolling, onActivate, onLink,
+  onFailure, onSaveOverview, onTabChange, onOpenReference, onApprove, onMove, onSavePR, onSavePolling, onActivate, onLink,
 }: {
   task: Task;
   sourceKind?: SourceKind;
@@ -1411,12 +1439,15 @@ export function TaskInspector({
   onSaveOverview: (input: unknown) => Promise<Task>;
   onTabChange: (tab: Tab) => void;
   onOpenReference?: (id: string) => void;
+  onApprove?: (id: string) => Promise<void>;
   onMove: (column: Column) => void;
   onSavePR: (url: string, version: number) => Promise<Task | Card>;
   onSavePolling: (input: unknown) => Promise<Task>;
   onActivate: (task: Task) => Promise<Task>;
   onLink: (threadID: string, version: number) => Promise<Task>;
 }) {
+  const pendingLaunches = task.requests.filter(r => task.source_key !== `manual_pr:${r.id}` &&
+    (r.can_approve || ["starting", "outcome_unknown"].includes(r.status)));
   return <OverviewForm task={task} busy={busy} drafts={drafts} onFailure={onFailure} onSave={onSaveOverview}>
     {({ title, priority, form, feedback, titleText }) => <>
       <div className="detail-heading">
@@ -1448,6 +1479,8 @@ export function TaskInspector({
           <div hidden={tab !== "overview"}>
             <div className="overview">
               <ManualLaunchStatus task={task} />
+              {pendingLaunches.length > 0 && <LaunchRequests requests={pendingLaunches}
+                onApprove={onApprove} disabled={busy || !!drag} />}
               {form}
               <div className="pr-connection">
                 <PRControl key={task.id} task={task} busy={busy || !!drag}
@@ -1519,31 +1552,39 @@ function PriorityField({ value, onChange, form }: { value: Priority; onChange: (
   const select = <BoardSelect label="Priority" value={value} options={priorityOptions} onChange={onChange} align="end" />;
   return form ? <div className="header-priority" data-overview-form={form}>{select}</div> : <Field label="Priority">{select}</Field>;
 }
-function RequestHistory({ task }: { task: Task }) {
+function LaunchRequests({ requests, onApprove, disabled }: {
+  requests: Task["requests"];
+  onApprove?: (id: string) => Promise<void>;
+  disabled?: boolean;
+}) {
   return (
     <section className="summary-block">
       <h3>
-        Launch requests <span>{task.requests?.length || 0}</span>
+        Launch requests <span>{requests.length}</span>
       </h3>
-      {(!manualLaunch(task) || task.requests.some(r => task.source_key !== `manual_pr:${r.id}`)) &&
-        <p className="note">Start, dismiss and retry Telegram requests in the Control topic.</p>}
-      {task.requests?.map((r) => (
-        <div className="request" key={r.id}>
-          <div>
-            <strong>{r.status.replaceAll("_", " ")}</strong>
-            <small>{formatTime(r.created_at)}</small>
-          </div>
-          {r.target_thread_id && (
-            <span className="note">Continues this same chat</span>
-          )}
-          {r.error_summary && <Feedback className="error-note">{r.error_summary}</Feedback>}
-          <Disclosure summary="Frozen prompt">
-            <pre>{r.prompt}</pre>
-          </Disclosure>
-        </div>
-      ))}
+      {requests.map(request => <LaunchRequest key={request.id} request={request}
+        onApprove={request.can_approve && onApprove ? () => onApprove(request.id) : undefined} disabled={disabled} />)}
     </section>
   );
+}
+function LaunchRequest({ request, onApprove, disabled }: {
+  request: Task["requests"][number];
+  onApprove?: () => Promise<void>;
+  disabled?: boolean;
+}) {
+  const [error, setError] = useState("");
+  const label = request.can_approve ? "Awaiting approval" : request.status === "pending_approval" ? "Pending" :
+    request.status === "starting" ? "Starting Codex…" : request.status.replaceAll("_", " ");
+  const problem = error || request.error_summary;
+  return <div className="request">
+    <div><strong>{label}</strong><small>{formatTime(request.created_at)}</small></div>
+    {request.target_thread_id && <Link className="detail-link" href={codexURL(request.target_thread_id)}>Open target chat ↗</Link>}
+    {problem && <Feedback role="alert" className="error-note">{problem}</Feedback>}
+    <Disclosure summary="Frozen prompt"><pre>{request.prompt}</pre></Disclosure>
+    {onApprove && <div className="request-actions">
+      <LaunchApproval onApprove={onApprove} onError={setError} disabled={disabled} />
+    </div>}
+  </div>;
 }
 function OverviewForm({ task, busy, onSave, drafts, onFailure, children }: {
   task: Task; busy: boolean; onSave: (input: unknown) => Promise<Task>;
@@ -1642,7 +1683,7 @@ function History({ task }: { task: Task }) {
       {events?.length ? <ol className="history-timeline" role="list" aria-labelledby={titleID}>
         {events.map(event => <TaskHistoryEvent key={event.id} event={event} />)}
       </ol> : events && <p className="note">No events yet.</p>}
-      <RequestHistory task={task} />
+      <LaunchRequests requests={task.requests} />
     </>
   );
 }

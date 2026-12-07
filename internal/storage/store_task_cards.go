@@ -101,16 +101,22 @@ func (s *Store) queryTaskCards(ctx context.Context, q taskCardQuerier, where str
 	if err != nil {
 		return nil, err
 	}
-	rows, err = q.QueryContext(ctx, `SELECT r.task_id,r.id,r.status FROM external_launch_requests r JOIN tasks t ON t.id=r.task_id `+where+` ORDER BY r.created_at,r.id`, args...)
+	rows, err = q.QueryContext(ctx, `SELECT external_launch_requests.task_id,external_launch_requests.id,external_launch_requests.status,(`+boardLaunchApprovalSQL+`),
+ CASE WHEN external_launch_requests.status='pending_approval' THEN coalesce(external_launch_requests.error_type,'') ELSE '' END,
+ CASE WHEN external_launch_requests.status='pending_approval' THEN coalesce(external_launch_requests.error_summary,'') ELSE '' END
+ FROM external_launch_requests JOIN tasks t ON t.id=external_launch_requests.task_id `+where+` ORDER BY external_launch_requests.created_at,external_launch_requests.id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var taskID string
+		var taskID, kind, summary string
 		var r model.TaskCardRequest
-		if err := rows.Scan(&taskID, &r.ID, &r.Status); err != nil {
+		if err := rows.Scan(&taskID, &r.ID, &r.Status, &r.CanApprove, &kind, &summary); err != nil {
 			return nil, err
+		}
+		if r.CanApprove {
+			r.ErrorSummary = boardLaunchApprovalProblem(kind, summary)
 		}
 		if i, ok := indices[taskID]; ok {
 			out[i].Requests = append(out[i].Requests, r)

@@ -10,7 +10,7 @@ import { EventGroups, EventSummary } from "./EventGroups";
 import { BoardInput, BoardSelect, BoardTextArea, Feedback } from "./controls";
 
 type Panel = 'source' | 'events' | 'template' | 'run';
-const launchLabels = { none: 'No launch', manual: 'ТГ аппрув + промпт', trusted_authors: 'Automatic · trusted PR authors', auto: 'Автозапуск + промпт' };
+const launchLabels = { none: 'No launch', manual: 'Аппрув + промпт', trusted_authors: 'Automatic · trusted PR authors', auto: 'Автозапуск + промпт' };
 const creationOptions = [
   { value: "polling", label: "Create in Polling" },
   { value: "launch", label: "Create in TODO and request launch" },
@@ -222,7 +222,7 @@ export function SourceEditor({
     });
   };
   const creationPolicy = reviewSection && launch === "auto" ? "trusted_authors" : launch;
-  const launchDisplay = creationPolicy === "manual" ? "Start in Telegram" : launchLabels[creationPolicy];
+  const launchDisplay = creationPolicy === "manual" ? "Require approval" : launchLabels[creationPolicy];
   const taskTemplate = <>
     <Field label="Task title"><BoardInput required value={definition.title} onChange={e => setDefinition({ ...definition, title: e.target.value })} placeholder="Review PR {{pr_id}}" /></Field>
     <Field label="Description"><BoardTextArea rows={2} value={definition.description} onChange={e => setDefinition({ ...definition, description: e.target.value })} /></Field>
@@ -267,7 +267,7 @@ export function SourceEditor({
               </div>
               {creation === "launch" && (creationPolicy === "trusted_authors" || feedbackSection) &&
                 <div className="rule-card-notes">
-                  {creationPolicy === "trusted_authors" && <p className="note">Other authors require Start in Telegram.</p>}
+                  {creationPolicy === "trusted_authors" && <p className="note">Other authors require approval.</p>}
                   {feedbackSection && <p className="note">Uses Fix prompt.</p>}
                 </div>}
             </div>
@@ -276,7 +276,7 @@ export function SourceEditor({
           {panel === "run" && creation === "launch" && <div id={editorID} className="rule-editor">
             <Field label="Launch when PR appears"><BoardSelect label="Launch when PR appears" value={creationPolicy}
               options={[
-                { value: "manual", label: "Start in Telegram" },
+                { value: "manual", label: "Require approval" },
                 { value: "trusted_authors", label: "Automatic · trusted PR authors" },
                 ...(feedbackSection ? [{ value: "auto" as const, label: "Automatic" }] : []),
               ]} onChange={setLaunch} /></Field>
@@ -295,7 +295,7 @@ export function SourceEditor({
             sharedPromptRule={feedbackRule?.id} firstPRTrust={reviewSection ? !!parseAuthors(pollingAuthors).length : undefined}
             onChange={next => { setWaiting(next); setRepeat(!!next.config.rules?.length); }} />
           {reviewSection && repeat && waiting.config.rules?.some(rule => rule.type === "pr_wait" && rule.action.auto_start) &&
-            <Field label="Trusted PR authors for the first PR event" hint="Other authors require Start in Telegram.">
+            <Field label="Trusted PR authors for the first PR event" hint="Other authors require approval.">
               <BoardInput value={pollingAuthors} onChange={e => setPollingAuthors(e.target.value)} />
             </Field>}
         </div>
@@ -333,7 +333,7 @@ export function SourceEditor({
             <BoardSelect label="Initial launch" value={launch} options={Object.entries(launchLabels).filter(([key]) => polling.type !== 'cron' || key !== 'trusted_authors' ).map(([value, label]) => ({ value: value as keyof typeof launchLabels, label }))} onChange={setLaunch} />
             {launch !== 'none' && <>
               <Field label="Initial prompt"><BoardTextArea rows={3} value={config.initial_prompt} onChange={e => setDefinition({ ...definition, config: { ...config, initial_prompt: e.target.value } })} placeholder="What should Codex do?" /></Field>
-              {launch === 'trusted_authors' && <Field label="Trusted PR authors" hint="Comma-separated Arcanum logins. Other authors require Telegram Start."><BoardInput value={trustedAuthors} onChange={e => setTrustedAuthors(e.target.value)} /></Field>}
+              {launch === 'trusted_authors' && <Field label="Trusted PR authors" hint="Comma-separated Arcanum logins. Other authors require approval."><BoardInput value={trustedAuthors} onChange={e => setTrustedAuthors(e.target.value)} /></Field>}
               {executionSettings}
               <Disclosure className="form-section" summary="Prompt variables"><p className="note section-content">PR: {"{{pr_title}}, {{pr_id}}, {{pr_url}}, {{author}}, {{login}}"}. Schedule: {"{{date}}, {{scheduled_at}}"}.</p></Disclosure>
             </>}

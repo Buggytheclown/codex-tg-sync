@@ -33,8 +33,10 @@ type TaskCardExecution struct {
 	LastPollAt           TimeString `json:"last_poll_at"`
 }
 type TaskCardRequest struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
+	ID           string `json:"id"`
+	Status       string `json:"status"`
+	CanApprove   bool   `json:"can_approve,omitempty"`
+	ErrorSummary string `json:"error_summary,omitempty"`
 }
 type TaskCardPollingAction struct {
 	Type string `json:"type"`

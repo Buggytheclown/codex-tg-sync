@@ -451,7 +451,7 @@ func TestLegacyCompletedCardRefreshDoesNotBackfillTerminalNotice(t *testing.T) {
 	if _, err := s.IngestExternalRequests(ctx, "test", 1, []model.ExternalLaunchRequest{r}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, r.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, r.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := s.store.ClaimExternalLaunchRequest(ctx, r.ID); err != nil || !ok {
@@ -463,7 +463,7 @@ func TestLegacyCompletedCardRefreshDoesNotBackfillTerminalNotice(t *testing.T) {
 	if ok, err := s.store.CompleteExternalTurn(ctx, "old-thread", "old-turn", model.ExternalLaunchSessionCompleted, "old final"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramRendered(ctx, r.ID, 501, model.ExternalLaunchSessionCompleted); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, r.ID, 501, model.ExternalLaunchSessionCompleted); err != nil {
 		t.Fatal(err)
 	}
 	cfg := s.cfg

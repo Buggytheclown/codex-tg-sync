@@ -62,6 +62,7 @@ export type Polling = {
 };
 export type PollingRule = Pick<Polling, "type" | "config" | "action"> & { id: string; title?: string };
 export type RequestInfo = {
+  can_approve?: boolean;
   release_retry?: boolean;
   pr_polling_launch?: boolean;
   pr_polling_retry?: boolean;
@@ -116,7 +117,7 @@ export type CardPollingRule = {
   suppressed?: boolean;
 };
 export type PollingSummary = Pick<Polling, "type" | "mode" | "next_check_at" | "last_attempt_at" | "last_success_at" | "last_error"> & { action: { type: string }; problem: string; rules?: CardPollingRule[] };
-export type TaskCard = Omit<Task, "config" | "polling" | "requests"> & { polling?: PollingSummary; requests: Pick<RequestInfo, "id" | "status">[] };
+export type TaskCard = Omit<Task, "config" | "polling" | "requests"> & { polling?: PollingSummary; requests: Pick<RequestInfo, "id" | "status" | "can_approve" | "error_summary">[] };
 export function effectivePRID(card: Pick<Task,"card_type"|"source_url"|"arcanum_pr_id"|"linked_pr_id">) {
   return card.card_type === "pr" ? card.arcanum_pr_id || arcanumReviewLink(card.source_url)?.id : card.linked_pr_id;
 }
@@ -146,7 +147,7 @@ export function compactTask(task: Task, rules?: CardPollingRule[]): TaskCard {
       last_seen_thread_status: execution.last_seen_thread_status,
       last_poll_at: execution.last_poll_at,
     } } : {}),
-    requests: requests.map(({ id, status }) => ({ id, status })),
+    requests: requests.map(({ id, status, can_approve, error_summary }) => ({ id, status, can_approve, error_summary })),
     ...(polling ? { polling: {
       type: polling.type, mode: polling.mode, action: { type: polling.action.type },
       next_check_at: polling.next_check_at, last_attempt_at: polling.last_attempt_at,

@@ -105,7 +105,7 @@ func TestPRNamesNewChatBeforeFirstTurn(t *testing.T) {
 			}
 			writer := &feedbackNamingSession{stubSession: &stubSession{threadStartResult: map[string]any{"thread": thread}}, failName: tc.failName}
 			s.liveFactory = func() Session { return writer }
-			if err = s.store.MarkExternalLaunchRequestTelegramSent(ctx, r.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+			if err = recordTelegramLaunchFixture(s.store, ctx, r.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 				t.Fatal(err)
 			}
 			if ok, err := s.store.ClaimExternalLaunchRequest(ctx, r.ID); err != nil || !ok {

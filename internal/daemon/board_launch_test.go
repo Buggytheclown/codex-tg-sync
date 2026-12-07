@@ -759,7 +759,7 @@ func TestAutomaticBoardContinuationWaitsForIdleWithoutReplay(t *testing.T) {
 	if err != nil || len(queued) != 0 {
 		t.Fatal("start before visible Telegram card", queued, err)
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, requestID, 1, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, requestID, 1, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
 	queued, err = s.store.ListExternalLaunchRequestsForAutoStart(ctx, 20)
@@ -877,7 +877,7 @@ func TestPollingLaunchChoosesChat(t *testing.T) {
 				if len(writer.threadStartCalls) != 0 || len(writer.turnStartCalls) != 0 {
 					t.Fatal("premature dispatch")
 				}
-				if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, id, 1, model.ExternalLaunchPendingApproval); err != nil {
+				if err := recordTelegramLaunchFixture(s.store, ctx, id, 1, model.ExternalLaunchPendingApproval); err != nil {
 					t.Fatal(err)
 				}
 				if due, err := s.store.ListExternalLaunchRequestsForAutoStart(ctx, 10); err != nil ||
@@ -1046,7 +1046,7 @@ func TestReleaseAutoStartDoesNotReplayAcrossDaemonRestart(t *testing.T) {
 		t.Fatal(current, err)
 	}
 	id := current.Requests[0].ID
-	if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, id, 1, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, id, 1, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := s.store.ClaimExternalLaunchRequest(ctx, id); err != nil || !ok {

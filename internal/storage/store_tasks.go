@@ -259,7 +259,7 @@ func (s *Store) readTask(ctx context.Context, row *sql.Row) (*model.Task, error)
 		}
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id,coalesce(trigger_event_id,''),coalesce(target_thread_id,''),coalesce(thread_id,''),coalesce(turn_id,''),status,prompt,coalesce(error_type,''),coalesce(error_summary,''),created_at,
- (status='failed' AND coalesce(error_type,'')='daemon_restart' AND dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL AND `+currentReleaseRequestSQL+`), `+prPollingLaunchSQL+`, (`+prPollingRetrySQL+`)
+ (status='failed' AND coalesce(error_type,'')='daemon_restart' AND dispatch_phase IN ('not_sent','thread_ready') AND `+releaseEventPRSQL+` IS NOT NULL AND `+currentReleaseRequestSQL+`), `+prPollingLaunchSQL+`, (`+prPollingRetrySQL+`), (`+boardLaunchApprovalSQL+`)
  FROM external_launch_requests WHERE task_id=? ORDER BY created_at,id`, t.ID)
 	if err != nil {
 		return nil, err
@@ -267,8 +267,11 @@ func (s *Store) readTask(ctx context.Context, row *sql.Row) (*model.Task, error)
 	defer rows.Close()
 	for rows.Next() {
 		var r model.TaskRequestInfo
-		if err := rows.Scan(&r.ID, &r.TriggerEventID, &r.TargetThreadID, &r.ThreadID, &r.TurnID, &r.Status, &r.Prompt, &r.ErrorType, &r.ErrorSummary, &r.CreatedAt, &r.ReleaseRetry, &r.PRPollingLaunch, &r.PRPollingRetry); err != nil {
+		if err := rows.Scan(&r.ID, &r.TriggerEventID, &r.TargetThreadID, &r.ThreadID, &r.TurnID, &r.Status, &r.Prompt, &r.ErrorType, &r.ErrorSummary, &r.CreatedAt, &r.ReleaseRetry, &r.PRPollingLaunch, &r.PRPollingRetry, &r.CanApprove); err != nil {
 			return nil, err
+		}
+		if r.CanApprove {
+			r.ErrorSummary = boardLaunchApprovalProblem(r.ErrorType, r.ErrorSummary)
 		}
 		t.Requests = append(t.Requests, r)
 	}

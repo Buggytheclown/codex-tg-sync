@@ -10,7 +10,7 @@ import { BoardInput, BoardSelect, BoardTextArea } from "./controls";
 type Panel = 'source' | 'events' | 'run' | 'settings';
 const launchOptions = [
   { value: 'none', label: 'No launch' },
-  { value: 'manual', label: 'ТГ аппрув + промпт' },
+  { value: 'manual', label: 'Аппрув + промпт' },
   { value: 'auto', label: 'Автозапуск + промпт' },
 ] as const;
 function scheduleLabel(config: Polling['config']) {
@@ -93,7 +93,7 @@ function RuleCard({ rule, index, onChange, onRemove, child, variables, promptSet
             aria-expanded={panel === "run"} aria-controls={panel === "run" ? editorID : undefined}
             onClick={e => toggle("run", e)}>{sharedPrompt ? "Fix prompt" : "Edit prompt"}</Button>}
           {boundPR && launch === "auto" && firstPRTrust !== undefined &&
-            <span className="note">{firstPRTrust ? "First run: Auto for trusted authors, Start for others." : "First run: Start in Telegram."}</span>}
+            <span className="note">{firstPRTrust ? "First run: automatic for trusted authors, approval for others." : "First run requires approval."}</span>}
           {boundPR && launch === "auto" && action.pr_trusted_authors &&
             <span className="note">Auto for trusted authors, Start for others.</span>}
         </> : <>

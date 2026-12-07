@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -323,7 +324,7 @@ func TestExternalLaunchRequestTelegramDeliveryRemainsRetryable(t *testing.T) {
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("pending=%#v err=%v", pending, err)
 	}
-	if err := store.MarkExternalLaunchRequestTelegramSent(ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
 	pending, err = store.ListExternalLaunchRequestsForTelegram(ctx, 10)
@@ -356,7 +357,7 @@ func TestAutoStartTelegramVisibilityAppliesOnlyToNewMarkedRequests(t *testing.T)
 	if err != nil || len(auto) != 0 {
 		t.Fatalf("auto-start became claimable before Telegram visibility: %#v err=%v", auto, err)
 	}
-	if err := store.MarkExternalLaunchRequestTelegramSent(ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
 	auto, err = store.ListExternalLaunchRequestsForAutoStart(ctx, 10)
@@ -404,7 +405,7 @@ func TestRefreshExternalLaunchActionCardsForStartup(t *testing.T) {
 	if _, err := store.IngestExternalLaunchRequests(ctx, "test", 1, []model.ExternalLaunchRequest{request}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.MarkExternalLaunchRequestTelegramSent(ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
 	if claimed, _ := store.ClaimExternalLaunchRequest(ctx, request.ID); !claimed {
@@ -413,7 +414,7 @@ func TestRefreshExternalLaunchActionCardsForStartup(t *testing.T) {
 	if changed, err := store.CompleteExternalLaunchRequest(ctx, request.ID, model.ExternalLaunchFailed, "", "", "test", "failed"); err != nil || !changed {
 		t.Fatalf("fail=%t err=%v", changed, err)
 	}
-	if err := store.MarkExternalLaunchRequestTelegramRendered(ctx, request.ID, 501, model.ExternalLaunchFailed); err != nil {
+	if err := recordTelegramLaunchFixture(store, ctx, request.ID, 501, model.ExternalLaunchFailed); err != nil {
 		t.Fatal(err)
 	}
 
@@ -468,7 +469,7 @@ func TestResetExternalLaunchPendingMakesActionableErrorRenderable(t *testing.T) 
 			if _, err := store.IngestExternalLaunchRequests(ctx, "test", 1, []model.ExternalLaunchRequest{request}); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.MarkExternalLaunchRequestTelegramSent(ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+			if err := recordTelegramLaunchFixture(store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 				t.Fatal(err)
 			}
 			if changed, err := store.ClaimExternalLaunchRequest(ctx, request.ID); err != nil || !changed {
@@ -486,7 +487,7 @@ func TestResetExternalLaunchPendingMakesActionableErrorRenderable(t *testing.T) 
 			if err != nil || len(pending) != 1 || pending[0].TelegramMessageID != 501 || pending[0].ErrorSummary != summary {
 				t.Fatalf("actionable error not queued for existing card: requests=%#v err=%v", pending, err)
 			}
-			if err := store.MarkExternalLaunchRequestTelegramRendered(ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+			if err := recordTelegramLaunchFixture(store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 				t.Fatal(err)
 			}
 			pending, err = store.ListExternalLaunchRequestsForTelegram(ctx, 10)
@@ -495,4 +496,15 @@ func TestResetExternalLaunchPendingMakesActionableErrorRenderable(t *testing.T) 
 			}
 		})
 	}
+}
+
+func recordTelegramLaunchFixture(store *Store, ctx context.Context, id string, messageID int64, status string) error {
+	request, err := store.GetExternalLaunchRequest(ctx, id)
+	if err != nil {
+		return err
+	}
+	if request == nil || request.Status != status {
+		return fmt.Errorf("request %q is not in the expected status %q", id, status)
+	}
+	return store.RecordExternalLaunchTelegramRender(ctx, *request, messageID)
 }

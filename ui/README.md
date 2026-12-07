@@ -138,7 +138,7 @@ Keep component geometry local when it describes a specific constraint. Examples 
   schedule, explicit enable/pause action and diagnostics; **Task to create** holds title, prompt
   and working directory, plus model/reasoning and optional repeat-work settings.
   Saving the trigger and child definition uses one version-guarded command.
-  Sources create new Inbox tasks and require Telegram launch approval.
+  Sources create new Inbox tasks. Manual launch requests wait for approval.
 - Drag between active rows to reorder them within a PR or the unlinked list.
   Set status using the **Move task** control or a labeled drop target. Status changes preserve manual order.
   Reading a card never moves it. An invalid move to Polling opens its form.
@@ -156,8 +156,10 @@ Keep component geometry local when it describes a specific constraint. Examples 
   positive PR ID; PR event placeholders cannot supply its reviewer or author.
   Pending requests retain
   their frozen prompt and execution settings.
-- The UI exposes launch request status and Codex links. Start, dismiss, retry
-  and approvals remain in the existing Telegram Control topic.
+- Use **Approve** in the task row or Overview to start the saved request.
+  Open **Launch requests** in Overview to read the prompt and choose among
+  multiple requests. **Start** in the Telegram Control topic accepts the same
+  request. Control also handles Dismiss and general launch recovery.
 - `?task=<id>` selects a card without changing it. **New task** has an optional Codex chat picker. Search recent chats, load an earlier page, or paste a thread ID or `codex://threads/<id>` link. Selecting an already linked chat with a matching card type and PR opens its existing card.
 - **Esc** or a click outside the details panel clears its visible selection and
   shows a static, noninteractive placeholder. Reopening the same card restores

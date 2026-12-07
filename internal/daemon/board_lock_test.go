@@ -139,14 +139,20 @@ func TestLaunchCallbackDoesNotWaitForSyncAndDispatchRechecksOff(t *testing.T) {
 	if _, err := s.IngestExternalRequests(ctx, "test", 1, []model.ExternalLaunchRequest{request}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.MarkExternalLaunchRequestTelegramSent(ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
+	if err := recordTelegramLaunchFixture(s.store, ctx, request.ID, 501, model.ExternalLaunchPendingApproval); err != nil {
 		t.Fatal(err)
 	}
-	route := &model.CallbackRoute{Action: "external_launch_start", ThreadID: request.ID, RequestID: request.ID, TelegramMessageID: 501, Status: model.CallbackStatusActive}
+	route := &model.CallbackRoute{Token: "test-start", Action: "external_launch_start", ThreadID: request.ID, RequestID: request.ID, TelegramMessageID: 501, Status: model.CallbackStatusActive}
+	if err := s.store.PutCallbackRoute(ctx, *route); err != nil {
+		t.Fatal(err)
+	}
 	s.syncMu.Lock()
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.handleExternalLaunchCallback(ctx, s.cfg.SyncGroupID, request.TelegramTopicID, 501, route)
+		response, err := s.handleExternalLaunchCallback(ctx, s.cfg.SyncGroupID, request.TelegramTopicID, 501, route)
+		if err == nil && (response == nil || response.CallbackText != "Starting.") {
+			err = fmt.Errorf("Telegram did not claim the request: %+v", response)
+		}
 		done <- err
 	}()
 	select {
@@ -175,7 +181,7 @@ func TestLaunchCallbackDoesNotWaitForSyncAndDispatchRechecksOff(t *testing.T) {
 	s.SetSyncForum(forum)
 	s.dispatchExternalLaunchRequest(ctx, request.ID)
 	got, err := s.store.GetExternalLaunchRequest(ctx, request.ID)
-	if err != nil || got.Status != model.ExternalLaunchPendingApproval || len(writer.threadStartCalls) != 0 || len(forum.creates) != 0 {
+	if err != nil || got.Status != model.ExternalLaunchPendingApproval || got.ErrorType != "sync_inactive" || len(writer.threadStartCalls) != 0 || len(forum.creates) != 0 {
 		t.Fatalf("Sync-off dispatch escaped fence: %#v, %v", got, err)
 	}
 }

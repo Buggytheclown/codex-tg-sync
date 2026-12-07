@@ -51,14 +51,19 @@ type SaveInput = Partial<Pick<Task, "title" | "description" | "priority" | "sour
   expected_version: number;
 };
 
-function InspectorExample({ initialTab = "overview", failOnce = false, signal }: {
+function InspectorExample({ initialTab = "overview", failOnce = false, approval = false, signal }: {
   initialTab?: InspectorProps["tab"];
   failOnce?: boolean;
+  approval?: boolean;
   signal: AbortSignal;
 }) {
   const [tab, setTab] = useState(initialTab);
-  const [task, setTask] = useState(sample);
-  const current = useRef(sample);
+  const [task, setTask] = useState<Task>(() => approval ? { ...sample, requests: [{
+    id: "demo-approval", status: "pending_approval", can_approve: true,
+    prompt: "Check the settlement ledger after the retry.", target_thread_id: sample.thread_id,
+    created_at: "2026-01-15T10:12:00Z",
+  }] } : sample);
+  const current = useRef(task);
   const failNext = useRef(failOnce);
   const drafts = useRef<InspectorProps["drafts"]>(new Map());
   function update(changes: Partial<Task>, version: number) {
@@ -85,6 +90,12 @@ function InspectorExample({ initialTab = "overview", failOnce = false, signal }:
         return save(input);
       }}
       onSavePolling={save} onMove={column => { update({ column }, current.current.version); }}
+      onApprove={async id => {
+        await new Promise(resolve => setTimeout(resolve, 750));
+        update({ requests: current.current.requests.map(request => request.id === id
+          ? { ...request, status: "starting", can_approve: false }
+          : request) }, current.current.version);
+      }}
       onSavePR={async (url, version) => update({ linked_pr_id: arcanumReviewLink(url)?.id || "" }, version)}
       onActivate={async saved => update({ column: "polling" }, saved.version)}
       onLink={async (thread_id, version) => update({ thread_id }, version)} />
@@ -105,6 +116,9 @@ type Story = StoryObj<typeof meta>;
 
 /** The real inspector on its own. Switch between tabs and edit the title to see autosave. See ui/src/App.tsx. */
 export const Overview: Story = { render: (_args, { abortSignal }) => <InspectorExample signal={abortSignal} /> };
+
+/** Open the saved prompt and target chat before approving a continuation. */
+export const AwaitingApproval: Story = { render: (_args, { abortSignal }) => <InspectorExample approval signal={abortSignal} /> };
 
 /** Retry the failed autosave to keep the edited title. */
 export const RetrySave: Story = {
